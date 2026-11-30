@@ -1,0 +1,124 @@
+# MusicMeta 渐进式重构路线
+
+> 本文件定义后续重构的顺序、边界和验收方式。它是计划，不代表尚未实施的阶段已经完成。
+>
+> 当前基线：`main` · MusicMeta 1.72 · `versionCode = 76` · commit `911fedab8d4e3e858179ce618c467c0e8176ea29`。
+
+## 目标
+
+把 MusicMeta 从“Activity 持有大部分业务状态”的单体 Compose 应用，渐进演进为具备清晰数据层、屏幕状态层、独立播放服务、可维护音源适配器和可靠后台下载任务的 Android 应用。
+
+重构不以文件数量或 `MainActivity.kt` 行数作为成功标准。成功标准是职责边界清晰、行为可测试、功能不回归、用户数据不丢失。
+
+## 不可破坏的规则
+
+1. **保护用户数据。** 不清除已有歌单缓存、本地曲库、下载目录 URI、持久化 SAF 授权、用户音源选择、音质和文件命名设置。任何设置迁移必须是幂等的，并有旧配置测试。
+2. **保护悬浮窗。** 在 Phase 2 之前不改三窗口的 WindowManager / ComposeView 生命周期、坐标、布局、帧同步和手势识别。迁移播放连接时只替换数据与命令通道。
+3. **尊重手动选源。** 搜索、解析、错误重试均在用户当前选择的服务范围内。GD Studio 的主机镜像切换只属于 GD Studio；不能把服务切换或平台切换伪装成“重试”。
+4. **保留音源诊断。** 区分 DNS / 连接 / HTTP / API 业务错误 / 无效候选 / 访问验证；错误信息必须继续隐藏 Cookie、Token、签名、URL 中敏感查询参数。
+5. **不绕过访问控制。** 不加入验证码破解、登录限制绕过、付费资源解锁或无关域名 Cookie 传递。
+6. **每个 PR 只推进一个可验收的行为组。** 先提交接口和测试，再迁移调用方；禁止一次性大规模格式化或重写。
+7. **不因为重构随意升级全套依赖。** 新依赖按阶段加入，版本以实施时官方稳定版和现有 AGP / Kotlin 兼容性为准；不为追新而把 RC / Beta 用到正式版。
+8. **MIT 许可边界。** 外部项目可以用来研究交互、架构和 API 设计；未完成许可证兼容性审查前，不复制 GPL / AGPL 项目的实现代码。
+
+## 阶段顺序
+
+### Phase 0 — 基线与功能锁定
+
+**状态：进行中。**
+
+- 记录正式源码版本、Release 资产、构建记录和依赖基线。
+- 修复 README 中过期的版本号、平台清单、源码地图与播放器描述。
+- 建立悬浮窗、播放、歌单、音源、下载、存储和配置迁移的行为清单。
+- 区分“源码可确认”“JVM 测试覆盖”“CI 已通过”和“真机尚待验收”，不能把它们混为一谈。
+
+**验收：** 文档与当前 `main` 源码一致；基线提交和 Release 可追溯；不改变运行时行为。
+
+### Phase 1A — 业务边界拆分，不改 UI 外观
+
+- 从 `MainActivity` 中逐步分离歌单、音源搜索、本地曲库、元数据和下载编排。
+- 优先复用已存在的 `PublicPlaylistProvider`、`FlacMusicProvider`、`MetadataProvider`、`AudioPipeline`、`LocalMusicScanner` 和 `MusicMetaPersistence`，避免新建一套重复数据源。
+- 建立 Repository 接口与实现，再引入屏幕级 ViewModel / `StateFlow`。
+- 统一操作结果、加载状态、错误状态和取消语义；不要把 Android Context 或 Compose 状态散落到 Repository。
+- 播放器先通过边界接口隔离；本阶段不更换 MediaPlayer，不改悬浮窗实现。
+- 先迁移一个纵向功能切片（建议歌单读取 / 分页 / 缓存），通过测试后再迁移搜索与本地曲库。
+
+**验收：** 旧歌单、分页、缓存、排序、切歌定位行为不变；Repository / ViewModel 可用 JVM 测试验证；无设置和本地数据迁移。
+
+### Phase 1B — Material 3 设计系统与导航骨架
+
+- 将当前写在 `MainActivity` / Composable 文件中的颜色和样式集中为 `ui/theme`。
+- 建立统一的 Typography、Shape、ColorScheme、间距和组件样式。
+- 再引入导航依赖和页面边界，先搬迁旧 UI，不在此时同时重做所有交互。
+- 页面状态由对应 ViewModel 提供，避免导航返回后丢失正在使用的歌单和筛选状态。
+
+**验收：** 原功能可从新导航入口到达；旋转、进程重建和返回栈行为有测试或明确限制；不出现重复的播放器状态。
+
+### Phase 1C — 主界面体验重构
+
+- 规划“歌单 / 本地 / 设置”三个主入口；诊断归入设置内，不单独占用一个主 Tab。
+- 使用同一播放状态构建底部 MiniPlayer 和 NowPlayingSheet。
+- 加入长按多选、全选 / 取消、批量下载和标签补全；批量写入前展示目标与覆盖风险。
+- 歌词 UI 复用现有 `LyricsTimeline`，不复制或重新发明时间轴逻辑。
+- 新 UI 不改变下载、匹配、音质和权限底层语义。
+
+**验收：** 三个主入口功能完整；批量操作可取消并反馈逐项结果；旧用户配置不变。
+
+### Phase 2 — Media3 播放服务与悬浮窗连接改造
+
+- 以 Media3 ExoPlayer + MediaSessionService 作为目标播放底座；开始实施前确认官方稳定版本、设备兼容性和 FLAC 解码方案。
+- 播放服务拥有唯一 Player、队列、当前曲目、播放状态和进度；Activity 不再拥有 Player。
+- UI 和悬浮窗通过 MediaController / 统一播放控制抽象连接服务。
+- 保留 `PlaybackQueuePolicy` 的最近播放历史和随机候选策略，不直接用 ExoPlayer 默认 Shuffle 替换。
+- 保留三窗口结构、WindowManager 布局、`FloatingOverlayPlacement`、`Choreographer`、小数拖动余量、画圈定位、5 秒长按关闭、Seek 区域触摸屏蔽和歌词显示提前量。
+- MediaSession 自定义动作须继续支持悬浮窗开关；通知栏 / 锁屏只保留一条媒体通知。
+
+**验收：** Activity 重建或退到后台不丢播放；系统媒体卡片、蓝牙控制、进度 Seek、上下曲、循环 / 随机和悬浮窗使用同一队列；真机长时间播放与服务重连通过。
+
+### Phase 3 — 音源 Provider 插件化（先内置，后声明式配置）
+
+- 首先建立内置 Kotlin Provider 接口与能力声明；歌单能力独立于曲目搜索能力，不强迫每个 Provider 实现 `getPlaylist`。
+- GD Studio 与 hi.cn 先作为内置适配器迁移，保留各自的认证、Cookie、签名、时间、缓存、错误类型和重试限制。
+- 远程更新先限于声明式 JSON：字段映射、API 地址、平台能力和版本元数据。
+- 配置必须使用可信签名验证；限制 HTTPS、目标 host allowlist、参数白名单、响应大小、超时和重定向；不把用户 Cookie / Token 暴露给规则内容。
+- 默认不下载和执行远程 JavaScript、DEX 或任意可执行代码。若未来确实需要脚本运行时，必须单独做沙箱、权限边界、签名、审计和法律政策评估。
+
+**验收：** 新旧 Provider 行为一致；用户选择不会被覆盖；远程规则无法调用任意文件、Cookie 或网络目标；签名 / 版本回滚有测试。
+
+### Phase 4 — 下载与标签后台任务
+
+- `AudioPipeline`、`MetadataProvider`、`LrcMerger`、标签写入和存储发布由 UI 生命周期中解耦。
+- 定义 `DownloadCoordinator` / `DownloadScheduler` 接口；不要让音频解析器直接依赖 WorkManager。
+- 可延迟、可重试的任务使用 WorkManager；用户主动开始、需要持续进度的长时间传输，按 Android 版本评估 User-Initiated Data Transfer Job 等合适机制。
+- 下载、标签、封面、歌词、存储发布分成可重试阶段；记录任务状态，支持取消、恢复和失败清理。
+- MediaStore 使用 pending 发布语义；SAF 保留用户持久授权，写入失败时清理临时文档。
+- `jaudiotagger` 的标签写入先在应用私有临时文件完成，再提交到目标 URI；不要假设它能直接编辑任意 `content://` URI。
+
+**验收：** 任务不依赖 Activity 存活；取消 / 重试 / 重启恢复可预测；文件无半成品泄漏；MediaStore 和 SAF 均完成真实设备验收。
+
+## 开源项目参考与许可边界
+
+以下仓库用于研究架构、组件分工和交互，不把它们的源文件复制到 MIT 项目中。各项目许可与维护状态可能变化，引用前仍应在实施时复查对应 LICENSE 和目标分支。
+
+| 项目 | 观察到的设计 | MusicMeta 采用方式 |
+|---|---|---|
+| [Gramophone](https://github.com/FoedusProgramme/Gramophone) | Media3 播放服务、MediaController / ViewModel 连接；当前活跃分支使用 Media3 | Phase 2 的主要架构参考。仓库标注 GPL-3.0，只借鉴边界，不复制源码 |
+| [InnerTune](https://github.com/z-huang/InnerTune) | `PlayerConnection` 暴露播放状态 Flow，ViewModel 按屏幕组织 | Phase 1A / 2 的状态连接参考。GPL-3.0，只借鉴结构 |
+| [Rhythm](https://github.com/cromaguy/Rhythm) | Repository 分层、队列状态和多选状态持有器 | Phase 1A / 1C 参考。GPL-3.0，只借鉴设计 |
+| [SimpMusic](https://github.com/maxrave-dev/SimpMusic) | 多页面 Compose Navigation、模块化页面结构 | Phase 1B / 1C 参考。GPL-3.0，只借鉴导航与 UI 组织 |
+| [MusicFree](https://github.com/maotoumao/MusicFree) | 插件能力契约和 Provider 解耦；插件可执行 JavaScript | Phase 3 只研究接口契约；其 AGPL-3.0 代码和远程可执行插件模型不直接移植 |
+| [OuterTune](https://github.com/OuterTune/OuterTune) | Material 3 音乐 UI 历史设计 | README 已说明项目不再积极开发，只作历史视觉参考，不作为当前架构依据 |
+| [MusicPlayer-JetpackCompose](https://github.com/DawinderGill/MusicPlayer-JetpackCompose) | 小型 Repository / ViewModel 示例 | 代码较旧（最近推送为 2023 年），仓库未检测到 SPDX 许可证声明；只作概念参考，不复制代码 |
+
+## 每个 PR 的交付格式
+
+每个重构 PR 必须说明：
+
+1. 基于哪个 `main` commit，改了哪些文件。
+2. 改变了什么职责边界，为什么不直接进行更大重写。
+3. 哪些既有行为明确保持不变。
+4. 新增 / 调整了哪些测试，测试结果是什么。
+5. 对应 GitHub Actions 的测试、构建和签名结果。
+6. 哪些项目仍需要真机验收；没有真机证据时明确写“未验证”。
+
+禁止仅凭“能编译”宣称功能已经通过验收。
