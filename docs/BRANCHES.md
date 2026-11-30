@@ -1,0 +1,115 @@
+# 分支分类与维护清单
+
+> **快照日期：** 2026-12-01  
+> **快照基准：** `main` — `7ffc3d14219fddddb71f6ffa50b17d7990805e27`（PR #34 合并后）  
+> **快照分支数：** 41 个分支引用，包含 `main`；其中 40 个非 main 分支。本清单包含当前文档维护分支 `docs/branch-inventory`。  
+> 本文件是时间点快照，不会自动随 GitHub 分支变化；新增、合并、关闭或清理分支后应更新它。
+
+## 先记住这几条
+
+1. **只有 `main` 代表当前集成源码。** 历史分支即使名为 `release/v1.72`、`fix/v1.31` 或 `refactor/phase-1a-...`，也不代表它的代码仍是当前版本。
+2. **PR 是判断分支是否完成的主要依据。** 已合并 PR 的 head 分支即使仍留在仓库，也只是历史工作分支；不能把它再次合并。
+3. **Squash merge 会改变提交图。** 已合并分支的原始 head SHA 可能不在 main 的祖先链上。判断是否已进入 main 时，要看 PR 的 `merged_at`、`merge_commit_sha` 和实际文件差异，不能只看 ahead / behind。
+4. **没有 PR 的旧分支不自动等于废弃分支。** 先核对独有提交和涉及文件；只提取仍需要的提交，不要直接把整条旧分支合进 main。
+5. **分支保留不等于功能待合并。** 目前没有必要为了减少分支数字而冒险合入旧实验。
+
+## 命名规范（新分支从现在起统一执行）
+
+| 前缀 | 用途 | 命名示例 |
+|---|---|---|
+| `feat/` | 新功能 | `feat/batch-download` |
+| `fix/` | 缺陷修复 | `fix/gdstudio-request-signature` |
+| `refactor/` | 不改变外部行为的职责拆分 | `refactor/phase-1a-download-writer` |
+| `docs/` | README、架构和维护文档 | `docs/branch-inventory` |
+| `release/` | 明确版本的发布准备 | `release/v1.73-final` |
+| `preview/` | 短期验证的实验方案 | `preview/system-lyrics-metadata` |
+
+历史上的 `work/`、`ui-v*` 分支只保留作追溯，不再创建同类新分支。
+
+### 每个新分支的生命周期
+
+1. 从最新 `main` 创建，不从其他功能分支接着开发；确实需要堆叠 PR 时，必须在 PR 描述里明确依赖关系。
+2. 一个分支只做一个可验收的主题；PR 描述写清改动范围、保留行为、测试和未完成的真机验证。
+3. PR CI 通过后核对实际 diff 和 head SHA，再标记 Ready、squash merge。
+4. 合并后核对 main CI。之后把 head 分支视为历史分支；没有备份需要时可删除远程 head branch，PR 页面仍作为审计入口。
+5. `preview/` 实验结束后应尽快决定保留、提取提交或删除，不要长期伪装成活动开发分支。
+
+建议在 GitHub 仓库设置中启用 **Automatically delete head branches**。当前分支快照显示历史分支尚未统一清理；本次只建立分类与清单，不删除任何远程分支。
+
+## 当前分支总览
+
+### A. 已合并 PR 的历史分支（32 个）
+
+这些分支的对应 PR 已合并。代码应以 main 为准，分支只供追溯 PR 原始实现和审核记录。
+
+#### 早期功能、修复与版本分支
+
+| 分支 | PR | 已完成主题 |
+|---|---:|---|
+| `ui-v1-02` | #1 | v1.02 导航与分页 |
+| `work/v1.21-persistence-shuffle` | #2 | v1.21 持久化与随机播放 |
+| `work/v1.23-api-limit-fix` | #3 | v1.23 API 限流修正 |
+| `release/v1.30-marquee-toggle` | #4 | v1.30 滚动文字、半透明面板与全局开关 |
+| `fix/v1.63-gdstudio-signature-hicn-retry` | #5 | GD Studio 签名与 hi.cn 重试 |
+| `fix/gdstudio-md5-signature` | #6 | GD Studio MD5 签名 |
+| `fix/source-provider-fallback` | #7 | 音源服务错误和回退修正 |
+| `fix/gdstudio-post-no-auto-switch` | #8 | GD Studio POST 协议；禁止静默切换音源 |
+| `fix/audio-source-diagnostics-v1.71` | #9 | v1.71 音源诊断增强 |
+| `release/v1.72-diagnostics` | #10 | v1.72 发布准备与诊断改进 |
+
+#### Phase 0 / Phase 1A 重构分支
+
+| 分支 | PR | 已完成主题 |
+|---|---:|---|
+| `refactor/phase-0-baseline` | #12 | Phase 0 行为基线与重构路线 |
+| `refactor/phase-1a-playlist-boundary` | #13 | 歌单读取 Repository 边界 |
+| `refactor/phase-1a-local-music-repository-ci` | #15 | 本地曲库扫描与快照持久化 |
+| `refactor/phase-1a-music-search-repository` | #16 | 音源搜索 Repository |
+| `refactor/phase-1a-download-metadata-repository` | #17 | 下载元数据 / 歌词组合 |
+| `refactor/phase-1a-playback-lyrics-repository` | #18 | 试听歌词解析 |
+| `refactor/phase-1a-playback-cover-repository` | #19 | 试听封面解析 |
+| `refactor/phase-1a-download-url-repository` | #20 | 下载 URL 解析 |
+| `refactor/phase-1a-download-lyrics-composer` | #21 | 下载歌词组装 |
+| `refactor/phase-1a-downloaded-audio-preparer` | #22 | 下载完成后的音频准备 |
+| `refactor/phase-1a-download-folder-resolver` | #23 | 下载子目录规则 |
+| `refactor/phase-1a-media-publisher` | #24 | MediaStore / SAF 媒体发布 |
+| `refactor/phase-1a-audio-tag-writer` | #25 | 音频标签写入 |
+| `fix/actions-concurrency-per-ref` | #26 | PR / main Actions 并发隔离 |
+| `refactor/audio-file-namer-separation` | #27 | 音频文件命名 |
+| `refactor/extract-audio-file-signature` | #28 | 音频文件头签名校验 |
+| `refactor/extract-audio-format-resolver` | #29 | MIME 与扩展名解析 |
+| `refactor/extract-audio-request-header-policy` | #30 | Cookie / Referer 请求头策略 |
+| `refactor/extract-download-redirect-target-policy` | #31 | 下载重定向目标地址校验 |
+| `refactor/extract-download-redirect-policy` | #32 | 重定向状态码与跳转次数 |
+| `refactor/extract-download-response-policy` | #33 | HTTP 下载响应预检 |
+| `refactor/extract-download-file-writer` | #34 | 临时文件写入、大小限制、签名校验和失败清理 |
+
+### B. 当前开放或正在维护的分支（2 个）
+
+| 分支 | PR | 现状 | 处理建议 |
+|---|---:|---|---|
+| `fix/gdstudio-signature-v1.73` | #11 | 仍开放；修正 GD Studio 签名和 POST 表单协议，PR 还计划升到 1.73 / versionCode 77；base 仍为原始基线 `911fedab8d` | 不要直接合并。先核对当前 Provider 代码与 PR 独有改动，再把必要修复迁移到最新 main，重新跑 CI 和真实音源回归 |
+| `docs/branch-inventory` | #35 | 本分支承载本清单与 README 维护；基于 PR #34 合并后的 main | PR 合并后成为已合并的文档历史分支 |
+
+### C. 旧基线、重复引用和未完成实验（6 个）
+
+这些分支没有对应的当前开放功能 PR；有些没有独有代码，有些仍保留独有实验，不能混为一类。
+
+| 分支 | 识别结果 | 建议 |
+|---|---|---|
+| `fix/v1.29-media-card-cleanup` | PR #4 的历史基底；当前 main 相对它只向前推进，没有它独有的后续提交 | 可列入优先清理候选；删除前确认没有外部脚本依赖该分支名 |
+| `work/v1.22-api-settings` | v1.22 API 设置 / 限流的前序分支，后来由 #3 的 v1.23 工作继续；当前 main 已包含其历史 | 可列入优先清理候选；不要把它当作当前 API 实现 |
+| `refactor/phase-1a-local-music-repository` | 已关闭的 PR #14 未合并分支；head SHA 与 PR #15 已合并的 `...-ci` 分支完全相同 | 纯重复引用；可列入优先清理候选，保留 #15 作为有效 PR 记录 |
+| `fix/v1.31-restore-floating-ui` | 旧悬浮 UI 恢复实验；相对当前 main 已分叉（7 个独有提交、main 侧约 220 个提交未包含），涉及悬浮服务、构建配置、工作流和说明 | 保留作实验档案；禁止整支合并。将来真要恢复某项行为，应逐项审查并单独 cherry-pick |
+| `preview/system-lyrics-description` | 系统媒体卡片歌词描述 / 元数据回退实验；已分叉（8 个独有提交、main 侧约 211 个提交未包含），涉及 MediaPlaybackService、Manifest、测试和发布配置 | 保留作实验档案；禁止整支合并，只能在确认需求后提取独立改动 |
+| `refactor/phase-1a-playlist-repository` | 早期歌单 Repository 替代实现；相对当前 main 已分叉（11 个独有提交、main 侧约 22 个提交未包含），涉及 MainActivity、PlaylistRepository、Provider 和文档 | 与 #13 已合入实现不是同一个 PR 分支。先审查独有差异，不应因名字相似就删除或合并 |
+
+## 清理顺序建议
+
+1. **先处理确定重复 / 已成为祖先的引用：** `refactor/phase-1a-local-music-repository`、`fix/v1.29-media-card-cleanup`、`work/v1.22-api-settings`。它们是远程分支删除候选，但本次没有执行删除。
+2. **保留并审查独有实验：** `fix/v1.31-restore-floating-ui`、`preview/system-lyrics-description`、`refactor/phase-1a-playlist-repository`。不整支合入；先逐文件核对是否还有有价值的改动。
+3. **单独决策 PR #11：** 它不是当前 Phase 1A 工作的一部分，必须解决旧 base 和音源回归验证问题后再合并或关闭。
+4. **对已合并 PR 的 32 个 head 分支：** 可在启用自动删除或完成确认后统一清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
+5. **以后每次合并：** 核对 PR 合并状态和 main CI 后删除普通工作分支；只有明确需要维护的长期分支才保留，并在本清单说明原因。
+
+**本次没有删除任何分支。** 当前先完成识别、分类、命名规范和清理候选标注；远程分支删除会改变仓库引用，应该在逐项确认后另行执行。
