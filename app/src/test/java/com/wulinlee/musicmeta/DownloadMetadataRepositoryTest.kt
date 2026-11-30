@@ -41,13 +41,13 @@ class DownloadMetadataRepositoryTest {
         assertEquals("MusicMeta-Test-Agent", lyricsSource.receivedUserAgent)
         assertSame(cover, result.coverBytes)
         assertEquals("[00:01.00]来源原文", result.originalLyrics)
-        assertEquals("[00:01.00]通用翻译", result.assets.translatedLyrics)
+        assertEquals("[00:01.00]通用翻译", result.translatedLyrics)
         assertEquals(
             LrcMerger.merge("[00:01.00]来源原文", "[00:01.00]通用翻译"),
-            result.assets.bilingualLyrics,
+            result.bilingualLyrics,
         )
-        assertEquals("romanization", result.assets.romanizationLyrics)
-        assertEquals("word-by-word", result.assets.wordByWordLyrics)
+        assertEquals("romanization", result.romanizationLyrics)
+        assertEquals("word-by-word", result.wordByWordLyrics)
     }
 
     @Test
@@ -71,8 +71,8 @@ class DownloadMetadataRepositoryTest {
         )
 
         assertSame(metadata, result)
-        assertEquals("[00:01.00]通用原文", result.assets.originalLyrics)
-        assertEquals("[00:01.00]通用翻译", result.assets.translatedLyrics)
+        assertEquals("[00:01.00]通用原文", result.originalLyrics)
+        assertEquals("[00:01.00]通用翻译", result.translatedLyrics)
             }
 
     @Test
@@ -97,10 +97,10 @@ class DownloadMetadataRepositoryTest {
             userAgent = "MusicMeta-Test-Agent",
         )
         assertEquals(listOf("metadata", "source-lyrics"), calls)
-        assertEquals("[00:02.00]来源原文", result.assets.originalLyrics)
-        assertEquals("[00:02.00]来源翻译", result.assets.translatedLyrics)
-        assertNull(result.assets.coverBytes)
-        assertNull(result.assets.coverMimeType)
+        assertEquals("[00:02.00]来源原文", result.originalLyrics)
+        assertEquals("[00:02.00]来源翻译", result.translatedLyrics)
+        assertNull(result.coverBytes)
+        assertNull(result.coverMimeType)
     }
 
     @Test
@@ -121,8 +121,7 @@ class DownloadMetadataRepositoryTest {
             userAgent = "MusicMeta-Test-Agent",
         )
 
-        assertSame(metadata, result.assets)
-        assertNull(result.metadataError)
+        assertSame(metadata, result)
         assertEquals(listOf("metadata", "source-lyrics"), calls)
     }
 
@@ -143,7 +142,7 @@ class DownloadMetadataRepositoryTest {
             userAgent = "MusicMeta-Test-Agent",
         )
 
-        assertSame(metadata, result.assets)
+        assertSame(metadata, result)
         assertEquals(listOf("metadata"), calls)
     }
 
