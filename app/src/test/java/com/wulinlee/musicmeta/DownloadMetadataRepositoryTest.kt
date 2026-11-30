@@ -146,6 +146,51 @@ class DownloadMetadataRepositoryTest {
         assertEquals(listOf("metadata"), calls)
     }
 
+
+    @Test
+    fun metadataFetchCancellationIsRethrownInsteadOfBeingTreatedAsMissingAssets() = runBlocking {
+        val repository = DownloadMetadataRepository(
+            trackAssetsDataSource = object : TrackAssetsDataSource {
+                override suspend fun fetchAssets(track: MusicTrack): TrackAssets {
+                    throw kotlinx.coroutines.CancellationException("metadata cancelled")
+                }
+            },
+            sourceLyricsDataSource = FakeSourceLyricsDataSource(calls = mutableListOf()),
+        )
+
+        val thrown = runCatching { repository.fetchGeneralAssets(sampleTrack()) }.exceptionOrNull()
+
+        assertTrue(thrown is kotlinx.coroutines.CancellationException)
+    }
+
+    @Test
+    fun selectedSourceLyricsCancellationIsRethrownInsteadOfFallingBackSilently() = runBlocking {
+        val repository = DownloadMetadataRepository(
+            trackAssetsDataSource = FakeTrackAssetsDataSource(calls = mutableListOf(), result = sampleAssets()),
+            sourceLyricsDataSource = object : SourceLyricsDataSource {
+                override suspend fun fetchLyrics(
+                    song: FlacSiteSong,
+                    cookie: String?,
+                    userAgent: String,
+                ): PreviewLyrics {
+                    throw kotlinx.coroutines.CancellationException("source lyrics cancelled")
+                }
+            },
+        )
+        val assets = repository.fetchGeneralAssets(sampleTrack()).assets
+
+        val thrown = runCatching {
+            repository.mergeSelectedSourceLyrics(
+                metadataAssets = assets,
+                sourceSong = sampleSong(),
+                cookie = null,
+                userAgent = "MusicMeta-Test-Agent",
+            )
+        }.exceptionOrNull()
+
+        assertTrue(thrown is kotlinx.coroutines.CancellationException)
+    }
+
     private class FakeTrackAssetsDataSource(
         private val calls: MutableList<String>,
         private val result: TrackAssets,
