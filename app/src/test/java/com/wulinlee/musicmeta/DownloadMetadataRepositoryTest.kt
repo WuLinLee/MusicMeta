@@ -120,7 +120,7 @@ class DownloadMetadataRepositoryTest {
         val metadata = sampleAssets()
         val calls = mutableListOf<String>()
         val repository = DownloadMetadataRepository(
-            trackAssetsDataSource = FakeTrackAssetsDataSource(metadata, calls),
+            trackAssetsDataSource = FakeTrackAssetsDataSource(calls = calls, result = metadata),
             sourceLyricsDataSource = FakeSourceLyricsDataSource(calls = calls),
         )
 
