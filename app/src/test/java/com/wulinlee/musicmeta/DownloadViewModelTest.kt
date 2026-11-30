@@ -117,7 +117,11 @@ class DownloadViewModelTest {
                     return "https://cdn.example.com/audio.flac" to false
                 }
             })
-            val viewModel = DownloadViewModel(workflow, repository)
+            val viewModel = DownloadViewModel(
+                workflow = workflow,
+                downloadUrlRepository = repository,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            )
             val completed = async(start = CoroutineStart.UNDISPATCHED) {
                 viewModel.events.first { it is DownloadEvent.Completed }
             }
@@ -153,8 +157,8 @@ class DownloadViewModelTest {
                 sampleResult()
             }
             val viewModel = DownloadViewModel(
-                workflow,
-                DownloadUrlRepository(object : DownloadUrlDataSource {
+                workflow = workflow,
+                downloadUrlRepository = DownloadUrlRepository(object : DownloadUrlDataSource {
                     override suspend fun resolveDownloadUrlForSource(
                         song: FlacSiteSong,
                         format: String,
@@ -163,7 +167,6 @@ class DownloadViewModelTest {
                         userAgent: String,
                     ): Pair<String, Boolean> = "https://cdn.example.com/audio.mp3" to true
                 }),
-            ,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             )
             val completed = async(start = CoroutineStart.UNDISPATCHED) {
@@ -219,11 +222,11 @@ class DownloadViewModelTest {
         try {
             var workflowStarted = false
             val viewModel = DownloadViewModel(
-                FakeDownloadWorkflow { _, _, _ ->
+                workflow = FakeDownloadWorkflow { _, _, _ ->
                     workflowStarted = true
                     sampleResult()
                 },
-                DownloadUrlRepository(object : DownloadUrlDataSource {
+                downloadUrlRepository = DownloadUrlRepository(object : DownloadUrlDataSource {
                     override suspend fun resolveDownloadUrlForSource(
                         song: FlacSiteSong,
                         format: String,
@@ -232,7 +235,6 @@ class DownloadViewModelTest {
                         userAgent: String,
                     ): Pair<String, Boolean> = "blob:https://example.com/audio" to false
                 }),
-            ,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             )
             val event = async(start = CoroutineStart.UNDISPATCHED) { viewModel.events.first() }
