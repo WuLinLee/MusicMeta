@@ -1,5 +1,7 @@
 package com.wulinlee.musicmeta
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * Loads the general cover / lyric assets for a matched playlist track.
  */
@@ -37,6 +39,8 @@ internal class DownloadMetadataRepository(
                 assets = trackAssetsDataSource.fetchAssets(track),
                 metadataError = null,
             )
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             // Metadata failures are reported by the UI, but do not prevent a best-effort source
             // lyric request or the rest of the download pipeline.
@@ -54,13 +58,17 @@ internal class DownloadMetadataRepository(
         userAgent: String,
     ): TrackAssets {
         val sourceLyrics = sourceSong?.let { candidate ->
-            runCatching {
+            try {
                 sourceLyricsDataSource.fetchLyrics(
                     song = candidate,
                     cookie = cookie,
                     userAgent = userAgent,
                 )
-            }.getOrDefault(PreviewLyrics())
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                PreviewLyrics()
+            }
         } ?: PreviewLyrics()
 
         val sourceTranslation = sourceLyrics.translated.ifBlank { metadataAssets.translatedLyrics }
