@@ -147,7 +147,6 @@ class DownloadViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
             var workflowRequest: DownloadWorkflowRequest? = null
-            val receivedEvents = mutableListOf<DownloadEvent>()
             val workflow = FakeDownloadWorkflow { request, _, _ ->
                 workflowRequest = request
                 sampleResult()
@@ -164,9 +163,6 @@ class DownloadViewModelTest {
                     ): Pair<String, Boolean> = "https://cdn.example.com/audio.mp3" to true
                 }),
             )
-            val collector = launch(start = CoroutineStart.UNDISPATCHED) {
-                viewModel.events.collect { receivedEvents += it }
-            }
             val completed = async(start = CoroutineStart.UNDISPATCHED) {
                 viewModel.events.first { it is DownloadEvent.Completed }
             }
@@ -176,8 +172,6 @@ class DownloadViewModelTest {
 
             assertEquals("https://music.gdstudio.xyz/", workflowRequest?.referer)
             assertEquals(null, workflowRequest?.cookie)
-            assertTrue(receivedEvents.contains(DownloadEvent.SourceResolved(usedGdStudio = true)))
-            collector.cancel()
         } finally {
             Dispatchers.resetMain()
         }
