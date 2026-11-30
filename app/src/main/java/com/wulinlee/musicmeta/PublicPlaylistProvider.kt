@@ -15,17 +15,17 @@ import java.util.concurrent.TimeUnit
  * Public playlist resolver using NetEase's public read-only playlist/detail and batch song/detail endpoints.
  * GD Studio's published API documentation does not specify a playlist endpoint, so this adapter does not call one.
  */
-class PublicPlaylistProvider {
+class PublicPlaylistProvider : PlaylistDataSource {
     private val client = OkHttpClient.Builder()
         .followRedirects(true)
         .callTimeout(12, TimeUnit.SECONDS)
         .build()
 
-    suspend fun load(
+    override suspend fun load(
         input: String,
-        likedByUserId: Boolean = false,
-        offset: Int = 0,
-        limit: Int = 100,
+        likedByUserId: Boolean,
+        offset: Int,
+        limit: Int,
     ): PublicPlaylist = withContext(Dispatchers.IO) {
         if (offset < 0) throw IOException("分页位置不能小于 0。")
         if (limit !in 1..100) throw IOException("每批最多读取 100 首歌曲。")

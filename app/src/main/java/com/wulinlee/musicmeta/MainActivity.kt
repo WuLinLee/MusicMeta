@@ -367,7 +367,7 @@ private fun MusicMetaApp() {
         }
     }
     var destinationTreeUri by remember { mutableStateOf(loadSavedDestination(context)) }
-    val playlistProvider = remember { PublicPlaylistProvider() }
+    val playlistRepository = remember { PlaylistRepository(PublicPlaylistProvider()) }
     val metadataProvider = remember { MetadataProvider() }
     val flacProvider = remember { FlacMusicProvider() }
     val publicListState = rememberLazyListState()
@@ -788,9 +788,12 @@ private fun MusicMetaApp() {
             scope.launch {
                 try {
                     val syncMode = inputMode
-                    val loaded = withTimeout(28_000L) {
-                        withContext(Dispatchers.IO) { playlistProvider.load(input, likedByUserId = syncMode == "liked", offset = 0, limit = 100) }
-                    }
+                    val loaded = playlistRepository.load(
+                        input = input,
+                        likedByUserId = syncMode == "liked",
+                        offset = 0,
+                        limit = 100,
+                    )
                     withContext(Dispatchers.IO) {
                         MusicMetaPersistence.savePlaylist(folderPreferences, syncMode, loaded)
                     }
@@ -2130,16 +2133,12 @@ private fun MusicMetaApp() {
                                 try {
                                     val batchOffset = (targetPosition / 100) * 100
                                     val batchLimit = minOf(100, currentPlaylist.totalTrackCount - batchOffset)
-                                    val loadedPage = withTimeout(28_000L) {
-                                        withContext(Dispatchers.IO) {
-                                            playlistProvider.load(
-                                                input = playlistIdAtRequest.toString(),
-                                                likedByUserId = false,
-                                                offset = batchOffset,
-                                                limit = batchLimit.coerceAtLeast(1),
-                                            )
-                                        }
-                                    }
+                                    val loadedPage = playlistRepository.load(
+                                        input = playlistIdAtRequest.toString(),
+                                        likedByUserId = false,
+                                        offset = batchOffset,
+                                        limit = batchLimit.coerceAtLeast(1),
+                                    )
                                     if (previewCurrentTrack?.id != expectedTrackId ||
                                         previewCurrentPlaylistId != playlistIdAtRequest
                                     ) {
@@ -2279,16 +2278,12 @@ private fun MusicMetaApp() {
                         status = "正在加载第 " + targetPage + " 页……"
                         scope.launch {
                             try {
-                                val loadedPage = withTimeout(28_000L) {
-                                    withContext(Dispatchers.IO) {
-                                        playlistProvider.load(
-                                            input = current.id.toString(),
-                                            likedByUserId = false,
-                                            offset = batchOffset,
-                                            limit = 100,
-                                        )
-                                    }
-                                }
+                                val loadedPage = playlistRepository.load(
+                                    input = current.id.toString(),
+                                    likedByUserId = false,
+                                    offset = batchOffset,
+                                    limit = 100,
+                                )
                                 val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
                                 if (inputMode == targetMode && activePlaylist?.id == current.id) {
                                     val batchNumber = batchOffset / 100 + 1
@@ -2472,16 +2467,12 @@ private fun MusicMetaApp() {
                 val hasWholeFirstBatch = batch == 1 && current.tracks.size >= expectedCount
                 if (pageCache[key].orEmpty().size >= expectedCount || hasWholeFirstBatch) continue
 
-                val loaded = withTimeout(28_000L) {
-                    withContext(Dispatchers.IO) {
-                        playlistProvider.load(
-                            input = current.id.toString(),
-                            likedByUserId = false,
-                            offset = offset,
-                            limit = 100,
-                        )
-                    }
-                }
+                val loaded = playlistRepository.load(
+                    input = current.id.toString(),
+                    likedByUserId = false,
+                    offset = offset,
+                    limit = 100,
+                )
                 val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
                 if (
                     inputMode != targetMode ||

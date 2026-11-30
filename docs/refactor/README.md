@@ -42,6 +42,7 @@
 - 统一操作结果、加载状态、错误状态和取消语义；不要把 Android Context 或 Compose 状态散落到 Repository。
 - 播放器先通过边界接口隔离；本阶段不更换 MediaPlayer，不改悬浮窗实现。
 - 先迁移一个纵向功能切片（建议歌单读取 / 分页 / 缓存），通过测试后再迁移搜索与本地曲库。
+- **第一项实施：** 当前 PR 建立 `PlaylistDataSource` / `PlaylistRepository` seam；统一 28 秒请求超时，4 处歌单加载改经 Repository，新增参数转发与超时取消 JVM 测试。待 CI 验证后再开始迁移页面状态。
 
 **验收：** 旧歌单、分页、缓存、排序、切歌定位行为不变；Repository / ViewModel 可用 JVM 测试验证；无设置和本地数据迁移。
 
