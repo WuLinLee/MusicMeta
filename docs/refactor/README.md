@@ -57,7 +57,8 @@
 - **已合入 main：** `MediaPublisher` 从 `AudioPipeline.kt` 拆出独立文件，并把音频扩展名到 MIME 类型的映射抽为可测试函数；MediaStore / SAF 写入、冲突命名和清理语义保持不变。
 - **已合入 main：** `AudioTagWriter` 从 `AudioPipeline.kt` 拆到独立文件；保留 jaudiotagger 的读写顺序、字段跳过规则、封面识别及错误语义，新增封面 MIME 识别的 JVM 测试。
 - **已合入 main：** 将 `AudioFileNamer` 从 `AudioPipeline.kt` 拆到独立的 `AudioFileNamer.kt`；原样保留命名格式、音质标签、非法字符清理、150 字符限制、同名追加序号和重命名失败后的复制校验 / 清理语义。新增覆盖命名格式、目录组件清理、同名不覆盖和音频字节一致性的 JVM 测试，并验证下载准备、文件夹规则与媒体发布继续复用该工具。
-- **本次推进：** 将 `AudioDownloader` 的音频文件头签名判断抽到独立的 `AudioFileSignature.kt`；下载器仍负责读取临时文件前 16 字节，签名规则按原逻辑逐项迁移。用 JVM 测试覆盖 MP3（ID3 / 帧同步）、FLAC、M4A、AAC、OGG、Opus、WAV、WMA、短文件头和未知扩展名兼容；HTTP、重定向、Cookie / Referer、1.5 GB 限制、写盘和失败清理不变。
+- **已合入 main：** 将 `AudioDownloader` 的音频文件头签名判断抽到独立的 `AudioFileSignature.kt`；下载器仍负责读取临时文件前 16 字节，签名规则按原逻辑逐项迁移。用 JVM 测试覆盖 MP3（ID3 / 帧同步）、FLAC、M4A、AAC、OGG、Opus、WAV、WMA、短文件头和未知扩展名兼容；HTTP、重定向、Cookie / Referer、1.5 GB 限制、写盘和失败清理不变。
+- **本次推进：** 将下载响应 MIME 到音频扩展名的映射、平台 `MimeTypeMap` 回退和允许扩展名优先级抽到纯 Kotlin `AudioFormatResolver.kt`；保留文件名扩展名优先、已知 MIME 映射、未知 MIME 的平台回退（仍传原始 MIME 字符串）、小写化和不可识别格式错误。新增 JVM 测试覆盖 MIME 别名 / 参数、平台回退调用、扩展名优先与拒绝情况；HTTP、重定向、下载 Header、超时、临时文件和失败清理不变。
 
 **验收：** 旧歌单、分页、缓存、排序、切歌定位行为不变；Repository / ViewModel 可用 JVM 测试验证；无设置和本地数据迁移。
 
