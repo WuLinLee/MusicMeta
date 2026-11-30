@@ -120,6 +120,7 @@ internal class PlaylistViewModel(
         _state.update { it.copy(isSyncing = true) }
 
         viewModelScope.launch {
+            var event: PlaylistEvent? = null
             try {
                 val loaded = repository.load(
                     input = input,
@@ -138,14 +139,15 @@ internal class PlaylistViewModel(
                     )
                 }
                 schedulePageCachePersistence(nextCache)
-                eventsChannel.trySend(PlaylistEvent.SyncCompleted(mode, loaded))
+                event = PlaylistEvent.SyncCompleted(mode, loaded)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                eventsChannel.trySend(PlaylistEvent.SyncFailed(mode, error))
+                event = PlaylistEvent.SyncFailed(mode, error)
             } finally {
                 _state.update { it.copy(isSyncing = false) }
             }
+            event?.let { eventsChannel.trySend(it) }
         }
     }
 
