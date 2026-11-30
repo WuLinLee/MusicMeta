@@ -16,38 +16,43 @@ interface SourceLyricsDataSource {
     ): PreviewLyrics
 }
 
-internal data class DownloadMetadataResult(
+internal data class DownloadMetadataAssetsResult(
     val assets: TrackAssets,
     val metadataError: Exception?,
 )
 
 /**
- * Combines general metadata assets with lyrics from the selected source.
+ * Coordinates general metadata assets and lyrics from the selected audio source.
  *
- * The selected source's original lyrics take precedence only when they are non-blank. A missing
- * selected-source translation falls back to the general metadata translation. If general
- * metadata retrieval fails, the download can still proceed with source lyrics and no cover.
+ * The two steps are intentionally separate so the UI can report a general metadata error at
+ * the same point as before, before waiting for the selected source's lyric request to finish.
  */
 internal class DownloadMetadataRepository(
     private val trackAssetsDataSource: TrackAssetsDataSource,
     private val sourceLyricsDataSource: SourceLyricsDataSource,
 ) {
-    suspend fun resolveDownloadAssets(
-        track: MusicTrack,
+    suspend fun fetchGeneralAssets(track: MusicTrack): DownloadMetadataAssetsResult {
+        return try {
+            DownloadMetadataAssetsResult(
+                assets = trackAssetsDataSource.fetchAssets(track),
+                metadataError = null,
+            )
+        } catch (error: Exception) {
+            // Metadata failures are reported by the UI, but do not prevent a best-effort source
+            // lyric request or the rest of the download pipeline.
+            DownloadMetadataAssetsResult(
+                assets = emptyTrackAssets(),
+                metadataError = error,
+            )
+        }
+    }
+
+    suspend fun mergeSelectedSourceLyrics(
+        metadataAssets: TrackAssets,
         sourceSong: FlacSiteSong?,
         cookie: String?,
         userAgent: String,
-    ): DownloadMetadataResult {
-        var metadataError: Exception? = null
-        val metadataAssets = try {
-            trackAssetsDataSource.fetchAssets(track)
-        } catch (error: Exception) {
-            // Preserve the current download behavior: metadata failures are reported, but do not
-            // prevent audio saving or a best-effort attempt to retrieve lyrics from the selected source.
-            metadataError = error
-            emptyTrackAssets()
-        }
-
+    ): TrackAssets {
         val sourceLyrics = sourceSong?.let { candidate ->
             runCatching {
                 sourceLyricsDataSource.fetchLyrics(
@@ -59,7 +64,7 @@ internal class DownloadMetadataRepository(
         } ?: PreviewLyrics()
 
         val sourceTranslation = sourceLyrics.translated.ifBlank { metadataAssets.translatedLyrics }
-        val resolvedAssets = if (sourceLyrics.original.isNotBlank()) {
+        return if (sourceLyrics.original.isNotBlank()) {
             metadataAssets.copy(
                 originalLyrics = sourceLyrics.original,
                 translatedLyrics = sourceTranslation,
@@ -68,11 +73,6 @@ internal class DownloadMetadataRepository(
         } else {
             metadataAssets
         }
-
-        return DownloadMetadataResult(
-            assets = resolvedAssets,
-            metadataError = metadataError,
-        )
     }
 
     private fun emptyTrackAssets() = TrackAssets(
