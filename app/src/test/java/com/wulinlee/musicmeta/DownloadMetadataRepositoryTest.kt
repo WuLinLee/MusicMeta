@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadMetadataRepositoryTest {
@@ -24,8 +25,10 @@ class DownloadMetadataRepositoryTest {
             sourceLyricsDataSource = lyricsSource,
         )
 
-        val result = repository.resolveDownloadAssets(
-            track = track,
+        val generalResult = repository.fetchGeneralAssets(track)
+        assertNull(generalResult.metadataError)
+        val result = repository.mergeSelectedSourceLyrics(
+            metadataAssets = generalResult.assets,
             sourceSong = candidate,
             cookie = "selected-cookie",
             userAgent = "MusicMeta-Test-Agent",
@@ -60,8 +63,9 @@ class DownloadMetadataRepositoryTest {
             ),
         )
 
-        val result = repository.resolveDownloadAssets(
-            track = sampleTrack(),
+        val generalResult = repository.fetchGeneralAssets(sampleTrack())
+        val result = repository.mergeSelectedSourceLyrics(
+            metadataAssets = generalResult.assets,
             sourceSong = sampleSong(),
             cookie = null,
             userAgent = "MusicMeta-Test-Agent",
@@ -85,14 +89,15 @@ class DownloadMetadataRepositoryTest {
             ),
         )
 
-        val result = repository.resolveDownloadAssets(
-            track = sampleTrack(),
+        val generalResult = repository.fetchGeneralAssets(sampleTrack())
+        assertSame(failure, generalResult.metadataError)
+        assertTrue(generalResult.assets.coverBytes == null)
+        val result = repository.mergeSelectedSourceLyrics(
+            metadataAssets = generalResult.assets,
             sourceSong = sampleSong(),
             cookie = "cookie",
             userAgent = "MusicMeta-Test-Agent",
         )
-
-        assertSame(failure, result.metadataError)
         assertEquals(listOf("metadata", "source-lyrics"), calls)
         assertEquals("[00:02.00]来源原文", result.assets.originalLyrics)
         assertEquals("[00:02.00]来源翻译", result.assets.translatedLyrics)
@@ -110,8 +115,9 @@ class DownloadMetadataRepositoryTest {
             sourceLyricsDataSource = FakeSourceLyricsDataSource(calls = calls, failure = sourceFailure),
         )
 
-        val result = repository.resolveDownloadAssets(
-            track = sampleTrack(),
+        val generalResult = repository.fetchGeneralAssets(sampleTrack())
+        val result = repository.mergeSelectedSourceLyrics(
+            metadataAssets = generalResult.assets,
             sourceSong = sampleSong(),
             cookie = null,
             userAgent = "MusicMeta-Test-Agent",
@@ -131,8 +137,9 @@ class DownloadMetadataRepositoryTest {
             sourceLyricsDataSource = FakeSourceLyricsDataSource(calls = calls),
         )
 
-        val result = repository.resolveDownloadAssets(
-            track = sampleTrack(),
+        val generalResult = repository.fetchGeneralAssets(sampleTrack())
+        val result = repository.mergeSelectedSourceLyrics(
+            metadataAssets = generalResult.assets,
             sourceSong = null,
             cookie = null,
             userAgent = "MusicMeta-Test-Agent",
