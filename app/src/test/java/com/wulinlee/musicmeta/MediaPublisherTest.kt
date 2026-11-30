@@ -39,4 +39,16 @@ class MediaPublisherTest {
             MediaPublisher.mimeTypeForExtension(""),
         )
     }
+
+    @Test
+    fun relativeMusicPathUsesTheSharedAudioFileNamerForSubfolders() {
+        assertEquals(
+            "Download/-07-MusicMeta/Anime OST _ Season 2/",
+            MediaPublisher.relativeMusicPath("Anime OST / Season 2"),
+        )
+        assertEquals(
+            "Download/-07-MusicMeta/",
+            MediaPublisher.relativeMusicPath(null),
+        )
+    }
 }

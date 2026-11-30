@@ -2,7 +2,9 @@
 
 > 本文件定义后续重构的顺序、边界和验收方式。它是计划，不代表尚未实施的阶段已经完成。
 >
-> 当前基线：`main` · MusicMeta 1.72 · `versionCode = 76` · commit `911fedab8d4e3e858179ce618c467c0e8176ea29`。
+> **Phase 0 原始基线（历史记录，非当前 main）：** MusicMeta 1.72 · `versionCode = 76` · commit `911fedab8d4e3e858179ce618c467c0e8176ea29`。
+>
+> **当前实现状态：** 当前代码以 GitHub `main` 最新提交为准；下方 Phase 1A 清单只将已经实际合并的工作标记为“已合入 main”，不会用原始基线 commit 代表当前代码。
 
 ## 目标
 
@@ -53,7 +55,8 @@
 - **已合入 main：** `DownloadedAudioPreparer` 统一本地下载结果的扩展名 / 所选音质核验与文件命名；不更改音频字节、不覆盖同名文件，并继续由原下载流程负责临时文件清理。
 - **已合入 main：** `DownloadFolderResolver` 把用户下载文件夹规则转换为可选子目录名称；目录创建与 MediaStore / SAF 发布仍留在原流程。
 - **已合入 main：** `MediaPublisher` 从 `AudioPipeline.kt` 拆出独立文件，并把音频扩展名到 MIME 类型的映射抽为可测试函数；MediaStore / SAF 写入、冲突命名和清理语义保持不变。
-- **本次推进：** `AudioTagWriter` 从 `AudioPipeline.kt` 拆到独立文件；保留 jaudiotagger 的读写顺序、字段跳过规则、封面识别及错误语义，新增封面 MIME 识别的 JVM 测试。
+- **已合入 main：** `AudioTagWriter` 从 `AudioPipeline.kt` 拆到独立文件；保留 jaudiotagger 的读写顺序、字段跳过规则、封面识别及错误语义，新增封面 MIME 识别的 JVM 测试。
+- **本次推进：** 将 `AudioFileNamer` 从 `AudioPipeline.kt` 拆到独立的 `AudioFileNamer.kt`；原样保留命名格式、音质标签、非法字符清理、150 字符限制、同名追加序号和重命名失败后的复制校验 / 清理语义。新增覆盖命名格式、目录组件清理、同名不覆盖和音频字节一致性的 JVM 测试，并验证下载准备、文件夹规则与媒体发布继续复用该工具。
 
 **验收：** 旧歌单、分页、缓存、排序、切歌定位行为不变；Repository / ViewModel 可用 JVM 测试验证；无设置和本地数据迁移。
 
