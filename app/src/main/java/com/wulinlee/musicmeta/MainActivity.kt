@@ -21,6 +21,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -82,6 +83,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -271,6 +273,12 @@ class MainActivity : ComponentActivity() {
         acceptOverlayOpenIntent(intent)
         ContextCompat.registerReceiver(this, floatingOverlayReceiver, IntentFilter(FloatingMiniPlayerService.ACTION_CONTROL), ContextCompat.RECEIVER_NOT_EXPORTED)
         floatingOverlayReceiverRegistered = true
+        val localMusicViewModel = ViewModelProvider(
+            this,
+            LocalMusicViewModelFactory(
+                LocalMusicRepository(AndroidLocalMusicDataSource(applicationContext)),
+            ),
+        ).get(LocalMusicViewModel::class.java)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -286,7 +294,7 @@ class MainActivity : ComponentActivity() {
                     outline = Hairline,
                 ),
             ) {
-                MusicMetaApp()
+                MusicMetaApp(localMusicViewModel)
             }
         }
     }
@@ -309,8 +317,11 @@ class MainActivity : ComponentActivity() {
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MusicMetaApp() {
+private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
     val context = LocalContext.current
+    val localMusicUiState by localMusicViewModel.state.collectAsState()
+    val localMusicTracks = localMusicUiState.tracks
+    val isScanningLocalMusic = localMusicUiState.isScanning
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var jumpFieldFocused by remember { mutableStateOf(false) }
@@ -368,9 +379,6 @@ private fun MusicMetaApp() {
     }
     var destinationTreeUri by remember { mutableStateOf(loadSavedDestination(context)) }
     val playlistRepository = remember { PlaylistRepository(PublicPlaylistProvider()) }
-    val localMusicRepository = remember(context.applicationContext) {
-        LocalMusicRepository(AndroidLocalMusicDataSource(context.applicationContext))
-    }
     val metadataProvider = remember { MetadataProvider() }
     val flacProvider = remember { FlacMusicProvider() }
     val downloadUrlRepository = remember(flacProvider) { DownloadUrlRepository(flacProvider) }
@@ -598,7 +606,6 @@ private fun MusicMetaApp() {
         folderPreferences.edit().putInt("playback_mode", playbackMode).apply()
         status = "播放模式：" + listOf("顺序播放", "乱序播放", "单曲循环")[playbackMode]
     }
-    var localMusicTracks by remember { mutableStateOf<List<LocalAudioTrack>>(emptyList()) }
     var localMusicSortMode by remember {
         mutableStateOf(LocalMusicSortMode.fromPreference(folderPreferences.getString("local_music_sort_mode", null)))
     }
@@ -610,7 +617,6 @@ private fun MusicMetaApp() {
     var recentlyPlayedKeys by remember { mutableStateOf<List<String>>(emptyList()) }
     var recentPlaylistPositions by remember { mutableStateOf<Map<String, List<Int>>>(emptyMap()) }
     var localMusicFilter by remember { mutableStateOf("") }
-    var isScanningLocalMusic by remember { mutableStateOf(false) }
     var localMusicFolderUri by remember { mutableStateOf(folderPreferences.getString("local_music_tree_uri", null)?.let(Uri::parse)) }
     var previewSong by remember { mutableStateOf<FlacSiteSong?>(null) }
     var previewCurrentTrack by remember { mutableStateOf<MusicTrack?>(null) }
@@ -646,12 +652,30 @@ private fun MusicMetaApp() {
             publicPlaylist = restored.publicPlaylist
             likedPlaylist = restored.likedPlaylist
             pageCache = restored.pageCache
-            localMusicTracks = restored.localTracks
+            localMusicViewModel.restoreCachedTracks(restored.localTracks)
         } catch (error: Exception) {
             status = "恢复本地缓存失败：" + (error.message ?: "可重新同步歌单或扫描本地音乐")
             captureError("恢复本地缓存", error)
         } finally {
             isRestoringCaches = false
+        }
+    }
+
+    LaunchedEffect(localMusicViewModel) {
+        localMusicViewModel.events.collect { event ->
+            when (event) {
+                is LocalMusicEvent.ScanCompleted -> {
+                    folderPreferences.edit().putInt("local_artwork_migration_version", 2).apply()
+                    localCurrentPage = 1
+                    folderPreferences.edit().putInt("local_current_page", 1).apply()
+                    jumpPageInput = "1"
+                    status = "本地音乐扫描完成，共 " + event.trackCount + " 首；下次启动会自动恢复。"
+                }
+                is LocalMusicEvent.ScanFailed -> {
+                    status = "扫描本地音乐失败：" + (event.error.message ?: "请检查文件夹权限")
+                    captureError("扫描本地音乐", event.error)
+                }
+            }
         }
     }
 
@@ -663,24 +687,7 @@ private fun MusicMetaApp() {
         }.onFailure { captureError("选择本地音乐文件夹", it) }
     }
     val startLocalMusicScan: () -> Unit = {
-        if (!isScanningLocalMusic) {
-            isScanningLocalMusic = true
-            scope.launch {
-                try {
-                    val scanResult = localMusicRepository.scanAndPersist(localMusicFolderUri)
-                    localMusicTracks = scanResult.tracks
-                    scanResult.persistenceError?.let { throw it }
-                    folderPreferences.edit().putInt("local_artwork_migration_version", 2).apply()
-                    localCurrentPage = 1
-                    folderPreferences.edit().putInt("local_current_page", 1).apply()
-                    jumpPageInput = "1"
-                    status = "本地音乐扫描完成，共 " + localMusicTracks.size + " 首；下次启动会自动恢复。"
-                } catch (error: Exception) {
-                    status = "扫描本地音乐失败：" + (error.message ?: "请检查文件夹权限")
-                    captureError("扫描本地音乐", error)
-                } finally { isScanningLocalMusic = false }
-            }
-        }
+        localMusicViewModel.scan(localMusicFolderUri)
     }
     val localAudioPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
