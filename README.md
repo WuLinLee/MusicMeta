@@ -5,7 +5,7 @@ MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 A
 > **当前 main 源码版本：1.72** · `versionCode = 76`  
 > 应用 ID：`com.wulinlee.musicmeta` · 最低 Android：10（API 29）· `compileSdk/targetSdk = 35`  
 > 当前正式版：[v1.72 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.72) · 发布日期：2026-10-29  
-> 当前基线提交：[`911fedab8d`](https://github.com/WuLinLee/MusicMeta/commit/911fedab8d4e3e858179ce618c467c0e8176ea29)
+> Phase 0 原始行为基线（重构前）：[`911fedab8d`](https://github.com/WuLinLee/MusicMeta/commit/911fedab8d4e3e858179ce618c467c0e8176ea29)
 
 - **正式版 APK：** [MusicMeta-v1.72.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.72/MusicMeta-v1.72.apk)
 - **APK SHA-256：** `3e589f7073845e12f51fef5a213cd7f50fc274a3028048b570b8364ff23f1f27`
@@ -41,6 +41,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 - [悬浮迷你播放器](#悬浮迷你播放器)
 - [技术架构与源码地图](#技术架构与源码地图)
 - [重构路线与基线](docs/refactor/README.md)
+- [分支管理与分支清单](docs/BRANCHES.md)
 - [数据源与使用边界](#数据源与使用边界)
 - [开发环境与构建](#开发环境与构建)
 - [测试与发布验收](#测试与发布验收)
@@ -313,6 +314,15 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 - 不把站点 Cookie 发送给无关域名；不绕过验证码、登录限制或其他访问控制。
 - 不生成不存在的封面、歌词或翻译。缺少译文时只展示可用原文或提示无歌词。
 - 请遵守相关服务条款、版权法规及所在地法律。下载和使用的权利由用户自行确认。
+
+## 分支管理
+
+- **`main` 是当前源码唯一基准。** 新工作分支必须从最新 `main` 创建；不要因为某个旧分支名称带有版本号或仍然存在，就把它当成当前实现。
+- **按用途命名：** 新功能用 `feat/`，缺陷修复用 `fix/`，职责拆分用 `refactor/`，文档用 `docs/`，发布准备用 `release/`，短期实验用 `preview/`。历史上的 `work/`、`ui-v*` 命名不再作为新分支规范。
+- **以 PR 状态识别生命周期。** PR 已合并的分支是历史记录，不是待合并工作；开放 PR 才是当前待审工作；没有 PR 的分叉分支必须先审查独有提交，不能整体合入。
+- **Squash merge 特别注意：** 合并后分支提交不一定是 `main` 的祖先，因此不能只看 ahead / behind 判断是否已合并，应同时核对 PR 的 merged 状态、合并提交和文件差异。
+
+完整的分支快照、PR 对应关系、重复分支、旧实验分支及建议清理顺序见 [分支管理与分支清单](docs/BRANCHES.md)。
 
 ## 开发环境与构建
 
