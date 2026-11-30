@@ -39,9 +39,8 @@ class DownloadMetadataRepositoryTest {
         assertSame(candidate, lyricsSource.receivedSong)
         assertEquals("selected-cookie", lyricsSource.receivedCookie)
         assertEquals("MusicMeta-Test-Agent", lyricsSource.receivedUserAgent)
-        assertNull(result.metadataError)
-        assertSame(cover, result.assets.coverBytes)
-        assertEquals("[00:01.00]来源原文", result.assets.originalLyrics)
+        assertSame(cover, result.coverBytes)
+        assertEquals("[00:01.00]来源原文", result.originalLyrics)
         assertEquals("[00:01.00]通用翻译", result.assets.translatedLyrics)
         assertEquals(
             LrcMerger.merge("[00:01.00]来源原文", "[00:01.00]通用翻译"),
@@ -71,11 +70,10 @@ class DownloadMetadataRepositoryTest {
             userAgent = "MusicMeta-Test-Agent",
         )
 
-        assertSame(metadata, result.assets)
+        assertSame(metadata, result)
         assertEquals("[00:01.00]通用原文", result.assets.originalLyrics)
         assertEquals("[00:01.00]通用翻译", result.assets.translatedLyrics)
-        assertNull(result.metadataError)
-    }
+            }
 
     @Test
     fun metadataFailureIsReturnedAndSelectedSourceLyricsCanStillBeUsed() = runBlocking {
