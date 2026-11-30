@@ -1,0 +1,198 @@
+package com.wulinlee.musicmeta
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DownloadMetadataRepositoryTest {
+    @Test
+    fun selectedSourceOriginalWinsAndMissingTranslationFallsBackToMetadata() = runBlocking {
+        val cover = byteArrayOf(1, 2, 3)
+        val metadata = sampleAssets(coverBytes = cover)
+        val candidate = sampleSong()
+        val calls = mutableListOf<String>()
+        val repository = DownloadMetadataRepository(
+            trackAssetsDataSource = FakeTrackAssetsDataSource(metadata, calls),
+            sourceLyricsDataSource = FakeSourceLyricsDataSource(
+                result = PreviewLyrics(original = "[00:01.00]来源原文", translated = ""),
+                calls = calls,
+            ),
+        )
+
+        val result = repository.resolveDownloadAssets(
+            track = sampleTrack(),
+            sourceSong = candidate,
+            cookie = "selected-cookie",
+            userAgent = "MusicMeta-Test-Agent",
+        )
+
+        assertEquals(listOf("metadata", "source-lyrics"), calls)
+        assertNull(result.metadataError)
+        assertSame(cover, result.assets.coverBytes)
+        assertEquals("[00:01.00]来源原文", result.assets.originalLyrics)
+        assertEquals("[00:01.00]通用翻译", result.assets.translatedLyrics)
+        assertEquals(
+            LrcMerger.merge("[00:01.00]来源原文", "[00:01.00]通用翻译"),
+            result.assets.bilingualLyrics,
+        )
+        assertEquals("romanization", result.assets.romanizationLyrics)
+        assertEquals("word-by-word", result.assets.wordByWordLyrics)
+    }
+
+    @Test
+    fun blankSourceOriginalKeepsAllGeneralMetadataLyrics() = runBlocking {
+        val metadata = sampleAssets()
+        val calls = mutableListOf<String>()
+        val repository = DownloadMetadataRepository(
+            trackAssetsDataSource = FakeTrackAssetsDataSource(metadata, calls),
+            sourceLyricsDataSource = FakeSourceLyricsDataSource(
+                result = PreviewLyrics(original = "", translated = "[00:01.00]仅有音源翻译"),
+                calls = calls,
+            ),
+        )
+
+        val result = repository.resolveDownloadAssets(
+            track = sampleTrack(),
+            sourceSong = sampleSong(),
+            cookie = null,
+            userAgent = "MusicMeta-Test-Agent",
+        )
+
+        assertSame(metadata, result.assets)
+        assertEquals("[00:01.00]通用原文", result.assets.originalLyrics)
+        assertEquals("[00:01.00]通用翻译", result.assets.translatedLyrics)
+        assertNull(result.metadataError)
+    }
+
+    @Test
+    fun metadataFailureIsReturnedAndSelectedSourceLyricsCanStillBeUsed() = runBlocking {
+        val failure = IllegalStateException("metadata unavailable")
+        val calls = mutableListOf<String>()
+        val repository = DownloadMetadataRepository(
+            trackAssetsDataSource = FakeTrackAssetsDataSource(failure = failure, calls = calls),
+            sourceLyricsDataSource = FakeSourceLyricsDataSource(
+                result = PreviewLyrics(original = "[00:02.00]来源原文", translated = "[00:02.00]来源翻译"),
+                calls = calls,
+            ),
+        )
+
+        val result = repository.resolveDownloadAssets(
+            track = sampleTrack(),
+            sourceSong = sampleSong(),
+            cookie = "cookie",
+            userAgent = "MusicMeta-Test-Agent",
+        )
+
+        assertSame(failure, result.metadataError)
+        assertEquals(listOf("metadata", "source-lyrics"), calls)
+        assertEquals("[00:02.00]来源原文", result.assets.originalLyrics)
+        assertEquals("[00:02.00]来源翻译", result.assets.translatedLyrics)
+        assertNull(result.assets.coverBytes)
+        assertNull(result.assets.coverMimeType)
+    }
+
+    @Test
+    fun sourceLyricsFailureKeepsGeneralMetadataAndDoesNotBecomeMetadataError() = runBlocking {
+        val metadata = sampleAssets()
+        val sourceFailure = IllegalStateException("source lyrics unavailable")
+        val calls = mutableListOf<String>()
+        val repository = DownloadMetadataRepository(
+            trackAssetsDataSource = FakeTrackAssetsDataSource(metadata, calls),
+            sourceLyricsDataSource = FakeSourceLyricsDataSource(failure = sourceFailure, calls = calls),
+        )
+
+        val result = repository.resolveDownloadAssets(
+            track = sampleTrack(),
+            sourceSong = sampleSong(),
+            cookie = null,
+            userAgent = "MusicMeta-Test-Agent",
+        )
+
+        assertSame(metadata, result.assets)
+        assertNull(result.metadataError)
+        assertEquals(listOf("metadata", "source-lyrics"), calls)
+    }
+
+    @Test
+    fun missingSelectedSourceSkipsSourceLyricsLookup() = runBlocking {
+        val metadata = sampleAssets()
+        val calls = mutableListOf<String>()
+        val repository = DownloadMetadataRepository(
+            trackAssetsDataSource = FakeTrackAssetsDataSource(metadata, calls),
+            sourceLyricsDataSource = FakeSourceLyricsDataSource(calls = calls),
+        )
+
+        val result = repository.resolveDownloadAssets(
+            track = sampleTrack(),
+            sourceSong = null,
+            cookie = null,
+            userAgent = "MusicMeta-Test-Agent",
+        )
+
+        assertSame(metadata, result.assets)
+        assertEquals(listOf("metadata"), calls)
+    }
+
+    private class FakeTrackAssetsDataSource(
+        private val result: TrackAssets = sampleAssets(),
+        private val failure: Exception? = null,
+        private val calls: MutableList<String>,
+    ) : TrackAssetsDataSource {
+        override suspend fun fetchAssets(track: MusicTrack): TrackAssets {
+            calls += "metadata"
+            failure?.let { throw it }
+            return result
+        }
+    }
+
+    private class FakeSourceLyricsDataSource(
+        private val result: PreviewLyrics = PreviewLyrics(),
+        private val failure: Exception? = null,
+        private val calls: MutableList<String>,
+    ) : SourceLyricsDataSource {
+        override suspend fun fetchLyrics(
+            song: FlacSiteSong,
+            cookie: String?,
+            userAgent: String,
+        ): PreviewLyrics {
+            calls += "source-lyrics"
+            failure?.let { throw it }
+            return result
+        }
+    }
+
+    private companion object {
+        fun sampleTrack() = MusicTrack(
+            id = 123L,
+            title = "测试歌曲",
+            artists = "测试歌手",
+            album = "测试专辑",
+            coverUrl = "https://example.com/track-cover.jpg",
+        )
+
+        fun sampleSong() = FlacSiteSong(
+            id = "source-123",
+            platform = "gd:netease",
+            title = "测试歌曲",
+            artist = "测试歌手",
+            album = "测试专辑",
+            sign = "signature",
+            time = "1700000000",
+            coverUrl = "https://example.com/source-cover.jpg",
+        )
+
+        fun sampleAssets(coverBytes: ByteArray? = byteArrayOf(4, 5, 6)) = TrackAssets(
+            coverBytes = coverBytes,
+            coverMimeType = "image/jpeg",
+            originalLyrics = "[00:01.00]通用原文",
+            translatedLyrics = "[00:01.00]通用翻译",
+            bilingualLyrics = "[00:01.00]通用双语",
+            romanizationLyrics = "romanization",
+            wordByWordLyrics = "word-by-word",
+            wordByWordTranslatedLyrics = "word-by-word-translation",
+        )
+    }
+}
