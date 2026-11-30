@@ -2,6 +2,7 @@ package com.wulinlee.musicmeta
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -17,14 +18,26 @@ internal interface LocalMusicDataSource {
     suspend fun save(tracks: List<LocalAudioTrack>)
 }
 
-/** Coordinates a local-library scan and persists exactly the snapshot returned by that scan. */
+/** The scan result is kept even when saving its cache fails, matching the previous UI behavior. */
+internal data class LocalMusicScanResult(
+    val tracks: List<LocalAudioTrack>,
+    val persistenceError: Exception? = null,
+)
+
+/** Coordinates a local-library scan and persistence without hiding cache-write failures. */
 internal class LocalMusicRepository(
     private val dataSource: LocalMusicDataSource,
 ) {
-    suspend fun scanAndPersist(selectedTree: Uri?): List<LocalAudioTrack> {
+    suspend fun scanAndPersist(selectedTree: Uri?): LocalMusicScanResult {
         val tracks = dataSource.scan(selectedTree)
-        dataSource.save(tracks)
-        return tracks
+        return try {
+            dataSource.save(tracks)
+            LocalMusicScanResult(tracks)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            LocalMusicScanResult(tracks, persistenceError = error)
+        }
     }
 }
 
