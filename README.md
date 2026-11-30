@@ -256,6 +256,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `GdStudioApiClient.kt` | GD Studio 服务端时间、签名版本、请求签名、主机切换和错误处理 |
 | `MusicSourceConfig.kt` | 音源服务 / 平台配置、请求缓存和分页缓存键 |
 | `MetadataProvider.kt` | 歌词、封面补全与第三方响应解析 |
+| `DownloadMetadataRepository.kt` | 下载时组合通用元数据与当前选中音源歌词；保留原文优先级、翻译回退与错误上报 |
 | `AudioPipeline.kt` | 下载、重定向处理、音频校验、文件命名、jaudiotagger 标签写入和媒体发布 |
 | `LocalMusicRepository.kt` | 本地音乐扫描与快照保存的编排边界；Android DataSource 复用现有 Scanner / Persistence |
 | `LocalMusicScanner.kt` | MediaStore / SAF 本地音乐扫描与元数据读取 |
