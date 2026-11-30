@@ -47,7 +47,8 @@
 - **已合入 main：** `MusicSearchDataSource` / `MusicSearchRepository` 把候选搜索从页面中隔离，四处搜索调用改经 Repository；保留 28 秒超时、所选服务与平台、Cookie、UA、fallback keyword、forceRefresh 和结果缓存语义。歌词、封面与下载地址仍直接走既有 Provider。
 - **已合入 main：** `DownloadMetadataRepository` 组合下载所需的通用封面 / 歌词资产与当前选中音源歌词；保持原文优先级、翻译回退、元数据失败后继续下载，以及原有错误报告顺序。
 - **已合入 main：** `PlaybackLyricsRepository` 统筹流媒体试听歌词的网易云优先、所选音源补缺和 LRCLIB 原文兜底；本地歌曲继续直接读取内嵌歌词，试听状态与播放器不变。
-- **本次推进：** `PlaybackCoverRepository` 统一封面 URL 的所选音源优先与通用元数据回退；保留空值 / 异常触发回退的旧语义，不搬迁图片下载、缓存和 Compose 显示。
+- **已合入 main：** `PlaybackCoverRepository` 统一封面 URL 的所选音源优先与通用元数据回退；保留空值 / 异常触发回退的旧语义，不搬迁图片下载、缓存和 Compose 显示。
+- **本次推进：** `DownloadUrlRepository` 为三个下载 / 试听地址解析入口提供统一边界；只转发所选候选、格式、码率、Cookie 和 User-Agent，hi.cn 同平台重试、GD Studio 标记、错误上下文与取消仍由既有 Provider 负责，不增加超时或跨源回退。
 
 **验收：** 旧歌单、分页、缓存、排序、切歌定位行为不变；Repository / ViewModel 可用 JVM 测试验证；无设置和本地数据迁移。
 
