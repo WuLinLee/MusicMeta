@@ -379,6 +379,9 @@ private fun MusicMetaApp() {
     val playbackLyricsRepository = remember(metadataProvider, flacProvider) {
         PlaybackLyricsRepository(metadataProvider, flacProvider)
     }
+    val playbackCoverRepository = remember(metadataProvider, flacProvider) {
+        PlaybackCoverRepository(flacProvider, metadataProvider)
+    }
     val musicSearchRepository = remember(flacProvider) { MusicSearchRepository(flacProvider) }
     val publicListState = rememberLazyListState()
     val likedListState = rememberLazyListState()
@@ -1192,9 +1195,7 @@ private fun MusicMetaApp() {
     val latestWebsiteDownload by rememberUpdatedState(onWebsiteDownload)
 
     val resolveSourceCoverUrl: suspend (FlacSiteSong) -> String = { song ->
-        val sourceCover = runCatching { flacProvider.resolveCoverUrl(song) }.getOrDefault("")
-        if (sourceCover.isNotBlank()) sourceCover
-        else runCatching { metadataProvider.resolveSourceCoverUrl(song) }.getOrDefault("")
+        playbackCoverRepository.resolveCoverUrl(song)
     }
     val sourceSongKey: (FlacSiteSong) -> String = { song -> song.platform + ":" + song.id }
     val stopPreview: () -> Unit = {
