@@ -1066,8 +1066,6 @@ private fun MusicMetaApp() {
                             saveTranslatedLyrics = saveTranslatedLyrics,
                             saveRomanizationLyrics = saveRomanizationLyrics,
                         )
-                        val primaryLyrics = lyricsComposition.primaryLyrics
-                        val matchingTranslation = lyricsComposition.matchingTranslation
                         val chosenLyrics = lyricsComposition.chosenLyrics
                         // Store the lyric body as-is: no app-added [ti:], [ar:] or [al:] labels.
                         sidecarLyrics = chosenLyrics
