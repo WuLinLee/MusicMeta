@@ -1045,14 +1045,14 @@ private fun MusicMetaApp() {
                     var sidecarWriteSucceeded = true
                     if (track != null) {
                         status = "正在获取《" + track.title + "》的封面和歌词……"
-                        val metadataResult = downloadMetadataRepository.resolveDownloadAssets(
-                            track = track,
+                        val metadataResult = downloadMetadataRepository.fetchGeneralAssets(track)
+                        metadataResult.metadataError?.let { captureError("获取封面或歌词", it) }
+                        val safeAssets = downloadMetadataRepository.mergeSelectedSourceLyrics(
+                            metadataAssets = metadataResult.assets,
                             sourceSong = sourceSong,
                             cookie = cookie,
                             userAgent = fallbackUserAgent,
                         )
-                        metadataResult.metadataError?.let { captureError("获取封面或歌词", it) }
-                        val safeAssets = metadataResult.assets
                         val normalizedWordByWordLyrics = if (saveWordByWordLyrics) {
                             LrcMerger.normalizeWordByWordToLrc(safeAssets.wordByWordLyrics)
                         } else {
