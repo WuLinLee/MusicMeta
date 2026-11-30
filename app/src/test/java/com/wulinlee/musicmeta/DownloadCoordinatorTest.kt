@@ -174,7 +174,7 @@ class DownloadCoordinatorTest {
     @Test
     fun cancellationDuringPreparationPropagatesAndStillCleansDownloadedFile() = runBlocking {
         val source = sourceFile()
-        val output = outputFile()
+        val output = File(temporaryFolder.root, "prepared.mp3")
         val dataSource = FakeDownloadWorkflowDataSource(
             sourceFile = source,
             preparedFile = output,
