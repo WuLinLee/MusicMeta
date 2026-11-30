@@ -15,7 +15,8 @@ class LocalMusicRepositoryTest {
 
         val result = repository.scanAndPersist(selectedTree = null)
 
-        assertSame(dataSource.scannedTracks, result)
+        assertSame(dataSource.scannedTracks, result.tracks)
+        assertNull(result.persistenceError)
         assertEquals(listOf("scan", "save"), dataSource.calls)
         assertNull(dataSource.selectedTree)
         assertSame(dataSource.scannedTracks, dataSource.savedTracks)
@@ -39,8 +40,22 @@ class LocalMusicRepositoryTest {
         assertNull(dataSource.savedTracks)
     }
 
+    @Test
+    fun saveFailureKeepsTheNewlyScannedTracksAvailableToTheCaller() = runBlocking {
+        val failure = IllegalStateException("save failed")
+        val dataSource = FakeLocalMusicDataSource(saveFailure = failure)
+        val repository = LocalMusicRepository(dataSource)
+
+        val result = repository.scanAndPersist(selectedTree = null)
+
+        assertSame(dataSource.scannedTracks, result.tracks)
+        assertSame(failure, result.persistenceError)
+        assertEquals(listOf("scan", "save"), dataSource.calls)
+    }
+
     private class FakeLocalMusicDataSource(
         private val scanFailure: Throwable? = null,
+        private val saveFailure: Exception? = null,
     ) : LocalMusicDataSource {
         val scannedTracks = emptyList<LocalAudioTrack>()
         val calls = mutableListOf<String>()
@@ -56,6 +71,7 @@ class LocalMusicRepositoryTest {
 
         override suspend fun save(tracks: List<LocalAudioTrack>) {
             calls += "save"
+            saveFailure?.let { throw it }
             savedTracks = tracks
         }
     }
