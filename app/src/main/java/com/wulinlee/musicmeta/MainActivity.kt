@@ -873,7 +873,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             manualSourceSearchActive = false
             val keyword = listOf(track.title, track.artists).filter { it.isNotBlank() }.joinToString(" ")
             musicSearchViewModel.clearResults()
-                        status = "正在为《" + track.title + "》查找音源……"
+            status = "正在为《" + track.title + "》查找音源……"
             scope.launch {
                 try {
                     val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
@@ -887,14 +887,14 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             fallbackKeyword = track.title,
                         ),
                     ).await()
-                    if (playFirstMatch && flacResults.isNotEmpty()) {
-                        playPreviewRef.value(flacResults.first())
+                    if (playFirstMatch && results.isNotEmpty()) {
+                        playPreviewRef.value(results.first())
                         status = "正在播放《" + track.title + "》的第一个匹配音源。"
                     } else {
-                        status = if (flacResults.isEmpty()) {
+                        status = if (results.isEmpty()) {
                             "没有找到匹配音源。可以切换音源，或检查歌名后重试。"
                         } else {
-                            "找到 " + flacResults.size + " 个候选版本，请核对歌手和专辑后下载。"
+                            "找到 " + results.size + " 个候选版本，请核对歌手和专辑后下载。"
                         }
                     }
                     scope.launch {
@@ -902,6 +902,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             .firstOrNull { it.key == "track-" + track.id }?.index
                         if (rowIndex != null) listState.animateScrollToItem(rowIndex)
                     }
+                } catch (error: CancellationException) {
+                    throw error
                 } catch (error: Exception) {
                     if (isGdStudioNoCandidatesError(error)) {
                         status = "GD Studio 暂无《${track.title}》的候选音源。可尝试仅用歌名搜索，或切换音乐平台 / API 服务后重试。"
@@ -918,8 +920,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             verificationOpen = true
                         }
                     }
-                } finally {
-                                    }
+                }
             }
         }
     }
@@ -928,7 +929,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         if (isSearchingFlac || isResolvingUrl || isDownloading || isPreviewLoading) {
             status = "当前歌曲或音源正在准备，请稍候再排队。"
         } else {
-                        val requestedMode = inputMode
+            val requestedMode = inputMode
             val requestedPlaylistId = playlist?.id.takeIf { requestedMode == "playlist" || requestedMode == "liked" }
             scope.launch {
                 try {
@@ -961,11 +962,12 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             status = "已将《${track.title}》设为下一首；当前歌曲播放结束后自动切换。"
                         }
                     }
+                } catch (error: CancellationException) {
+                    throw error
                 } catch (error: Exception) {
                     status = "为《${track.title}》排入下一首失败：" + (error.message?.takeIf { it.isNotBlank() } ?: "请稍后重试")
                     captureError("下一首排队", error)
-                } finally {
-                                    }
+                }
             }
         }
     }
@@ -1001,7 +1003,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             selectedTrack = null
             manualSourceSearchActive = true
             musicSearchViewModel.clearResults()
-                        status = "正在搜索音源《" + keyword + "》……"
+            status = "正在搜索音源《" + keyword + "》……"
             scope.launch {
                 try {
                     val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
@@ -1014,25 +1016,26 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             userAgent = fallbackUserAgent,
                         ),
                     ).await()
-                    status = if (flacResults.isEmpty()) {
+                    status = if (results.isEmpty()) {
                         "没有找到匹配音源。可以切换音源平台或检查关键词后重试。"
                     } else {
-                        "找到 " + flacResults.size + " 个候选版本，请核对歌手和专辑后下载。"
+                        "找到 " + results.size + " 个候选版本，请核对歌手和专辑后下载。"
                     }
+                } catch (error: CancellationException) {
+                    throw error
                 } catch (error: Exception) {
-                        val detail = error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
-                        status = "搜索失败：" + detail
-                        captureError("直接搜索音源", error)
-                        if (
-                            detail.contains("验证") ||
-                            detail.contains("468") ||
-                            detail.contains("challenge", ignoreCase = true) ||
-                            detail.contains("网页", ignoreCase = true)
-                        ) {
-                            verificationOpen = true
-                        }
-                } finally {
-                                    }
+                    val detail = error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
+                    status = "搜索失败：" + detail
+                    captureError("直接搜索音源", error)
+                    if (
+                        detail.contains("验证") ||
+                        detail.contains("468") ||
+                        detail.contains("challenge", ignoreCase = true) ||
+                        detail.contains("网页", ignoreCase = true)
+                    ) {
+                        verificationOpen = true
+                    }
+                }
             }
         }
     }
@@ -1994,7 +1997,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                     .firstOrNull()
                         }
                         val searchAndPlay = { targetTrack: MusicTrack ->
-                                                        status = "正在为《${targetTrack.title}》查找第一个匹配音源……"
+                            status = "正在为《${targetTrack.title}》查找第一个匹配音源……"
                             scope.launch {
                                 try {
                                     val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
@@ -2012,35 +2015,33 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                     if (previewCurrentTrack?.id != expectedTrackId ||
                                         previewCurrentPlaylistId != playlistIdAtRequest
                                     ) {
-                                                                                return@launch
+                                        return@launch
                                     }
                                     if (matches.isEmpty()) {
-                                                                                status = "《${targetTrack.title}》没有找到可用音源，保留当前试听。"
+                                        status = "《${targetTrack.title}》没有找到可用音源，保留当前试听。"
                                     } else {
                                         selectedTrack = targetTrack
                                         previewCurrentTrack = targetTrack
                                         previewCurrentPlaylistId = playlistIdAtRequest
                                         manualSourceSearchActive = false
-                                                                                status = "正在播放《${targetTrack.title}》的第一个匹配音源。"
+                                        status = "正在播放《${targetTrack.title}》的第一个匹配音源。"
                                         playPreview(matches.first())
                                         // Restore the playlist context after playPreview updates UI state.
                                         previewCurrentTrack = targetTrack
                                         previewCurrentPlaylistId = playlistIdAtRequest
                                     }
+                                } catch (error: CancellationException) {
+                                    throw error
                                 } catch (error: Exception) {
-                                    // Always release the busy gate for this navigation when the
-                                    // active track is still ours. A stale request must not leave
-                                    // "下一首" locked forever after a page/context change.
                                     if (previewCurrentTrack?.id == expectedTrackId &&
-                                        previewCurrentPlaylistId == playlistIdAtRequest
+                                        previewCurrentPlaylistId == playlistIdAtRequest &&
+                                        inputMode == modeAtRequest
                                     ) {
-                                                                                if (inputMode == modeAtRequest) {
-                                            if (isGdStudioNoCandidatesError(error)) {
-                                                status = "GD Studio 暂无《${targetTrack.title}》的可用候选，当前试听保持不变。可稍后重试或切换音乐平台 / API 服务。"
-                                            } else {
-                                                status = "查找上一首 / 下一首音源失败：" + (error.message?.takeIf { it.isNotBlank() } ?: "请重试")
-                                                captureError("上一首 / 下一首试听", error)
-                                            }
+                                        if (isGdStudioNoCandidatesError(error)) {
+                                            status = "GD Studio 暂无《${targetTrack.title}》的可用候选，当前试听保持不变。可稍后重试或切换音乐平台 / API 服务。"
+                                        } else {
+                                            status = "查找上一首 / 下一首音源失败：" + (error.message?.takeIf { it.isNotBlank() } ?: "请重试")
+                                            captureError("上一首 / 下一首试听", error)
                                         }
                                     }
                                 }
@@ -2075,13 +2076,15 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                         tracks = loadedPage.tracks,
                                     )
                                     val targetTrack = loadedPage.tracks.getOrNull(targetPosition - batchOffset)
-                                                                        if (targetTrack != null) {
+                                    if (targetTrack != null) {
                                         searchAndPlay(targetTrack)
                                     } else {
                                         status = "歌单未返回目标曲目，无法自动切换。"
                                     }
+                                } catch (error: CancellationException) {
+                                    throw error
                                 } catch (error: Exception) {
-                                                                        status = "读取下一首曲目失败：" + (error.message?.takeIf { it.isNotBlank() } ?: "请重试")
+                                    status = "读取下一首曲目失败：" + (error.message?.takeIf { it.isNotBlank() } ?: "请重试")
                                     captureError("读取相邻歌单曲目", error)
                                 }
                             }
