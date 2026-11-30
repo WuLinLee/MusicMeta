@@ -91,9 +91,9 @@ class MetadataProvider : TrackAssetsDataSource, PlaybackLyricsDataSource {
     override suspend fun resolveNetEaseLyrics(
         title: String,
         artist: String,
-        album: String = "",
-        durationMs: Long = 0L,
-        neteaseId: Long = 0L,
+        album: String,
+        durationMs: Long,
+        neteaseId: Long,
     ): PreviewLyrics = withContext(Dispatchers.IO) {
         val matchedId = neteaseId.takeIf { it > 0L }
             ?: findNetEaseSongId(title, artist, album, durationMs)
