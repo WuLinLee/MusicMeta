@@ -13,7 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class MetadataProvider : TrackAssetsDataSource, PlaybackLyricsDataSource {
+class MetadataProvider : TrackAssetsDataSource, PlaybackLyricsDataSource, MetadataCoverDataSource {
     private val client = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build()
 
     private data class LyricsPayload(
@@ -56,7 +56,7 @@ class MetadataProvider : TrackAssetsDataSource, PlaybackLyricsDataSource {
         )
     }
 
-    suspend fun resolveSourceCoverUrl(song: FlacSiteSong): String = withContext(Dispatchers.IO) {
+    override suspend fun resolveSourceCoverUrl(song: FlacSiteSong): String = withContext(Dispatchers.IO) {
         val existing = song.coverUrl.trim()
         if (existing.startsWith("https://") || existing.startsWith("http://")) {
             return@withContext existing.replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://")
