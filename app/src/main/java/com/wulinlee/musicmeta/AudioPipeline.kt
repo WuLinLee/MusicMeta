@@ -126,20 +126,17 @@ object AudioDownloader {
                 .apply {
                     val refererScheme = refererUri?.scheme.orEmpty()
                     val refererHost = refererUri?.host.orEmpty()
-                    val sameHttpsHost = currentUri.scheme.equals("https", true) &&
-                        refererScheme.equals("https", true) &&
-                        currentUri.host.equals(cookieHost, ignoreCase = true)
-                    if (sameHttpsHost && !cookie.isNullOrBlank()) {
-                        header("Cookie", cookie)
-                    }
-                    if (refererScheme.lowercase() in setOf("http", "https") && refererHost.isNotBlank()) {
-                        val safeReferer = if (currentUri.host.equals(refererHost, true)) {
-                            referer
-                        } else {
-                            "$refererScheme://$refererHost/"
-                        }
-                        header("Referer", safeReferer)
-                    }
+                    val headers = AudioDownloadRequestHeaderPolicy.resolve(
+                        currentScheme = currentUri.scheme,
+                        currentHost = currentUri.host,
+                        cookieHost = cookieHost,
+                        refererScheme = refererScheme,
+                        refererHost = refererHost,
+                        cookie = cookie,
+                        originalReferer = referer,
+                    )
+                    headers.cookie?.let { header("Cookie", it) }
+                    headers.referer?.let { header("Referer", it) }
                 }
                 .build()
 
