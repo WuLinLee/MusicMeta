@@ -62,7 +62,8 @@
 - **已合入 main：** 将 `AudioDownloader` 的 Cookie / Referer 头决策抽到纯 Kotlin `AudioDownloadRequestHeaderPolicy.kt`；只返回允许设置的 Header 值，HTTP 请求仍由原下载器执行。用 JVM 测试锁定同一 HTTPS host 才发送 Cookie、跨主机跳转不发送 Cookie、Referer 跨主机时只保留来源站根地址，以及无效 / 非 HTTPS Referer 的旧行为；请求 User-Agent、Accept、重定向、超时和传输实现不变。
 - **已合入 main：** 将下载 URL / 重定向目标的协议与 host 合法性判断抽到纯 Kotlin `AudioDownloadRedirectTargetPolicy.kt`。原始 URL、每一跳请求 URL 和解析后的 Location 均复用同一规则；新增 JVM 测试覆盖 HTTP / HTTPS、大小写协议、缺失或空 host，以及 file / data / blob / ftp 等不支持协议。保留 Android `Uri` 解析、OkHttp 相对 Location 解析、重定向状态码、最多 5 次跳转和原错误文案。
 - **已合入 main：** 将手动重定向的状态码集合与最大跳转次数抽到纯 Kotlin `AudioDownloadRedirectPolicy.kt`。保持只跟随 300 / 301 / 302 / 303 / 307 / 308，最多跟随 5 次，超过后仍在原检查位置抛出原错误；新增 JVM 测试覆盖状态码边界和跳转次数边界，不改变 Location 解析、响应关闭或请求顺序。
-- **本次推进：** 将下载响应预检抽到纯 Kotlin `AudioDownloadResponsePolicy.kt`。集中处理 HTTP 状态、响应体缺失、已知 Content-Length 上限和 HTML / JSON 响应拒绝，并返回规范化 Content-Type；保留现有检查顺序、错误文案、未知长度（-1）行为及 MIME hint 回退。新增 JVM 测试覆盖状态码、空响应体、大小边界、HTML / JSON 识别和 Content-Type 规范化。
+- **已合入 main：** 将下载响应预检抽到纯 Kotlin `AudioDownloadResponsePolicy.kt`。集中处理 HTTP 状态、响应体缺失、已知 Content-Length 上限和 HTML / JSON 响应拒绝，并返回规范化 Content-Type；保留现有检查顺序、错误文案、未知长度（-1）行为及 MIME hint 回退。新增 10 组 JVM 测试覆盖状态码、空响应体、大小边界、HTML / JSON 识别、Content-Type 规范化、MIME hint 回退和检查顺序。
+- **本次推进：** 将音频响应流写入临时文件、下载过程大小上限、空文件检查、音频签名校验和失败文件删除抽到 `AudioDownloadFileWriter.kt`。由原下载器提供 OkHttp body stream 工厂；不改变文件名冲突处理、64 KiB 复制缓冲、错误文案和文件发布流程。新增 JVM 临时文件测试覆盖成功写入、大小边界、空文件、无效签名、未知扩展名兼容和读取异常后的清理。
 
 **验收：** 旧歌单、分页、缓存、排序、切歌定位行为不变；Repository / ViewModel 可用 JVM 测试验证；无设置和本地数据迁移。
 

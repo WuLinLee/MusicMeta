@@ -71,33 +71,12 @@ object AudioDownloader {
                 if (suffix > 1000) throw IOException("下载缓存中存在过多同名文件。")
             }
 
-            try {
-                downloadBody.byteStream().use { input ->
-                    file.outputStream().buffered().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var totalBytes = 0L
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            totalBytes += count
-                            if (totalBytes > maxAudioBytes) {
-                                throw IOException("文件大于 1.5 GB，已停止下载。")
-                            }
-                            output.write(buffer, 0, count)
-                        }
-                    }
-                }
-                if (!file.isFile || file.length() == 0L) {
-                    throw IOException("下载到的音频文件为空。")
-                }
-                if (!hasAudioSignature(file, finalExtension)) {
-                    throw IOException("下载站返回的内容不是有效的 ${finalExtension.uppercase()} 音频（文件头校验失败）。请重试或切换音源，避免保存无法播放的文件。")
-                }
-                file
-            } catch (error: Exception) {
-                file.delete()
-                throw error
-            }
+            AudioDownloadFileWriter.write(
+                inputStreamProvider = { downloadBody.byteStream() },
+                targetFile = file,
+                extension = finalExtension,
+                maxAudioBytes = maxAudioBytes,
+            )
         }
     }
 
@@ -162,11 +141,6 @@ object AudioDownloader {
         throw IOException("下载重定向次数过多。")
     }
 
-    private fun hasAudioSignature(file: File, extension: String): Boolean {
-        val head = ByteArray(16)
-        val count = file.inputStream().use { it.read(head) }
-        return AudioFileSignature.matches(head, count, extension)
-    }
 
     private const val fallbackUserAgent = "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36"
 }
