@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,6 +54,7 @@ internal sealed interface DownloadEvent {
 internal class DownloadViewModel(
     private val workflow: DownloadWorkflow,
     private val downloadUrlRepository: DownloadUrlRepository? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val _state = MutableStateFlow(DownloadUiState())
     val state: StateFlow<DownloadUiState> = _state.asStateFlow()
@@ -81,7 +83,7 @@ internal class DownloadViewModel(
                 "320k" -> "320"
                 else -> "2000"
             }
-            val (directUrl, usedGdStudio) = withContext(Dispatchers.IO) {
+            val (directUrl, usedGdStudio) = withContext(ioDispatcher) {
                 repository.resolveDownloadUrl(
                     song = request.song,
                     format = format,

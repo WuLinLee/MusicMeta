@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -162,6 +163,8 @@ class DownloadViewModelTest {
                         userAgent: String,
                     ): Pair<String, Boolean> = "https://cdn.example.com/audio.mp3" to true
                 }),
+            ,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             )
             val completed = async(start = CoroutineStart.UNDISPATCHED) {
                 viewModel.events.first { it is DownloadEvent.Completed }
@@ -183,8 +186,8 @@ class DownloadViewModelTest {
         try {
             val failure = IllegalStateException("resolver failed")
             val viewModel = DownloadViewModel(
-                FakeDownloadWorkflow { _, _, _ -> sampleResult() },
-                DownloadUrlRepository(object : DownloadUrlDataSource {
+                workflow = FakeDownloadWorkflow { _, _, _ -> sampleResult() },
+                downloadUrlRepository = DownloadUrlRepository(object : DownloadUrlDataSource {
                     override suspend fun resolveDownloadUrlForSource(
                         song: FlacSiteSong,
                         format: String,
@@ -193,12 +196,15 @@ class DownloadViewModelTest {
                         userAgent: String,
                     ): Pair<String, Boolean> = throw failure
                 }),
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             )
             val event = async(start = CoroutineStart.UNDISPATCHED) { viewModel.events.first() }
 
             viewModel.startFromSource(sampleSourceRequest(sampleSong()))
 
-            assertEquals(DownloadEvent.ResolutionFailed(failure), event.await())
+            val received = event.await()
+            assertTrue("Expected ResolutionFailed but received $received", received is DownloadEvent.ResolutionFailed)
+            assertSame(failure, (received as DownloadEvent.ResolutionFailed).error)
             assertFalse(viewModel.state.value.isResolvingUrl)
             assertFalse(viewModel.state.value.isDownloading)
         } finally {
@@ -226,6 +232,8 @@ class DownloadViewModelTest {
                         userAgent: String,
                     ): Pair<String, Boolean> = "blob:https://example.com/audio" to false
                 }),
+            ,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             )
             val event = async(start = CoroutineStart.UNDISPATCHED) { viewModel.events.first() }
 
