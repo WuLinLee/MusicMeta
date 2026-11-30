@@ -257,6 +257,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `MusicSourceConfig.kt` | 音源服务 / 平台配置、请求缓存和分页缓存键 |
 | `MetadataProvider.kt` | 歌词、封面补全与第三方响应解析 |
 | `DownloadMetadataRepository.kt` | 下载时组合通用元数据与当前选中音源歌词；保留原文优先级、翻译回退与错误上报 |
+| `PlaybackLyricsRepository.kt` | 流媒体试听歌词的网易云优先、选中音源补缺与 LRCLIB 最后回退；本地内嵌歌词读取仍留在本地路径 |
 | `AudioPipeline.kt` | 下载、重定向处理、音频校验、文件命名、jaudiotagger 标签写入和媒体发布 |
 | `LocalMusicRepository.kt` | 本地音乐扫描与快照保存的编排边界；Android DataSource 复用现有 Scanner / Persistence |
 | `LocalMusicScanner.kt` | MediaStore / SAF 本地音乐扫描与元数据读取 |
