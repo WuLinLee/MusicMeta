@@ -373,6 +373,7 @@ private fun MusicMetaApp() {
     }
     val metadataProvider = remember { MetadataProvider() }
     val flacProvider = remember { FlacMusicProvider() }
+    val downloadUrlRepository = remember(flacProvider) { DownloadUrlRepository(flacProvider) }
     val downloadMetadataRepository = remember(metadataProvider, flacProvider) {
         DownloadMetadataRepository(metadataProvider, flacProvider)
     }
@@ -1292,7 +1293,7 @@ private fun MusicMetaApp() {
                         song.id to false
                     } else {
                         withContext(Dispatchers.IO) {
-                            flacProvider.resolveDownloadUrlForSource(
+                            downloadUrlRepository.resolveDownloadUrl(
                                 song = song,
                                 format = "mp3",
                                 bitrate = "320",
@@ -1786,7 +1787,7 @@ private fun MusicMetaApp() {
                 try {
                     val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
                     val (directUrl, usedGdStudio) = withContext(Dispatchers.IO) {
-                        flacProvider.resolveDownloadUrlForSource(
+                        downloadUrlRepository.resolveDownloadUrl(
                             song = song,
                             format = if (selectedQuality == "FLAC") "flac" else "mp3",
                             bitrate = when (selectedQuality) {
@@ -3376,7 +3377,7 @@ private fun MusicMetaApp() {
                                                             try {
                                                                 val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
                                                                 val (directUrl, usedGdStudio) = withContext(Dispatchers.IO) {
-                                                                    flacProvider.resolveDownloadUrlForSource(
+                                                                    downloadUrlRepository.resolveDownloadUrl(
                                                                         song = song,
                                                                         format = if (selectedQuality == "FLAC") "flac" else "mp3",
                                                                         bitrate = when (selectedQuality) {
