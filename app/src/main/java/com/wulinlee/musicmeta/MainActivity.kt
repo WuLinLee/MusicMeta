@@ -376,6 +376,9 @@ private fun MusicMetaApp() {
     val downloadMetadataRepository = remember(metadataProvider, flacProvider) {
         DownloadMetadataRepository(metadataProvider, flacProvider)
     }
+    val playbackLyricsRepository = remember(metadataProvider, flacProvider) {
+        PlaybackLyricsRepository(metadataProvider, flacProvider)
+    }
     val musicSearchRepository = remember(flacProvider) { MusicSearchRepository(flacProvider) }
     val publicListState = rememberLazyListState()
     val likedListState = rememberLazyListState()
@@ -1462,45 +1465,18 @@ private fun MusicMetaApp() {
                             val nativeNetEaseId = if (song.platform == "wyy") {
                                 song.id.toLongOrNull()?.takeIf { it > 0L } ?: 0L
                             } else 0L
-                            val embeddedLocalLyrics = if (song.platform == "local") {
+                            if (song.platform == "local") {
                                 runCatching {
                                     LocalMusicScanner.readEmbeddedLyricsPair(context, Uri.parse(song.id))
                                 }.getOrDefault(PreviewLyrics())
-                            } else PreviewLyrics()
-                            var tracks = if (song.platform == "local") {
-                                embeddedLocalLyrics
                             } else {
-                                runCatching {
-                                    metadataProvider.resolveNetEaseLyrics(
-                                        title = song.title,
-                                        artist = song.artist,
-                                        album = song.album,
-                                        durationMs = 0L,
-                                        neteaseId = nativeNetEaseId,
-                                    )
-                                }.getOrDefault(PreviewLyrics())
-                            }
-
-                            // Prefer NetEase lyrics for both local and streamed tracks, filling gaps
-                            // from the selected audio source only when NetEase lyrics are incomplete.
-                            if (song.platform != "local" &&
-                                (tracks.original.isBlank() || tracks.translated.isBlank())
-                            ) {
-                                val sourceLyrics = runCatching {
-                                    flacProvider.fetchLyrics(song, cookie, fallbackUserAgent)
-                                }.getOrDefault(PreviewLyrics())
-                                tracks = PreviewLyrics(
-                                    original = tracks.original.ifBlank { sourceLyrics.original },
-                                    translated = tracks.translated.ifBlank { sourceLyrics.translated },
+                                playbackLyricsRepository.resolveStreamLyrics(
+                                    song = song,
+                                    nativeNetEaseId = nativeNetEaseId,
+                                    cookie = cookie,
+                                    userAgent = fallbackUserAgent,
                                 )
                             }
-                            if (song.platform != "local" && tracks.original.isBlank()) {
-                                tracks = tracks.copy(
-                                    original = runCatching { metadataProvider.resolveSourceLyrics(song) }
-                                        .getOrDefault("").trim(),
-                                )
-                            }
-                            tracks
                         }
                         if (playbackGeneration == previewPlaybackGeneration &&
                             previewSong?.let(sourceSongKey) == songKey
