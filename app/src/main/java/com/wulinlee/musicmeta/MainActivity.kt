@@ -861,6 +861,10 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         } ?: "下载/-07-MusicMeta（默认）"
     }
 
+    var activeDownloadDestinationName by remember {
+        mutableStateOf(destinationFolderName)
+    }
+
     LaunchedEffect(downloadUiState.progressMessage) {
         downloadUiState.progressMessage?.let { status = it }
     }
@@ -888,7 +892,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     val result = event.result
                     status = buildString {
                         append("已保存到 ")
-                        append(destinationFolderName)
+                        append(activeDownloadDestinationName)
                         if (!result.subfolderName.isNullOrBlank()) append("/").append(result.subfolderName)
                         append("：")
                         append(result.outputFileName)
@@ -1111,6 +1115,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             status = "已有任务正在运行，请稍候。"
         } else {
             verificationOpen = false
+            activeDownloadDestinationName = destinationFolderName
             downloadViewModel.start(
                 DownloadWorkflowRequest(
                     url = url,
@@ -1741,6 +1746,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             status = "当前下载任务还没完成，请稍候。"
         } else {
             val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
+            activeDownloadDestinationName = destinationFolderName
             downloadViewModel.startFromSource(
                 DownloadSourceRequest(
                     song = song,

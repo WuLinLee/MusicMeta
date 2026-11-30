@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.URI
 
 internal data class DownloadSourceRequest(
     val song: FlacSiteSong,
@@ -89,7 +90,7 @@ internal class DownloadViewModel(
                     userAgent = request.userAgent,
                 )
             }
-            val directUri = runCatching { Uri.parse(directUrl) }.getOrNull()
+            val directUri = runCatching { URI(directUrl) }.getOrNull()
             require(
                 directUri != null &&
                     directUri.scheme?.lowercase() in setOf("http", "https") &&
