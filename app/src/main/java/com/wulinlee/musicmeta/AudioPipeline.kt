@@ -108,9 +108,8 @@ object AudioDownloader {
         var currentUrl = initialUrl
         val refererUri = runCatching { Uri.parse(referer) }.getOrNull()
         val cookieHost = refererUri?.host
-        val redirectCodes = setOf(300, 301, 302, 303, 307, 308)
 
-        for (hop in 0..5) {
+        for (hop in 0..AudioDownloadRedirectPolicy.maxRedirects) {
             val currentUri = Uri.parse(currentUrl)
             if (!AudioDownloadRedirectTargetPolicy.isSupportedTarget(currentUri.scheme, currentUri.host)) {
                 throw IOException("下载重定向到了无效或不支持的地址。")
@@ -139,7 +138,7 @@ object AudioDownloader {
                 .build()
 
             val response = client.newCall(request).execute()
-            if (response.code !in redirectCodes) return response
+            if (!AudioDownloadRedirectPolicy.isRedirectStatusCode(response.code)) return response
 
             val location = response.header("Location")
             val next = location?.let { response.request.url.resolve(it) }
@@ -149,7 +148,9 @@ object AudioDownloader {
             if (!AudioDownloadRedirectTargetPolicy.isSupportedTarget(nextUri.scheme, nextUri.host)) {
                 throw IOException("下载站重定向到了不支持的地址。")
             }
-            if (hop == 5) throw IOException("下载重定向次数过多。")
+            if (AudioDownloadRedirectPolicy.hasReachedMaximumRedirects(hop)) {
+                throw IOException("下载重定向次数过多。")
+            }
             currentUrl = next.toString()
         }
         throw IOException("下载重定向次数过多。")
