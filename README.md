@@ -260,7 +260,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `PlaybackCoverRepository.kt` | 试听 / 列表封面 URL 的所选音源优先、通用元数据回退；不接管图片下载或显示缓存 |
 | `DownloadMetadataRepository.kt` | 下载时组合通用元数据与当前选中音源歌词；保留原文优先级、翻译回退与错误上报 |
 | `PlaybackLyricsRepository.kt` | 流媒体试听歌词的网易云优先、选中音源补缺与 LRCLIB 最后回退；本地内嵌歌词读取仍留在本地路径 |
-| `AudioPipeline.kt` | 执行 HTTP 下载、手动重定向、临时音频传输与失败清理；复用独立的 URL 合法性、重定向、MIME 和请求 Header 策略 |
+| `AudioPipeline.kt` | 执行 HTTP 下载、手动重定向、临时音频传输与失败清理；复用独立的 URL、重定向、响应预检、MIME 和请求 Header 策略 |
 | `AudioTagWriter.kt` | 使用 jaudiotagger 写入标题、歌手、专辑、歌词和封面等内嵌标签 |
 | `AudioFileNamer.kt` | 集中处理音频文件重命名及文件名 / 发布子目录组件清理；不负责网络下载或媒体发布 |
 | `AudioFileSignature.kt` | 对已读取的音频文件头字节做格式签名校验；不访问文件系统或网络 |
@@ -268,6 +268,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `AudioDownloadRequestHeaderPolicy.kt` | 纯 Kotlin 计算请求 Cookie / Referer 头，限制 Cookie 仅发往原始 HTTPS host，并保留跨主机 Referer 降级 |
 | `AudioDownloadRedirectTargetPolicy.kt` | 纯 Kotlin 判断下载 / 重定向目标是否为带 host 的 HTTP 或 HTTPS 地址；不解析 URI 或执行网络请求 |
 | `AudioDownloadRedirectPolicy.kt` | 纯 Kotlin 判断 HTTP 重定向状态码并限制最多跟随 5 次；不解析 Location 或执行网络请求 |
+| `AudioDownloadResponsePolicy.kt` | 纯 Kotlin 校验下载响应状态、响应体、长度上限与 HTML / JSON 类型，并规范化 Content-Type；不执行网络或文件 IO |
 | `MediaPublisher.kt` | 将音频与 LRC 文件发布到 MediaStore 或用户选择的 SAF 目录；负责同名处理与子目录创建 |
 | `DownloadedAudioPreparer.kt` | 下载完成后的扩展名 / 所选音质核验与文件命名；不负责下载、标签、发布或清理 |
 | `DownloadFolderResolver.kt` | 根据用户规则、歌单和歌曲信息计算可选子文件夹名；不创建目录或执行媒体发布 |
