@@ -59,7 +59,8 @@
 - **已合入 main：** 将 `AudioFileNamer` 从 `AudioPipeline.kt` 拆到独立的 `AudioFileNamer.kt`；原样保留命名格式、音质标签、非法字符清理、150 字符限制、同名追加序号和重命名失败后的复制校验 / 清理语义。新增覆盖命名格式、目录组件清理、同名不覆盖和音频字节一致性的 JVM 测试，并验证下载准备、文件夹规则与媒体发布继续复用该工具。
 - **已合入 main：** 将 `AudioDownloader` 的音频文件头签名判断抽到独立的 `AudioFileSignature.kt`；下载器仍负责读取临时文件前 16 字节，签名规则按原逻辑逐项迁移。用 JVM 测试覆盖 MP3（ID3 / 帧同步）、FLAC、M4A、AAC、OGG、Opus、WAV、WMA、短文件头和未知扩展名兼容；HTTP、重定向、Cookie / Referer、1.5 GB 限制、写盘和失败清理不变。
 - **已合入 main：** 将下载响应 MIME 到音频扩展名的映射、平台 `MimeTypeMap` 回退和允许扩展名优先级抽到纯 Kotlin `AudioFormatResolver.kt`；保留文件名扩展名优先、已知 MIME 映射、未知 MIME 的平台回退（仍传原始 MIME 字符串）、小写化和不可识别格式错误。新增 JVM 测试覆盖 MIME 别名 / 参数、平台回退调用、扩展名优先与拒绝情况；HTTP、重定向、下载 Header、超时、临时文件和失败清理不变。
-- **本次推进：** 将 `AudioDownloader` 的 Cookie / Referer 头决策抽到纯 Kotlin `AudioDownloadRequestHeaderPolicy.kt`；只返回允许设置的 Header 值，HTTP 请求仍由原下载器执行。用 JVM 测试锁定同一 HTTPS host 才发送 Cookie、跨主机跳转不发送 Cookie、Referer 跨主机时只保留来源站根地址，以及无效 / 非 HTTPS Referer 的旧行为；请求 User-Agent、Accept、重定向、超时和传输实现不变。
+- **已合入 main：** 将 `AudioDownloader` 的 Cookie / Referer 头决策抽到纯 Kotlin `AudioDownloadRequestHeaderPolicy.kt`；只返回允许设置的 Header 值，HTTP 请求仍由原下载器执行。用 JVM 测试锁定同一 HTTPS host 才发送 Cookie、跨主机跳转不发送 Cookie、Referer 跨主机时只保留来源站根地址，以及无效 / 非 HTTPS Referer 的旧行为；请求 User-Agent、Accept、重定向、超时和传输实现不变。
+- **本次推进：** 将下载 URL / 重定向目标的协议与 host 合法性判断抽到纯 Kotlin `AudioDownloadRedirectTargetPolicy.kt`。原始 URL、每一跳请求 URL 和解析后的 Location 均复用同一规则；新增 JVM 测试覆盖 HTTP / HTTPS、大小写协议、缺失或空 host，以及 file / data / blob / ftp 等不支持协议。保留 Android `Uri` 解析、OkHttp 相对 Location 解析、重定向状态码、最多 5 次跳转和原错误文案。
 
 **验收：** 旧歌单、分页、缓存、排序、切歌定位行为不变；Repository / ViewModel 可用 JVM 测试验证；无设置和本地数据迁移。
 
