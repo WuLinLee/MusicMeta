@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +46,7 @@ internal class MusicSearchViewModel(
         val generation = ++requestGeneration
         _state.update { it.copy(isSearching = true) }
 
-        val operation = viewModelScope.async {
+        val operation = viewModelScope.async(start = CoroutineStart.LAZY) {
             try {
                 val results = repository.search(
                     keyword = request.keyword,
@@ -70,6 +71,7 @@ internal class MusicSearchViewModel(
             }
         }
         activeSearch = operation
+        operation.start()
         return operation
     }
 

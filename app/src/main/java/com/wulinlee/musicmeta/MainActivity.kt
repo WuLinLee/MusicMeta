@@ -2052,7 +2052,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         } else if (filterAtRequest.isNotBlank()) {
                             status = "目标曲目尚未加载，请先翻到对应页。"
                         } else {
-                                                        status = "正在读取歌单中的下一首曲目……"
+                            status = "正在读取歌单中的下一首曲目……"
                             scope.launch {
                                 try {
                                     val batchOffset = (targetPosition / 100) * 100
@@ -2067,7 +2067,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                     if (previewCurrentTrack?.id != expectedTrackId ||
                                         previewCurrentPlaylistId != playlistIdAtRequest
                                     ) {
-                                                                                return@launch
+                                        return@launch
                                     }
                                     playlistViewModel.storePageBatch(
                                         mode = modeAtRequest,
