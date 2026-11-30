@@ -373,6 +373,7 @@ private fun MusicMetaApp() {
     }
     val metadataProvider = remember { MetadataProvider() }
     val flacProvider = remember { FlacMusicProvider() }
+    val musicSearchRepository = remember(flacProvider) { MusicSearchRepository(flacProvider) }
     val publicListState = rememberLazyListState()
     val likedListState = rememberLazyListState()
     val searchListState = rememberLazyListState()
@@ -831,18 +832,14 @@ private fun MusicMetaApp() {
             scope.launch {
                 try {
                     val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
-                    val results = withTimeout(28_000L) {
-                        withContext(Dispatchers.IO) {
-                            flacProvider.search(
-                                keyword = keyword,
-                                platform = flacPlatform,
-                                backend = sourceProvider,
-                                cookie = cookie,
-                                userAgent = fallbackUserAgent,
-                                fallbackKeyword = track.title,
-                            )
-                        }
-                    }
+                    val results = musicSearchRepository.search(
+                        keyword = keyword,
+                        platform = flacPlatform,
+                        backend = sourceProvider,
+                        cookie = cookie,
+                        userAgent = fallbackUserAgent,
+                        fallbackKeyword = track.title,
+                    )
                     flacResults = results.take(8)
                     if (playFirstMatch && flacResults.isNotEmpty()) {
                         playPreviewRef.value(flacResults.first())
@@ -892,18 +889,14 @@ private fun MusicMetaApp() {
             scope.launch {
                 try {
                     val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
-                    val matches = withTimeout(28_000L) {
-                        withContext(Dispatchers.IO) {
-                            flacProvider.search(
-                                keyword = listOf(track.title, track.artists).filter { it.isNotBlank() }.joinToString(" "),
-                                platform = flacPlatform,
-                                backend = sourceProvider,
-                                cookie = cookie,
-                                userAgent = fallbackUserAgent,
-                                fallbackKeyword = track.title,
-                            )
-                        }
-                    }.take(8)
+                    val matches = musicSearchRepository.search(
+                        keyword = listOf(track.title, track.artists).filter { it.isNotBlank() }.joinToString(" "),
+                        platform = flacPlatform,
+                        backend = sourceProvider,
+                        cookie = cookie,
+                        userAgent = fallbackUserAgent,
+                        fallbackKeyword = track.title,
+                    ).take(8)
                     if (matches.isEmpty()) {
                         status = "没有找到《${track.title}》的可用音源，未加入下一首。"
                     } else {
@@ -969,17 +962,13 @@ private fun MusicMetaApp() {
             scope.launch {
                 try {
                     val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
-                    val results = withTimeout(28_000L) {
-                        withContext(Dispatchers.IO) {
-                            flacProvider.search(
-                                keyword = keyword,
-                                platform = flacPlatform,
-                                backend = sourceProvider,
-                                cookie = cookie,
-                                userAgent = fallbackUserAgent,
-                            )
-                        }
-                    }
+                    val results = musicSearchRepository.search(
+                        keyword = keyword,
+                        platform = flacPlatform,
+                        backend = sourceProvider,
+                        cookie = cookie,
+                        userAgent = fallbackUserAgent,
+                    )
                     flacResults = results.take(8)
                     status = if (flacResults.isEmpty()) {
                         "没有找到匹配音源。可以切换音源平台或检查关键词后重试。"
@@ -2066,19 +2055,15 @@ private fun MusicMetaApp() {
                             scope.launch {
                                 try {
                                     val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
-                                    val matches = withTimeout(28_000L) {
-                                        withContext(Dispatchers.IO) {
-                                            flacProvider.search(
-                                                keyword = listOf(targetTrack.title, targetTrack.artists)
-                                                    .filter { it.isNotBlank() }.joinToString(" "),
-                                                platform = flacPlatform,
-                                                backend = sourceProvider,
-                                                cookie = cookie,
-                                                userAgent = fallbackUserAgent,
-                                                fallbackKeyword = targetTrack.title,
-                                            )
-                                        }
-                                    }.take(8)
+                                    val matches = musicSearchRepository.search(
+                                        keyword = listOf(targetTrack.title, targetTrack.artists)
+                                            .filter { it.isNotBlank() }.joinToString(" "),
+                                        platform = flacPlatform,
+                                        backend = sourceProvider,
+                                        cookie = cookie,
+                                        userAgent = fallbackUserAgent,
+                                        fallbackKeyword = targetTrack.title,
+                                    ).take(8)
                                     if (previewCurrentTrack?.id != expectedTrackId ||
                                         previewCurrentPlaylistId != playlistIdAtRequest
                                     ) {

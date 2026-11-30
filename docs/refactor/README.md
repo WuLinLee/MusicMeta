@@ -43,7 +43,8 @@
 - 播放器先通过边界接口隔离；本阶段不更换 MediaPlayer，不改悬浮窗实现。
 - 先迁移一个纵向功能切片（歌单读取 / 分页 / 缓存），通过测试后再迁移本地曲库与搜索；每个切片只改变一个数据边界，不一次性搬走页面状态。
 - **已合入 main：** `PlaylistDataSource` / `PlaylistRepository` 统一歌单读取边界，4 处加载调用改经 Repository，保持 28 秒请求超时，并通过参数转发与超时取消 JVM 测试。
-- **本次推进：** `LocalMusicRepository` 统一本地音乐扫描与快照保存；现有 `LocalMusicScanner`、`MusicMetaPersistence` 格式和文件名不变，并用 JVM 测试验证“先扫描、后保存”及扫描失败不覆盖旧快照。
+- **已合入 main：** `LocalMusicRepository` 统一本地音乐扫描与快照保存；现有 `LocalMusicScanner`、`MusicMetaPersistence` 格式和文件名不变，并用 JVM 测试验证正常保存、扫描失败不写缓存及保存失败仍返回已扫描结果。
+- **本次推进：** `MusicSearchDataSource` / `MusicSearchRepository` 把候选搜索从页面中隔离，四处搜索调用改经 Repository；保留 28 秒超时、所选服务与平台、Cookie、UA、fallback keyword、forceRefresh 和结果缓存语义。歌词、封面与下载地址仍直接走既有 Provider。
 
 **验收：** 旧歌单、分页、缓存、排序、切歌定位行为不变；Repository / ViewModel 可用 JVM 测试验证；无设置和本地数据迁移。
 

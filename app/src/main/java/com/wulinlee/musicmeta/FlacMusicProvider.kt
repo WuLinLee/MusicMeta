@@ -183,7 +183,7 @@ internal fun samePlatformCandidateMatches(
         candidateArtistKey.contains(requestedArtistKey) || requestedArtistKey.contains(candidateArtistKey)
 }
 
-class FlacMusicProvider {
+class FlacMusicProvider : MusicSearchDataSource {
     private val client = OkHttpClient.Builder()
         .followRedirects(true)
         .callTimeout(25, TimeUnit.SECONDS)
@@ -203,14 +203,14 @@ class FlacMusicProvider {
         return candidates
     }
 
-    suspend fun search(
+    override suspend fun search(
         keyword: String,
         platform: String,
         cookie: String?,
         userAgent: String,
-        backend: String = MusicSourceConfig.BACKEND_FLAC_SITE,
-        fallbackKeyword: String? = null,
-        forceRefresh: Boolean = false,
+        backend: String,
+        fallbackKeyword: String?,
+        forceRefresh: Boolean,
     ): List<FlacSiteSong> = withContext(Dispatchers.IO) {
         if (keyword.isBlank()) throw IOException("请输入要搜索的歌名或歌手。")
         val selectedBackend = MusicSourceConfig.normalizeBackend(backend)
