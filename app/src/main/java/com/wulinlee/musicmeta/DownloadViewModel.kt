@@ -89,6 +89,14 @@ internal class DownloadViewModel(
                     userAgent = request.userAgent,
                 )
             }
+            val directUri = runCatching { Uri.parse(directUrl) }.getOrNull()
+            require(
+                directUri != null &&
+                    directUri.scheme?.lowercase() in setOf("http", "https") &&
+                    !directUri.host.isNullOrBlank()
+            ) {
+                "这不是有效的音频下载地址，请重新获取音源。"
+            }
             eventsChannel.trySend(DownloadEvent.SourceResolved(usedGdStudio))
 
             DownloadWorkflowRequest(

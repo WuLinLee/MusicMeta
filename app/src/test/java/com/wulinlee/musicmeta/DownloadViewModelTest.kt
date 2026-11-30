@@ -206,6 +206,41 @@ class DownloadViewModelTest {
         }
     }
 
+
+    @Test
+    fun unsupportedResolvedUrlIsRejectedBeforeStartingAudioWorkflow() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            var workflowStarted = false
+            val viewModel = DownloadViewModel(
+                FakeDownloadWorkflow { _, _, _ ->
+                    workflowStarted = true
+                    sampleResult()
+                },
+                DownloadUrlRepository(object : DownloadUrlDataSource {
+                    override suspend fun resolveDownloadUrlForSource(
+                        song: FlacSiteSong,
+                        format: String,
+                        bitrate: String,
+                        cookie: String?,
+                        userAgent: String,
+                    ): Pair<String, Boolean> = "blob:https://example.com/audio" to false
+                }),
+            )
+            val event = async(start = CoroutineStart.UNDISPATCHED) { viewModel.events.first() }
+
+            viewModel.startFromSource(sampleSourceRequest(sampleSong()))
+
+            val result = event.await() as DownloadEvent.ResolutionFailed
+            assertEquals("这不是有效的音频下载地址，请重新获取音源。", result.error.message)
+            assertFalse(workflowStarted)
+            assertFalse(viewModel.state.value.isResolvingUrl)
+            assertFalse(viewModel.state.value.isDownloading)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun sampleSourceRequest(song: FlacSiteSong) = DownloadSourceRequest(
         song = song,
         cookie = "selected-cookie",
