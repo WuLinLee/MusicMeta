@@ -709,18 +709,18 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     captureError("同步公开歌单", event.error)
                 }
                 is PlaylistEvent.FilterProgress -> {
-                    if (inputMode == event.mode && filterText.trim() == event.query) {
+                    if (inputMode == event.mode && playlist?.id == event.playlistId && filterText.trim() == event.query) {
                         status = "正在搜索整份歌单：已检查 " + event.checkedCount +
                             " / " + event.totalCount + " 首……"
                     }
                 }
                 is PlaylistEvent.FilterCompleted -> {
-                    if (inputMode == event.mode && filterText.trim() == event.query) {
+                    if (inputMode == event.mode && playlist?.id == event.playlistId && filterText.trim() == event.query) {
                         status = "全歌单筛选完成：找到 " + event.matchCount + " 首匹配歌曲。"
                     }
                 }
                 is PlaylistEvent.FilterFailed -> {
-                    if (inputMode == event.mode && filterText.trim() == event.query) {
+                    if (inputMode == event.mode && playlist?.id == event.playlistId && filterText.trim() == event.query) {
                         val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
                         status = "全歌单筛选未完成：" + detail + "。已加载的匹配结果仍可查看。"
                         captureError("全歌单筛选", event.error)

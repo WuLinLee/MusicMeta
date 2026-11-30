@@ -49,6 +49,7 @@ class PlaylistViewModelTest {
             viewModel.syncPlaylist(mode = "liked", input = "12345")
 
             assertEquals(PlaylistEvent.SyncCompleted("liked", playlist), event.await())
+            advanceUntilIdle()
             assertSame(playlist, viewModel.state.value.likedPlaylist)
             assertTrue(cache.savedPlaylists.contains("liked" to playlist))
             assertFalse(viewModel.state.value.isSyncing)
@@ -81,6 +82,7 @@ class PlaylistViewModelTest {
                 offset = 100,
                 limit = 100,
             ).await()
+            advanceUntilIdle()
 
             assertEquals(secondBatchTracks, loaded.tracks)
             assertEquals(
