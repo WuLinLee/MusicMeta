@@ -4,7 +4,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadMetadataRepositoryTest {
@@ -15,10 +14,10 @@ class DownloadMetadataRepositoryTest {
         val candidate = sampleSong()
         val calls = mutableListOf<String>()
         val repository = DownloadMetadataRepository(
-            trackAssetsDataSource = FakeTrackAssetsDataSource(metadata, calls),
+            trackAssetsDataSource = FakeTrackAssetsDataSource(calls = calls, result = metadata),
             sourceLyricsDataSource = FakeSourceLyricsDataSource(
-                result = PreviewLyrics(original = "[00:01.00]来源原文", translated = ""),
                 calls = calls,
+                result = PreviewLyrics(original = "[00:01.00]来源原文", translated = ""),
             ),
         )
 
@@ -47,10 +46,10 @@ class DownloadMetadataRepositoryTest {
         val metadata = sampleAssets()
         val calls = mutableListOf<String>()
         val repository = DownloadMetadataRepository(
-            trackAssetsDataSource = FakeTrackAssetsDataSource(metadata, calls),
+            trackAssetsDataSource = FakeTrackAssetsDataSource(calls = calls, result = metadata),
             sourceLyricsDataSource = FakeSourceLyricsDataSource(
-                result = PreviewLyrics(original = "", translated = "[00:01.00]仅有音源翻译"),
                 calls = calls,
+                result = PreviewLyrics(original = "", translated = "[00:01.00]仅有音源翻译"),
             ),
         )
 
@@ -72,10 +71,10 @@ class DownloadMetadataRepositoryTest {
         val failure = IllegalStateException("metadata unavailable")
         val calls = mutableListOf<String>()
         val repository = DownloadMetadataRepository(
-            trackAssetsDataSource = FakeTrackAssetsDataSource(failure = failure, calls = calls),
+            trackAssetsDataSource = FakeTrackAssetsDataSource(calls = calls, result = sampleAssets(coverBytes = null), failure = failure),
             sourceLyricsDataSource = FakeSourceLyricsDataSource(
-                result = PreviewLyrics(original = "[00:02.00]来源原文", translated = "[00:02.00]来源翻译"),
                 calls = calls,
+                result = PreviewLyrics(original = "[00:02.00]来源原文", translated = "[00:02.00]来源翻译"),
             ),
         )
 
@@ -100,8 +99,8 @@ class DownloadMetadataRepositoryTest {
         val sourceFailure = IllegalStateException("source lyrics unavailable")
         val calls = mutableListOf<String>()
         val repository = DownloadMetadataRepository(
-            trackAssetsDataSource = FakeTrackAssetsDataSource(metadata, calls),
-            sourceLyricsDataSource = FakeSourceLyricsDataSource(failure = sourceFailure, calls = calls),
+            trackAssetsDataSource = FakeTrackAssetsDataSource(calls = calls, result = metadata),
+            sourceLyricsDataSource = FakeSourceLyricsDataSource(calls = calls, failure = sourceFailure),
         )
 
         val result = repository.resolveDownloadAssets(
@@ -137,9 +136,9 @@ class DownloadMetadataRepositoryTest {
     }
 
     private class FakeTrackAssetsDataSource(
-        private val result: TrackAssets = sampleAssets(),
-        private val failure: Exception? = null,
         private val calls: MutableList<String>,
+        private val result: TrackAssets,
+        private val failure: Exception? = null,
     ) : TrackAssetsDataSource {
         override suspend fun fetchAssets(track: MusicTrack): TrackAssets {
             calls += "metadata"
@@ -149,9 +148,9 @@ class DownloadMetadataRepositoryTest {
     }
 
     private class FakeSourceLyricsDataSource(
+        private val calls: MutableList<String>,
         private val result: PreviewLyrics = PreviewLyrics(),
         private val failure: Exception? = null,
-        private val calls: MutableList<String>,
     ) : SourceLyricsDataSource {
         override suspend fun fetchLyrics(
             song: FlacSiteSong,
