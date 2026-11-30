@@ -1034,14 +1034,12 @@ private fun MusicMetaApp() {
                     downloaded = sourceFile
                     status = "下载完成，正在核对所选音质并写入歌曲信息……"
                     val outputFile = withContext(Dispatchers.IO) {
-                        val actualExtension = sourceFile.extension.lowercase()
-                        if (selectedQuality == "FLAC" && actualExtension != "flac") {
-                            throw IOException("你选择的是无损 FLAC，但网站返回的文件是 " + actualExtension.uppercase() + "；应用不会偷偷转换格式，请切换音质或音源重试。")
-                        }
-                        if (selectedQuality != "FLAC" && actualExtension != "mp3") {
-                            throw IOException("你选择的是 " + selectedQuality + " MP3，但网站返回的是 " + actualExtension.uppercase() + " 文件；应用不会转换格式，请切换音质或音源重试。")
-                        }
-                        AudioFileNamer.renameForTrack(sourceFile, track, namingFormat, selectedQuality)
+                        DownloadedAudioPreparer.prepare(
+                            sourceFile = sourceFile,
+                            track = track,
+                            namingFormat = namingFormat,
+                            selectedQuality = selectedQuality,
+                        )
                     }
                     processedFile = outputFile
 
