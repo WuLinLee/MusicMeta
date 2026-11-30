@@ -13,7 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class MetadataProvider : TrackAssetsDataSource {
+class MetadataProvider : TrackAssetsDataSource, PlaybackLyricsDataSource {
     private val client = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build()
 
     private data class LyricsPayload(
@@ -73,7 +73,7 @@ class MetadataProvider : TrackAssetsDataSource {
             .replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://")
     }
 
-    suspend fun resolveSourceLyrics(song: FlacSiteSong): String = withContext(Dispatchers.IO) {
+    override suspend fun resolveSourceLyrics(song: FlacSiteSong): String = withContext(Dispatchers.IO) {
         val track = MusicTrack(
             id = 0L,
             title = song.title,
@@ -88,7 +88,7 @@ class MetadataProvider : TrackAssetsDataSource {
      * Prefer NetEase lyrics for local tracks and for streams regardless of which provider supplied the audio.
      * A title match must be exact and the artist must be compatible before lyrics are accepted.
      */
-    suspend fun resolveNetEaseLyrics(
+    override suspend fun resolveNetEaseLyrics(
         title: String,
         artist: String,
         album: String = "",
