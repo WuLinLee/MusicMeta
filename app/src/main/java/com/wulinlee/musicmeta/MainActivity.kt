@@ -274,6 +274,10 @@ class MainActivity : ComponentActivity() {
         ContextCompat.registerReceiver(this, floatingOverlayReceiver, IntentFilter(FloatingMiniPlayerService.ACTION_CONTROL), ContextCompat.RECEIVER_NOT_EXPORTED)
         floatingOverlayReceiverRegistered = true
         val playlistPreferences = getSharedPreferences("music_meta_settings", Context.MODE_PRIVATE)
+        val musicSearchViewModel = ViewModelProvider(
+            this,
+            MusicSearchViewModelFactory(MusicSearchRepository(FlacMusicProvider())),
+        ).get(MusicSearchViewModel::class.java)
         val playlistViewModel = ViewModelProvider(
             this,
             PlaylistViewModelFactory(
@@ -302,7 +306,7 @@ class MainActivity : ComponentActivity() {
                     outline = Hairline,
                 ),
             ) {
-                MusicMetaApp(localMusicViewModel, playlistViewModel)
+                MusicMetaApp(localMusicViewModel, playlistViewModel, musicSearchViewModel)
             }
         }
     }
@@ -325,7 +329,7 @@ class MainActivity : ComponentActivity() {
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel) {
+private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel, musicSearchViewModel: MusicSearchViewModel) {
     val context = LocalContext.current
     val localMusicUiState by localMusicViewModel.state.collectAsState()
     val localMusicTracks = localMusicUiState.tracks
@@ -337,6 +341,9 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     val isSyncing = playlistUiState.isSyncing
     val isLoadingPage = playlistUiState.isLoadingPage
     val isFilteringTracks = playlistUiState.isFilteringTracks
+    val musicSearchUiState by musicSearchViewModel.state.collectAsState()
+    val flacResults = musicSearchUiState.results
+    val isSearchingFlac = musicSearchUiState.isSearching
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var jumpFieldFocused by remember { mutableStateOf(false) }
@@ -405,7 +412,6 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     val playbackCoverRepository = remember(metadataProvider, flacProvider) {
         PlaybackCoverRepository(flacProvider, metadataProvider)
     }
-    val musicSearchRepository = remember(flacProvider) { MusicSearchRepository(flacProvider) }
     val publicListState = rememberLazyListState()
     val likedListState = rememberLazyListState()
     val searchListState = rememberLazyListState()
@@ -551,7 +557,6 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         selectedQuality = value
         folderPreferences.edit().putString("quality", value).apply()
     }
-    var flacResults by remember { mutableStateOf<List<FlacSiteSong>>(emptyList()) }
     val persistSourcePlatform: (String) -> Unit = { value ->
         val platform = MusicSourceConfig.platformForBackend(sourceProvider, value)
         flacPlatform = platform
@@ -559,7 +564,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             .putString("source_platform", platform)
             .putString(MusicSourceConfig.platformPreferenceKey(sourceProvider), platform)
             .apply()
-        flacResults = emptyList()
+        musicSearchViewModel.clearResults()
     }
     val selectSourceProvider: (String) -> Unit = { value ->
         val backend = MusicSourceConfig.normalizeBackend(value)
@@ -572,11 +577,10 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             .putString("source_platform", platform)
             .putString(MusicSourceConfig.platformPreferenceKey(backend), platform)
             .apply()
-        flacResults = emptyList()
+        musicSearchViewModel.clearResults()
     }
     var manualSearchQuery by remember { mutableStateOf("") }
     var manualSourceSearchActive by remember { mutableStateOf(false) }
-    var isSearchingFlac by remember { mutableStateOf(false) }
     var isResolvingUrl by remember { mutableStateOf(false) }
     var isDownloading by remember { mutableStateOf(false) }
     var verificationOpen by remember { mutableStateOf(false) }
@@ -694,7 +698,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             when (event) {
                 is PlaylistEvent.SyncCompleted -> {
                     selectedTrack = null
-                    flacResults = emptyList()
+                    musicSearchViewModel.clearResults()
                     setCurrentPage(1)
                     jumpPageInput = "1"
                     manualSourceSearchActive = false
@@ -868,21 +872,21 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             selectedTrack = track
             manualSourceSearchActive = false
             val keyword = listOf(track.title, track.artists).filter { it.isNotBlank() }.joinToString(" ")
-            flacResults = emptyList()
-            isSearchingFlac = true
-            status = "正在为《" + track.title + "》查找音源……"
+            musicSearchViewModel.clearResults()
+                        status = "正在为《" + track.title + "》查找音源……"
             scope.launch {
                 try {
                     val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
-                    val results = musicSearchRepository.search(
-                        keyword = keyword,
-                        platform = flacPlatform,
-                        backend = sourceProvider,
-                        cookie = cookie,
-                        userAgent = fallbackUserAgent,
-                        fallbackKeyword = track.title,
-                    )
-                    flacResults = results.take(8)
+                    val results = musicSearchViewModel.search(
+                        MusicSearchRequest(
+                            keyword = keyword,
+                            platform = flacPlatform,
+                            backend = sourceProvider,
+                            cookie = cookie,
+                            userAgent = fallbackUserAgent,
+                            fallbackKeyword = track.title,
+                        ),
+                    ).await()
                     if (playFirstMatch && flacResults.isNotEmpty()) {
                         playPreviewRef.value(flacResults.first())
                         status = "正在播放《" + track.title + "》的第一个匹配音源。"
@@ -915,8 +919,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         }
                     }
                 } finally {
-                    isSearchingFlac = false
-                }
+                                    }
             }
         }
     }
@@ -925,24 +928,24 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         if (isSearchingFlac || isResolvingUrl || isDownloading || isPreviewLoading) {
             status = "当前歌曲或音源正在准备，请稍候再排队。"
         } else {
-            isSearchingFlac = true
-            val requestedMode = inputMode
+                        val requestedMode = inputMode
             val requestedPlaylistId = playlist?.id.takeIf { requestedMode == "playlist" || requestedMode == "liked" }
             scope.launch {
                 try {
                     val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
-                    val matches = musicSearchRepository.search(
-                        keyword = listOf(track.title, track.artists).filter { it.isNotBlank() }.joinToString(" "),
-                        platform = flacPlatform,
-                        backend = sourceProvider,
-                        cookie = cookie,
-                        userAgent = fallbackUserAgent,
-                        fallbackKeyword = track.title,
-                    ).take(8)
+                    val matches = musicSearchViewModel.search(
+                        MusicSearchRequest(
+                            keyword = listOf(track.title, track.artists).filter { it.isNotBlank() }.joinToString(" "),
+                            platform = flacPlatform,
+                            backend = sourceProvider,
+                            cookie = cookie,
+                            userAgent = fallbackUserAgent,
+                            fallbackKeyword = track.title,
+                        ),
+                    ).await()
                     if (matches.isEmpty()) {
                         status = "没有找到《${track.title}》的可用音源，未加入下一首。"
                     } else {
-                        flacResults = matches
                         manualSourceSearchActive = false
                         if (previewSong == null || previewPlayer.value == null) {
                             selectedTrack = track
@@ -962,8 +965,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     status = "为《${track.title}》排入下一首失败：" + (error.message?.takeIf { it.isNotBlank() } ?: "请稍后重试")
                     captureError("下一首排队", error)
                 } finally {
-                    isSearchingFlac = false
-                }
+                                    }
             }
         }
     }
@@ -998,20 +1000,20 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         } else {
             selectedTrack = null
             manualSourceSearchActive = true
-            flacResults = emptyList()
-            isSearchingFlac = true
-            status = "正在搜索音源《" + keyword + "》……"
+            musicSearchViewModel.clearResults()
+                        status = "正在搜索音源《" + keyword + "》……"
             scope.launch {
                 try {
                     val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
-                    val results = musicSearchRepository.search(
-                        keyword = keyword,
-                        platform = flacPlatform,
-                        backend = sourceProvider,
-                        cookie = cookie,
-                        userAgent = fallbackUserAgent,
-                    )
-                    flacResults = results.take(8)
+                    val results = musicSearchViewModel.search(
+                        MusicSearchRequest(
+                            keyword = keyword,
+                            platform = flacPlatform,
+                            backend = sourceProvider,
+                            cookie = cookie,
+                            userAgent = fallbackUserAgent,
+                        ),
+                    ).await()
                     status = if (flacResults.isEmpty()) {
                         "没有找到匹配音源。可以切换音源平台或检查关键词后重试。"
                     } else {
@@ -1030,8 +1032,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             verificationOpen = true
                         }
                 } finally {
-                    isSearchingFlac = false
-                }
+                                    }
             }
         }
     }
@@ -1159,7 +1160,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             if (writeAudioTags && !tagWriteSucceeded) append(" · 标签写入失败")
                         }
                     }
-                    flacResults = emptyList()
+                    musicSearchViewModel.clearResults()
                     selectedTrack = null
                 } catch (error: Exception) {
                     val detail = error.message?.takeIf { it.isNotBlank() } ?: "未知错误"
@@ -1993,37 +1994,34 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                     .firstOrNull()
                         }
                         val searchAndPlay = { targetTrack: MusicTrack ->
-                            isSearchingFlac = true
-                            status = "正在为《${targetTrack.title}》查找第一个匹配音源……"
+                                                        status = "正在为《${targetTrack.title}》查找第一个匹配音源……"
                             scope.launch {
                                 try {
                                     val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
-                                    val matches = musicSearchRepository.search(
-                                        keyword = listOf(targetTrack.title, targetTrack.artists)
-                                            .filter { it.isNotBlank() }.joinToString(" "),
-                                        platform = flacPlatform,
-                                        backend = sourceProvider,
-                                        cookie = cookie,
-                                        userAgent = fallbackUserAgent,
-                                        fallbackKeyword = targetTrack.title,
-                                    ).take(8)
+                                    val matches = musicSearchViewModel.search(
+                                        MusicSearchRequest(
+                                            keyword = listOf(targetTrack.title, targetTrack.artists)
+                                                .filter { it.isNotBlank() }.joinToString(" "),
+                                            platform = flacPlatform,
+                                            backend = sourceProvider,
+                                            cookie = cookie,
+                                            userAgent = fallbackUserAgent,
+                                            fallbackKeyword = targetTrack.title,
+                                        ),
+                                    ).await()
                                     if (previewCurrentTrack?.id != expectedTrackId ||
                                         previewCurrentPlaylistId != playlistIdAtRequest
                                     ) {
-                                        isSearchingFlac = false
-                                        return@launch
+                                                                                return@launch
                                     }
                                     if (matches.isEmpty()) {
-                                        isSearchingFlac = false
-                                        status = "《${targetTrack.title}》没有找到可用音源，保留当前试听。"
+                                                                                status = "《${targetTrack.title}》没有找到可用音源，保留当前试听。"
                                     } else {
                                         selectedTrack = targetTrack
                                         previewCurrentTrack = targetTrack
                                         previewCurrentPlaylistId = playlistIdAtRequest
-                                        flacResults = matches
                                         manualSourceSearchActive = false
-                                        isSearchingFlac = false
-                                        status = "正在播放《${targetTrack.title}》的第一个匹配音源。"
+                                                                                status = "正在播放《${targetTrack.title}》的第一个匹配音源。"
                                         playPreview(matches.first())
                                         // Restore the playlist context after playPreview updates UI state.
                                         previewCurrentTrack = targetTrack
@@ -2036,8 +2034,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                     if (previewCurrentTrack?.id == expectedTrackId &&
                                         previewCurrentPlaylistId == playlistIdAtRequest
                                     ) {
-                                        isSearchingFlac = false
-                                        if (inputMode == modeAtRequest) {
+                                                                                if (inputMode == modeAtRequest) {
                                             if (isGdStudioNoCandidatesError(error)) {
                                                 status = "GD Studio 暂无《${targetTrack.title}》的可用候选，当前试听保持不变。可稍后重试或切换音乐平台 / API 服务。"
                                             } else {
@@ -2054,8 +2051,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         } else if (filterAtRequest.isNotBlank()) {
                             status = "目标曲目尚未加载，请先翻到对应页。"
                         } else {
-                            isSearchingFlac = true
-                            status = "正在读取歌单中的下一首曲目……"
+                                                        status = "正在读取歌单中的下一首曲目……"
                             scope.launch {
                                 try {
                                     val batchOffset = (targetPosition / 100) * 100
@@ -2070,8 +2066,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                     if (previewCurrentTrack?.id != expectedTrackId ||
                                         previewCurrentPlaylistId != playlistIdAtRequest
                                     ) {
-                                        isSearchingFlac = false
-                                        return@launch
+                                                                                return@launch
                                     }
                                     playlistViewModel.storePageBatch(
                                         mode = modeAtRequest,
@@ -2080,15 +2075,13 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                         tracks = loadedPage.tracks,
                                     )
                                     val targetTrack = loadedPage.tracks.getOrNull(targetPosition - batchOffset)
-                                    isSearchingFlac = false
-                                    if (targetTrack != null) {
+                                                                        if (targetTrack != null) {
                                         searchAndPlay(targetTrack)
                                     } else {
                                         status = "歌单未返回目标曲目，无法自动切换。"
                                     }
                                 } catch (error: Exception) {
-                                    isSearchingFlac = false
-                                    status = "读取下一首曲目失败：" + (error.message?.takeIf { it.isNotBlank() } ?: "请重试")
+                                                                        status = "读取下一首曲目失败：" + (error.message?.takeIf { it.isNotBlank() } ?: "请重试")
                                     captureError("读取相邻歌单曲目", error)
                                 }
                             }
@@ -2161,7 +2154,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             folderPreferences.edit().putString("input_mode", mode).apply()
             jumpPageInput = (when (mode) { "liked" -> likedCurrentPage; "local" -> localCurrentPage; else -> publicCurrentPage }).toString()
             selectedTrack = null
-            flacResults = emptyList()
+            musicSearchViewModel.clearResults()
             manualSourceSearchActive = false
             status = when (mode) {
                 "search" -> "直接搜歌：输入歌名或歌手搜索音源。"
@@ -2181,7 +2174,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                 setCurrentPage(targetPage)
                 jumpPageInput = targetPage.toString()
                 selectedTrack = null
-                flacResults = emptyList()
+                musicSearchViewModel.clearResults()
                 if (pageChanged) scope.launch { listState.animateScrollToItem(6) }
                 status = "已切换到本地第 $targetPage 页。"
             }
@@ -2195,7 +2188,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                 jumpPageInput = targetPage.toString()
                 if (pageChanged) scope.launch { listState.animateScrollToItem(6) }
                 selectedTrack = null
-                flacResults = emptyList()
+                musicSearchViewModel.clearResults()
     
                 if (filterText.isBlank()) {
                     val offset = (targetPage - 1) * pageSize
@@ -2291,7 +2284,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             folderPreferences.edit().putInt("local_current_page", targetPage).apply()
             jumpPageInput = targetPage.toString()
             selectedTrack = null
-            flacResults = emptyList()
+            musicSearchViewModel.clearResults()
             withFrameNanos { }
             val itemIndex = 3 + (targetIndex % pageSize)
             runCatching { localListState.animateScrollToItem(itemIndex) }
@@ -2360,7 +2353,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         setCurrentPage(targetPage)
         jumpPageInput = targetPage.toString()
         selectedTrack = null
-        flacResults = emptyList()
+        musicSearchViewModel.clearResults()
         withFrameNanos { }
         runCatching { listState.animateScrollToItem(5 + (targetIndex % pageSize)) }
         status = "已定位到歌单歌曲：" + request.title
@@ -2545,7 +2538,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                             setCurrentPage(1)
                                             jumpPageInput = "1"
                                             selectedTrack = null
-                                            flacResults = emptyList()
+                                            musicSearchViewModel.clearResults()
                                             scope.launch { listState.scrollToItem(0) }
                                         }
                                     },
@@ -3029,7 +3022,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         onValueChange = {
                             setFilterText(it)
                             selectedTrack = null
-                            flacResults = emptyList()
+                            musicSearchViewModel.clearResults()
                         },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
