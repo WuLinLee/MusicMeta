@@ -173,7 +173,7 @@ object MediaPublisher {
         return root.createDirectory(name) ?: throw IOException("无法创建下载子文件夹：$name")
     }
 
-    private fun relativeMusicPath(folderName: String?): String {
+    internal fun relativeMusicPath(folderName: String?): String {
         val parts = listOf("Download", "-07-MusicMeta") + listOfNotNull(
             folderName?.takeIf { it.isNotBlank() }?.let(AudioFileNamer::sanitizeComponent)
         )

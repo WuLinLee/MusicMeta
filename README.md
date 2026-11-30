@@ -260,8 +260,9 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `PlaybackCoverRepository.kt` | 试听 / 列表封面 URL 的所选音源优先、通用元数据回退；不接管图片下载或显示缓存 |
 | `DownloadMetadataRepository.kt` | 下载时组合通用元数据与当前选中音源歌词；保留原文优先级、翻译回退与错误上报 |
 | `PlaybackLyricsRepository.kt` | 流媒体试听歌词的网易云优先、选中音源补缺与 LRCLIB 最后回退；本地内嵌歌词读取仍留在本地路径 |
-| `AudioPipeline.kt` | HTTP 下载、重定向安全处理、音频格式与文件头校验及文件命名 |
+| `AudioPipeline.kt` | HTTP 下载、重定向安全处理、音频格式与文件头校验；不再承担文件命名 |
 | `AudioTagWriter.kt` | 使用 jaudiotagger 写入标题、歌手、专辑、歌词和封面等内嵌标签 |
+| `AudioFileNamer.kt` | 集中处理音频文件重命名及文件名 / 发布子目录组件清理；不负责网络下载或媒体发布 |
 | `MediaPublisher.kt` | 将音频与 LRC 文件发布到 MediaStore 或用户选择的 SAF 目录；负责同名处理与子目录创建 |
 | `DownloadedAudioPreparer.kt` | 下载完成后的扩展名 / 所选音质核验与文件命名；不负责下载、标签、发布或清理 |
 | `DownloadFolderResolver.kt` | 根据用户规则、歌单和歌曲信息计算可选子文件夹名；不创建目录或执行媒体发布 |
