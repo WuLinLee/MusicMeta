@@ -291,6 +291,20 @@ class MainActivity : ComponentActivity() {
                 LocalMusicRepository(AndroidLocalMusicDataSource(applicationContext)),
             ),
         ).get(LocalMusicViewModel::class.java)
+        val downloadProvider = FlacMusicProvider()
+        val downloadViewModel = ViewModelProvider(
+            this,
+            DownloadViewModelFactory(
+                workflow = DownloadCoordinator(
+                    dataSource = AndroidDownloadWorkflowDataSource(applicationContext),
+                    metadataRepository = DownloadMetadataRepository(
+                        trackAssetsDataSource = MetadataProvider(),
+                        sourceLyricsDataSource = downloadProvider,
+                    ),
+                ),
+                downloadUrlRepository = DownloadUrlRepository(downloadProvider),
+            ),
+        ).get(DownloadViewModel::class.java)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -306,7 +320,7 @@ class MainActivity : ComponentActivity() {
                     outline = Hairline,
                 ),
             ) {
-                MusicMetaApp(localMusicViewModel, playlistViewModel, musicSearchViewModel)
+                MusicMetaApp(localMusicViewModel, playlistViewModel, musicSearchViewModel, downloadViewModel)
             }
         }
     }
@@ -329,7 +343,7 @@ class MainActivity : ComponentActivity() {
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel, musicSearchViewModel: MusicSearchViewModel) {
+private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel, musicSearchViewModel: MusicSearchViewModel, downloadViewModel: DownloadViewModel) {
     val context = LocalContext.current
     val localMusicUiState by localMusicViewModel.state.collectAsState()
     val localMusicTracks = localMusicUiState.tracks
@@ -344,6 +358,9 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     val musicSearchUiState by musicSearchViewModel.state.collectAsState()
     val flacResults = musicSearchUiState.results
     val isSearchingFlac = musicSearchUiState.isSearching
+    val downloadUiState by downloadViewModel.state.collectAsState()
+    val isResolvingUrl = downloadUiState.isResolvingUrl
+    val isDownloading = downloadUiState.isDownloading
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var jumpFieldFocused by remember { mutableStateOf(false) }
@@ -403,9 +420,6 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     val metadataProvider = remember { MetadataProvider() }
     val flacProvider = remember { FlacMusicProvider() }
     val downloadUrlRepository = remember(flacProvider) { DownloadUrlRepository(flacProvider) }
-    val downloadMetadataRepository = remember(metadataProvider, flacProvider) {
-        DownloadMetadataRepository(metadataProvider, flacProvider)
-    }
     val playbackLyricsRepository = remember(metadataProvider, flacProvider) {
         PlaybackLyricsRepository(metadataProvider, flacProvider)
     }
@@ -581,8 +595,6 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     }
     var manualSearchQuery by remember { mutableStateOf("") }
     var manualSourceSearchActive by remember { mutableStateOf(false) }
-    var isResolvingUrl by remember { mutableStateOf(false) }
-    var isDownloading by remember { mutableStateOf(false) }
     var verificationOpen by remember { mutableStateOf(false) }
     var floatingOverlayEnabled by remember { mutableStateOf(folderPreferences.getBoolean("floating_overlay_enabled", Settings.canDrawOverlays(context))) }
     var floatingOverlayDismissedForSession by remember { mutableStateOf(false) }
@@ -849,6 +861,55 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         } ?: "下载/-07-MusicMeta（默认）"
     }
 
+    LaunchedEffect(downloadUiState.progressMessage) {
+        downloadUiState.progressMessage?.let { status = it }
+    }
+
+    LaunchedEffect(downloadViewModel) {
+        downloadViewModel.events.collect { event ->
+            when (event) {
+                is DownloadEvent.MetadataWarning -> captureError("获取封面或歌词", event.error)
+                is DownloadEvent.SourceResolved -> {
+                    manualSourceSearchActive = false
+                    if (event.usedGdStudio) status = "本次由 GD Studio 解析下载地址。"
+                }
+                is DownloadEvent.ResolutionFailed -> {
+                    val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
+                    status = "解析下载地址失败：" + detail
+                    captureError("解析下载地址", event.error)
+                    if (detail.contains("验证") || detail.contains("468")) verificationOpen = true
+                }
+                is DownloadEvent.Failed -> {
+                    val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "未知错误"
+                    status = "下载或保存失败：" + detail
+                    captureError("下载或保存歌曲", event.error)
+                }
+                is DownloadEvent.Completed -> {
+                    val result = event.result
+                    status = buildString {
+                        append("已保存到 ")
+                        append(destinationFolderName)
+                        if (!result.subfolderName.isNullOrBlank()) append("/").append(result.subfolderName)
+                        append("：")
+                        append(result.outputFileName)
+                        if (result.track != null) {
+                            append(" · ")
+                            append(if (result.writeAudioTags && result.coverAvailable && result.tagWriteSucceeded) "已写入封面" else "未嵌入封面")
+                            append(" · ")
+                            append(result.lyricSummary)
+                            if (result.sidecarLyricsAttempted) {
+                                append(if (result.sidecarWriteSucceeded) " · 已保存 .lrc" else " · .lrc 保存失败")
+                            }
+                            if (result.writeAudioTags && !result.tagWriteSucceeded) append(" · 标签写入失败")
+                        }
+                    }
+                    musicSearchViewModel.clearResults()
+                    selectedTrack = null
+                }
+            }
+        }
+    }
+
     val busy = isRestoringCaches || isSyncing || isLoadingPage || isSearchingFlac || isResolvingUrl || isDownloading
 
     val syncPlaylist: () -> Unit = {
@@ -1046,136 +1107,33 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         val uri = runCatching { Uri.parse(url) }.getOrNull()
         if (uri == null || uri.scheme?.lowercase() !in setOf("http", "https") || uri.host.isNullOrBlank()) {
             status = "这不是有效的音频下载地址，请重新获取音源。"
-        } else if (isSyncing || isSearchingFlac || isDownloading) {
+        } else if (isSyncing || isSearchingFlac || isResolvingUrl || isDownloading) {
             status = "已有任务正在运行，请稍候。"
         } else {
             verificationOpen = false
-            isDownloading = true
-            scope.launch {
-                var downloaded: File? = null
-                var processedFile: File? = null
-                try {
-                    status = "正在下载 " + (track?.title ?: "音频") + "……"
-                    val sourceFile = withContext(Dispatchers.IO) {
-                        AudioDownloader.download(
-                            context = context,
-                            url = url,
-                            userAgent = userAgent,
-                            cookie = cookie,
-                            disposition = disposition,
-                            mimeTypeHint = mimeType,
-                            referer = referer,
-                        )
-                    }
-                    downloaded = sourceFile
-                    status = "下载完成，正在核对所选音质并写入歌曲信息……"
-                    val outputFile = withContext(Dispatchers.IO) {
-                        DownloadedAudioPreparer.prepare(
-                            sourceFile = sourceFile,
-                            track = track,
-                            namingFormat = namingFormat,
-                            selectedQuality = selectedQuality,
-                        )
-                    }
-                    processedFile = outputFile
-
-                    var coverAvailable = false
-                    var lyricSummary = "未匹配歌单歌曲"
-                    var tagWriteSucceeded = true
-                    var sidecarLyrics = ""
-                    var sidecarWriteSucceeded = true
-                    if (track != null) {
-                        status = "正在获取《" + track.title + "》的封面和歌词……"
-                        val metadataResult = downloadMetadataRepository.fetchGeneralAssets(track)
-                        metadataResult.metadataError?.let { captureError("获取封面或歌词", it) }
-                        val safeAssets = downloadMetadataRepository.mergeSelectedSourceLyrics(
-                            metadataAssets = metadataResult.assets,
-                            sourceSong = sourceSong,
-                            cookie = cookie,
-                            userAgent = fallbackUserAgent,
-                        )
-                        val lyricsComposition = DownloadLyricsComposer.compose(
-                            assets = safeAssets,
-                            saveWordByWordLyrics = saveWordByWordLyrics,
-                            saveTranslatedLyrics = saveTranslatedLyrics,
-                            saveRomanizationLyrics = saveRomanizationLyrics,
-                        )
-                        val chosenLyrics = lyricsComposition.chosenLyrics
-                        // Store the lyric body as-is: no app-added [ti:], [ar:] or [al:] labels.
-                        sidecarLyrics = chosenLyrics
-                        coverAvailable = writeAudioTags && safeAssets.coverBytes != null && safeAssets.coverBytes.isNotEmpty()
-                        lyricSummary = when {
-                            chosenLyrics.isBlank() -> "暂无歌词"
-                            downloadLyrics -> "歌词已准备保存为 .lrc"
-                            lyricsComposition.translationIncluded -> "原文及可用翻译"
-                            else -> "已找到歌词"
-                        }
-                        if (writeAudioTags) {
-                            tagWriteSucceeded = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    AudioTagWriter.write(
-                                        outputFile,
-                                        track,
-                                        safeAssets,
-                                        lyrics = chosenLyrics,
-                                        includeCover = true,
-                                    )
-                                }.isSuccess
-                            }
-                        }
-                    }
-
-                    val subfolderName = DownloadFolderResolver.resolve(folderRule, playlist, track)
-                    status = "正在保存到手机音乐库……"
-                    withContext(Dispatchers.IO) {
-                        MediaPublisher.publish(context, outputFile, track, destinationTreeUri, subfolderName)
-                        if (downloadLyrics && sidecarLyrics.isNotBlank() && track != null) {
-                            sidecarWriteSucceeded = runCatching {
-                                MediaPublisher.publishText(
-                                    context = context,
-                                    fileName = outputFile.nameWithoutExtension + ".lrc",
-                                    content = sidecarLyrics,
-                                    destinationTreeUri = destinationTreeUri,
-                                    subfolderName = subfolderName,
-                                )
-                            }.isSuccess
-                        }
-                    }
-
-                    val outputName = outputFile.name
-                    outputFile.delete()
-                    if (sourceFile.absolutePath != outputFile.absolutePath) sourceFile.delete()
-
-                    status = buildString {
-                        append("已保存到 ")
-                        append(destinationFolderName)
-                        if (!subfolderName.isNullOrBlank()) append("/").append(subfolderName)
-                        append("：")
-                        append(outputName)
-                        if (track != null) {
-                            append(" · ")
-                            append(if (writeAudioTags && coverAvailable && tagWriteSucceeded) "已写入封面" else "未嵌入封面")
-                            append(" · ")
-                            append(lyricSummary)
-                            if (downloadLyrics && sidecarLyrics.isNotBlank()) {
-                                append(if (sidecarWriteSucceeded) " · 已保存 .lrc" else " · .lrc 保存失败")
-                            }
-                            if (writeAudioTags && !tagWriteSucceeded) append(" · 标签写入失败")
-                        }
-                    }
-                    musicSearchViewModel.clearResults()
-                    selectedTrack = null
-                } catch (error: Exception) {
-                    val detail = error.message?.takeIf { it.isNotBlank() } ?: "未知错误"
-                    status = "下载或保存失败：" + detail
-                    captureError("下载或保存歌曲", error)
-                } finally {
-                    // Always clean cache artifacts, including failures during tagging or publishing.
-                    processedFile?.delete()
-                    downloaded?.delete()
-                    isDownloading = false
-                }
-            }
+            downloadViewModel.start(
+                DownloadWorkflowRequest(
+                    url = url,
+                    userAgent = userAgent,
+                    disposition = disposition,
+                    mimeTypeHint = mimeType,
+                    referer = referer,
+                    cookie = cookie,
+                    fallbackUserAgent = fallbackUserAgent,
+                    track = track,
+                    sourceSong = sourceSong,
+                    namingFormat = namingFormat,
+                    selectedQuality = selectedQuality,
+                    writeAudioTags = writeAudioTags,
+                    downloadLyrics = downloadLyrics,
+                    saveWordByWordLyrics = saveWordByWordLyrics,
+                    saveTranslatedLyrics = saveTranslatedLyrics,
+                    saveRomanizationLyrics = saveRomanizationLyrics,
+                    folderRule = folderRule,
+                    playlist = playlist,
+                    destinationTreeUri = destinationTreeUri,
+                ),
+            )
         }
     }
     val latestDownloadAndSave by rememberUpdatedState(downloadAndSave)
@@ -1782,50 +1740,25 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         if (isResolvingUrl || isDownloading) {
             status = "当前下载任务还没完成，请稍候。"
         } else {
-            isResolvingUrl = true
-            status = "正在解析《" + song.title + "》的下载地址……"
-            scope.launch {
-                try {
-                    val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
-                    val (directUrl, usedGdStudio) = withContext(Dispatchers.IO) {
-                        downloadUrlRepository.resolveDownloadUrl(
-                            song = song,
-                            format = if (selectedQuality == "FLAC") "flac" else "mp3",
-                            bitrate = when (selectedQuality) {
-                                "128k" -> "128"
-                                "320k" -> "320"
-                                else -> "2000"
-                            },
-                            cookie = cookie,
-                            userAgent = fallbackUserAgent,
-                        )
-                    }
-                    if (usedGdStudio) {
-                        status = "本次由 GD Studio 解析下载地址。"
-                    }
-                    isResolvingUrl = false
-                    manualSourceSearchActive = false
-                    latestDownloadAndSave(
-                        directUrl,
-                        fallbackUserAgent,
-                        null,
-                        if (selectedQuality == "FLAC") "audio/flac" else "audio/mpeg",
-                        (if (usedGdStudio) "https://music.gdstudio.xyz/" else FLAC_SITE_HOME),
-                        if (usedGdStudio) null else cookie,
-                        selectedTrack ?: metadataTrackForSource(song),
-                        song,
-                    )
-                } catch (error: Exception) {
-                        val detail = error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
-                        status = "解析下载地址失败：" + detail
-                        captureError("解析直接搜索音源", error)
-                        if (detail.contains("验证") || detail.contains("468")) {
-                            verificationOpen = true
-                        }
-                } finally {
-                    isResolvingUrl = false
-                }
-            }
+            val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
+            downloadViewModel.startFromSource(
+                DownloadSourceRequest(
+                    song = song,
+                    cookie = cookie,
+                    userAgent = fallbackUserAgent,
+                    track = selectedTrack ?: metadataTrackForSource(song),
+                    namingFormat = namingFormat,
+                    selectedQuality = selectedQuality,
+                    writeAudioTags = writeAudioTags,
+                    downloadLyrics = downloadLyrics,
+                    saveWordByWordLyrics = saveWordByWordLyrics,
+                    saveTranslatedLyrics = saveTranslatedLyrics,
+                    saveRomanizationLyrics = saveRomanizationLyrics,
+                    folderRule = folderRule,
+                    playlist = playlist,
+                    destinationTreeUri = destinationTreeUri,
+                ),
+            )
         }
     }
 
@@ -3300,53 +3233,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                                 },
                                             ) { CopyGlyph() }
                                             Button(
-                                                onClick = {
-                                                    if (!isResolvingUrl && !isDownloading) {
-                                                        isResolvingUrl = true
-                                                        status = "正在解析《" + song.title + "》的下载地址……"
-                                                        scope.launch {
-                                                            try {
-                                                                val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
-                                                                val (directUrl, usedGdStudio) = withContext(Dispatchers.IO) {
-                                                                    downloadUrlRepository.resolveDownloadUrl(
-                                                                        song = song,
-                                                                        format = if (selectedQuality == "FLAC") "flac" else "mp3",
-                                                                        bitrate = when (selectedQuality) {
-                                                                            "128k" -> "128"
-                                                                            "320k" -> "320"
-                                                                            else -> "2000"
-                                                                        },
-                                                                        cookie = cookie,
-                                                                        userAgent = fallbackUserAgent,
-                                                                    )
-                                                                }
-                                                                if (usedGdStudio) {
-                                                                    status = "本次由 GD Studio 解析下载地址。"
-                                                                }
-                                                                isResolvingUrl = false
-                                                                latestDownloadAndSave(
-                                                                    directUrl,
-                                                                    fallbackUserAgent,
-                                                                    null,
-                                                                    if (selectedQuality == "FLAC") "audio/flac" else "audio/mpeg",
-                                                                    (if (usedGdStudio) "https://music.gdstudio.xyz/" else FLAC_SITE_HOME),
-                                                                    if (usedGdStudio) null else cookie,
-                                                                    selectedTrack ?: metadataTrackForSource(song),
-                                                                    song,
-                                                                )
-                                                            } catch (error: Exception) {
-                                                                    val detail = error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
-                                                                    status = "解析下载地址失败：" + detail
-                                                                    captureError("解析下载地址", error)
-                                                                    if (detail.contains("验证") || detail.contains("468")) {
-                                                                        verificationOpen = true
-                                                                    }
-                                                            } finally {
-                                                                isResolvingUrl = false
-                                                            }
-                                                        }
-                                                    }
-                                                },
+                                                onClick = { downloadManualSearchResult(song) },
                                                 enabled = !isResolvingUrl && !isDownloading,
                                                 shape = RoundedCornerShape(12.dp),
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),

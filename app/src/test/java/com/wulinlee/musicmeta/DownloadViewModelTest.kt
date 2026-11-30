@@ -85,6 +85,161 @@ class DownloadViewModelTest {
         }
     }
 
+ 
+    @Test
+    fun sourceResolutionBuildsWorkflowRequestAndPreservesSelectedProviderContext() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            var receivedSong: FlacSiteSong? = null
+            var receivedFormat = ""
+            var receivedBitrate = ""
+            var receivedCookie: String? = null
+            var receivedAgent = ""
+            var workflowRequest: DownloadWorkflowRequest? = null
+            val workflow = FakeDownloadWorkflow { request, _, _ ->
+                workflowRequest = request
+                sampleResult()
+            }
+            val repository = DownloadUrlRepository(object : DownloadUrlDataSource {
+                override suspend fun resolveDownloadUrlForSource(
+                    song: FlacSiteSong,
+                    format: String,
+                    bitrate: String,
+                    cookie: String?,
+                    userAgent: String,
+                ): Pair<String, Boolean> {
+                    receivedSong = song
+                    receivedFormat = format
+                    receivedBitrate = bitrate
+                    receivedCookie = cookie
+                    receivedAgent = userAgent
+                    return "https://cdn.example.com/audio.flac" to false
+                }
+            })
+            val viewModel = DownloadViewModel(workflow, repository)
+            val completed = async(start = CoroutineStart.UNDISPATCHED) {
+                viewModel.events.first { it is DownloadEvent.Completed }
+            }
+            val song = sampleSong()
+
+            viewModel.startFromSource(sampleSourceRequest(song))
+
+            assertTrue(completed.await() is DownloadEvent.Completed)
+            assertEquals(song, receivedSong)
+            assertEquals("flac", receivedFormat)
+            assertEquals("2000", receivedBitrate)
+            assertEquals("selected-cookie", receivedCookie)
+            assertEquals("MusicMeta-Test-Agent", receivedAgent)
+            assertEquals("https://cdn.example.com/audio.flac", workflowRequest?.url)
+            assertEquals("audio/flac", workflowRequest?.mimeTypeHint)
+            assertEquals("https://flac.music.hi.cn/", workflowRequest?.referer)
+            assertEquals("selected-cookie", workflowRequest?.cookie)
+            assertEquals(song, workflowRequest?.sourceSong)
+            assertFalse(viewModel.state.value.isResolvingUrl)
+            assertFalse(viewModel.state.value.isDownloading)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun gdStudioResolutionDoesNotForwardHiCnCookieToDownloadRequest() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            var workflowRequest: DownloadWorkflowRequest? = null
+            val receivedEvents = mutableListOf<DownloadEvent>()
+            val workflow = FakeDownloadWorkflow { request, _, _ ->
+                workflowRequest = request
+                sampleResult()
+            }
+            val viewModel = DownloadViewModel(
+                workflow,
+                DownloadUrlRepository(object : DownloadUrlDataSource {
+                    override suspend fun resolveDownloadUrlForSource(
+                        song: FlacSiteSong,
+                        format: String,
+                        bitrate: String,
+                        cookie: String?,
+                        userAgent: String,
+                    ): Pair<String, Boolean> = "https://cdn.example.com/audio.mp3" to true
+                }),
+            )
+            val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+                viewModel.events.collect { receivedEvents += it }
+            }
+            val completed = async(start = CoroutineStart.UNDISPATCHED) {
+                viewModel.events.first { it is DownloadEvent.Completed }
+            }
+
+            viewModel.startFromSource(sampleSourceRequest(sampleSong()).copy(selectedQuality = "320k"))
+            completed.await()
+
+            assertEquals("https://music.gdstudio.xyz/", workflowRequest?.referer)
+            assertEquals(null, workflowRequest?.cookie)
+            assertTrue(receivedEvents.contains(DownloadEvent.SourceResolved(usedGdStudio = true)))
+            collector.cancel()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun urlResolutionFailureHasItsOwnEventAndResetsLoadingState() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val failure = IllegalStateException("resolver failed")
+            val viewModel = DownloadViewModel(
+                FakeDownloadWorkflow { _, _, _ -> sampleResult() },
+                DownloadUrlRepository(object : DownloadUrlDataSource {
+                    override suspend fun resolveDownloadUrlForSource(
+                        song: FlacSiteSong,
+                        format: String,
+                        bitrate: String,
+                        cookie: String?,
+                        userAgent: String,
+                    ): Pair<String, Boolean> = throw failure
+                }),
+            )
+            val event = async(start = CoroutineStart.UNDISPATCHED) { viewModel.events.first() }
+
+            viewModel.startFromSource(sampleSourceRequest(sampleSong()))
+
+            assertEquals(DownloadEvent.ResolutionFailed(failure), event.await())
+            assertFalse(viewModel.state.value.isResolvingUrl)
+            assertFalse(viewModel.state.value.isDownloading)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun sampleSourceRequest(song: FlacSiteSong) = DownloadSourceRequest(
+        song = song,
+        cookie = "selected-cookie",
+        userAgent = "MusicMeta-Test-Agent",
+        track = null,
+        namingFormat = "song_artist",
+        selectedQuality = "FLAC",
+        writeAudioTags = true,
+        downloadLyrics = true,
+        saveWordByWordLyrics = true,
+        saveTranslatedLyrics = true,
+        saveRomanizationLyrics = false,
+        folderRule = "none",
+        playlist = null,
+        destinationTreeUri = null,
+    )
+
+    private fun sampleSong() = FlacSiteSong(
+        id = "source-id",
+        platform = "gd:netease",
+        title = "测试歌曲",
+        artist = "测试歌手",
+        album = "测试专辑",
+        sign = "",
+        time = "",
+        coverUrl = "",
+    )
+
     private fun sampleRequest() = DownloadWorkflowRequest(
         url = "https://example.com/audio.mp3",
         userAgent = "MusicMeta-Test-Agent",
