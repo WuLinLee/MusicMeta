@@ -368,6 +368,9 @@ private fun MusicMetaApp() {
     }
     var destinationTreeUri by remember { mutableStateOf(loadSavedDestination(context)) }
     val playlistRepository = remember { PlaylistRepository(PublicPlaylistProvider()) }
+    val localMusicRepository = remember(context.applicationContext) {
+        LocalMusicRepository(AndroidLocalMusicDataSource(context.applicationContext))
+    }
     val metadataProvider = remember { MetadataProvider() }
     val flacProvider = remember { FlacMusicProvider() }
     val publicListState = rememberLazyListState()
@@ -653,13 +656,8 @@ private fun MusicMetaApp() {
             isScanningLocalMusic = true
             scope.launch {
                 try {
-                    val scannedTracks = withContext(Dispatchers.IO) {
-                        LocalMusicScanner.scan(context, localMusicFolderUri)
-                    }
+                    val scannedTracks = localMusicRepository.scanAndPersist(localMusicFolderUri)
                     localMusicTracks = scannedTracks
-                    withContext(Dispatchers.IO) {
-                        MusicMetaPersistence.saveLocalTracks(context, scannedTracks)
-                    }
                     folderPreferences.edit().putInt("local_artwork_migration_version", 2).apply()
                     localCurrentPage = 1
                     folderPreferences.edit().putInt("local_current_page", 1).apply()
