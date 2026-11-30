@@ -48,23 +48,11 @@ object AudioDownloader {
                 mime,
             )
             val extension = File(filename).extension.lowercase()
-            val allowed = setOf("mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "wma")
-            val inferred = when (mime.substringBefore(';').lowercase()) {
-                "audio/mpeg", "audio/mp3" -> "mp3"
-                "audio/flac", "audio/x-flac" -> "flac"
-                "audio/mp4", "audio/x-m4a" -> "m4a"
-                "audio/aac", "audio/aacp" -> "aac"
-                "audio/ogg" -> "ogg"
-                "audio/opus" -> "opus"
-                "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
-                "audio/x-ms-wma" -> "wma"
-                else -> MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase().orEmpty()
+            val inferred = AudioFormatResolver.inferExtension(mime) { mimeType ->
+                MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
             }
-            val finalExtension = when {
-                extension in allowed -> extension
-                inferred in allowed -> inferred
-                else -> throw IOException("无法识别音频格式（${mime.ifBlank { "未知类型" }}）。")
-            }
+            val finalExtension = AudioFormatResolver.resolveExtension(extension, inferred)
+                ?: throw IOException("无法识别音频格式（${mime.ifBlank { "未知类型" }}）。")
             val base = (if (filename.contains('.')) filename.substringBeforeLast('.') else filename)
                 .replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').take(150)
                 .ifBlank { "music" }
