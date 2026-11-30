@@ -34,13 +34,19 @@ object AudioDownloader {
         }
 
         return executeWithSafeRedirects(url, userAgent, cookie, referer).use { response ->
-            if (!response.isSuccessful) throw IOException("下载失败：HTTP ${response.code}")
-            val body = response.body ?: throw IOException("网站没有返回音频文件。")
-            if (body.contentLength() > maxAudioBytes) throw IOException("文件大于 1.5 GB，暂不下载。")
-            val responseType = response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase().orEmpty()
-            if (responseType == "text/html" || responseType.contains("json")) {
-                throw IOException("拿到的是网页或接口响应，不是音频。请在网站内点击正常的下载按钮。")
+            val body = response.body
+            val inspection = AudioDownloadResponsePolicy.inspect(
+                statusCode = response.code,
+                bodyAvailable = body != null,
+                contentLength = body?.contentLength() ?: -1L,
+                contentTypeHeader = response.header("Content-Type"),
+                maxAudioBytes = maxAudioBytes,
+            )
+            val responseType = when (inspection) {
+                is AudioDownloadResponseInspection.Accepted -> inspection.responseType
+                is AudioDownloadResponseInspection.Rejected -> throw IOException(inspection.errorMessage)
             }
+            val downloadBody = body ?: throw IOException("网站没有返回音频文件。")
             val mime = responseType.ifBlank { mimeTypeHint.orEmpty() }
             val filename = URLUtil.guessFileName(
                 response.request.url.toString(),
@@ -66,7 +72,7 @@ object AudioDownloader {
             }
 
             try {
-                body.byteStream().use { input ->
+                downloadBody.byteStream().use { input ->
                     file.outputStream().buffered().use { output ->
                         val buffer = ByteArray(64 * 1024)
                         var totalBytes = 0L
