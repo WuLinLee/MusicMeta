@@ -12,23 +12,30 @@ class DownloadMetadataRepositoryTest {
         val cover = byteArrayOf(1, 2, 3)
         val metadata = sampleAssets(coverBytes = cover)
         val candidate = sampleSong()
+        val track = sampleTrack()
         val calls = mutableListOf<String>()
+        val assetsSource = FakeTrackAssetsDataSource(calls = calls, result = metadata)
+        val lyricsSource = FakeSourceLyricsDataSource(
+            calls = calls,
+            result = PreviewLyrics(original = "[00:01.00]来源原文", translated = ""),
+        )
         val repository = DownloadMetadataRepository(
-            trackAssetsDataSource = FakeTrackAssetsDataSource(calls = calls, result = metadata),
-            sourceLyricsDataSource = FakeSourceLyricsDataSource(
-                calls = calls,
-                result = PreviewLyrics(original = "[00:01.00]来源原文", translated = ""),
-            ),
+            trackAssetsDataSource = assetsSource,
+            sourceLyricsDataSource = lyricsSource,
         )
 
         val result = repository.resolveDownloadAssets(
-            track = sampleTrack(),
+            track = track,
             sourceSong = candidate,
             cookie = "selected-cookie",
             userAgent = "MusicMeta-Test-Agent",
         )
 
         assertEquals(listOf("metadata", "source-lyrics"), calls)
+        assertSame(track, assetsSource.receivedTrack)
+        assertSame(candidate, lyricsSource.receivedSong)
+        assertEquals("selected-cookie", lyricsSource.receivedCookie)
+        assertEquals("MusicMeta-Test-Agent", lyricsSource.receivedUserAgent)
         assertNull(result.metadataError)
         assertSame(cover, result.assets.coverBytes)
         assertEquals("[00:01.00]来源原文", result.assets.originalLyrics)
@@ -140,7 +147,10 @@ class DownloadMetadataRepositoryTest {
         private val result: TrackAssets,
         private val failure: Exception? = null,
     ) : TrackAssetsDataSource {
+        var receivedTrack: MusicTrack? = null
+
         override suspend fun fetchAssets(track: MusicTrack): TrackAssets {
+            receivedTrack = track
             calls += "metadata"
             failure?.let { throw it }
             return result
@@ -152,11 +162,18 @@ class DownloadMetadataRepositoryTest {
         private val result: PreviewLyrics = PreviewLyrics(),
         private val failure: Exception? = null,
     ) : SourceLyricsDataSource {
+        var receivedSong: FlacSiteSong? = null
+        var receivedCookie: String? = null
+        var receivedUserAgent: String? = null
+
         override suspend fun fetchLyrics(
             song: FlacSiteSong,
             cookie: String?,
             userAgent: String,
         ): PreviewLyrics {
+            receivedSong = song
+            receivedCookie = cookie
+            receivedUserAgent = userAgent
             calls += "source-lyrics"
             failure?.let { throw it }
             return result
