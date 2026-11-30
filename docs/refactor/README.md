@@ -110,6 +110,16 @@
 | [OuterTune](https://github.com/OuterTune/OuterTune) | Material 3 音乐 UI 历史设计 | README 已说明项目不再积极开发，只作历史视觉参考，不作为当前架构依据 |
 | [MusicPlayer-JetpackCompose](https://github.com/DawinderGill/MusicPlayer-JetpackCompose) | 小型 Repository / ViewModel 示例 | 代码较旧（最近推送为 2023 年），仓库未检测到 SPDX 许可证声明；只作概念参考，不复制代码 |
 
+## 官方 Android 文档参考
+
+- [Guide to app architecture](https://developer.android.com/topic/architecture)：UI / data / 可选 domain 分层、UDF、状态持有器和 Repository 的职责。
+- [Data layer](https://developer.android.com/topic/architecture/data-layer)：Repository 作为 UI 层访问数据的入口；各 DataSource 只负责单一数据源。
+- [UI layer](https://developer.android.com/topic/architecture/ui-layer)：ViewModel 接收 UI 意图、暴露可观察状态，Compose 使用 StateFlow 观察状态变化。
+- [Background playback with MediaSessionService](https://developer.android.com/media/media3/session/background-playback)：Player 与 MediaSession 放入独立服务，由 MediaController 连接 UI。
+- [User-initiated data transfer](https://developer.android.com/develop/background-work/background-tasks/uidt)：Android 14+ 用户主动发起的长时间下载 / 传输任务。
+- [Support for long-running workers](https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/long-running)：Android 16 上，长时间 Worker 可能消耗 JobScheduler 配额，应按任务类型选择执行机制。
+- [Media3 release notes](https://developer.android.com/jetpack/androidx/releases/media3)：实施 Phase 2 时重新确认稳定版，不在现在提前锁定未来版本。2026-11-30 查询时稳定版为 1.11.1，1.12.0-rc01 仍是预览版本。
+
 ## 每个 PR 的交付格式
 
 每个重构 PR 必须说明：
