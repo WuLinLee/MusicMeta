@@ -1,8 +1,9 @@
 # 分支分类与维护清单
 
 > **快照日期：** 2026-12-01  
-> **快照基准：** `main` — `7ffc3d14219fddddb71f6ffa50b17d7990805e27`（PR #34 合并后）  
-> **快照分支数：** 41 个分支引用，包含 `main`；其中 40 个非 main 分支。本清单包含当前文档维护分支 `docs/branch-inventory`。  
+> **快照基准：** `main` — `0c71ce4eee51a247a7c1ed6aaeb66ae3721f27de`（PR #35 合并后）  
+> **快照分支数：** 41 个分支引用，包含 `main`；其中 40 个非 main 分支。`docs/branch-inventory` 已随 PR #35 合并，仍作为历史分支引用保留。  
+> **快照时点：** PR #35 合并后、下一次文档修订分支创建前；此后新建分支不会自动计入本快照。  
 > 本文件是时间点快照，不会自动随 GitHub 分支变化；新增、合并、关闭或清理分支后应更新它。
 
 ## 先记住这几条
@@ -38,7 +39,7 @@
 
 ## 当前分支总览
 
-### A. 已合并 PR 的历史分支（32 个）
+### A. 已合并 PR 的历史分支（33 个）
 
 这些分支的对应 PR 已合并。代码应以 main 为准，分支只供追溯 PR 原始实现和审核记录。
 
@@ -84,12 +85,17 @@
 | `refactor/extract-download-response-policy` | #33 | HTTP 下载响应预检 |
 | `refactor/extract-download-file-writer` | #34 | 临时文件写入、大小限制、签名校验和失败清理 |
 
-### B. 当前开放或正在维护的分支（2 个）
+### B. 当前开放的功能分支（1 个）
 
 | 分支 | PR | 现状 | 处理建议 |
 |---|---:|---|---|
-| `fix/gdstudio-signature-v1.73` | #11 | 仍开放；修正 GD Studio 签名和 POST 表单协议，PR 还计划升到 1.73 / versionCode 77；base 仍为原始基线 `911fedab8d` | 不要直接合并。先核对当前 Provider 代码与 PR 独有改动，再把必要修复迁移到最新 main，重新跑 CI 和真实音源回归 |
-| `docs/branch-inventory` | #35 | 本分支承载本清单与 README 维护；基于 PR #34 合并后的 main | PR 合并后成为已合并的文档历史分支 |
+| `fix/gdstudio-signature-v1.73` | #11 | 仍开放；修正 GD Studio 签名和 POST 表单协议，PR 还计划升到 1.73 / versionCode 77；与当前 main 存在分叉 | 不要直接合并。先核对当前 Provider 代码与 PR 独有改动，再把必要修复迁移到最新 main，重新跑 CI 和真实音源回归 |
+
+#### 分支治理文档
+
+| 分支 | PR | 已完成主题 |
+|---|---:|---|
+| `docs/branch-inventory` | #35 | README 分支管理入口、完整分支分类、命名规范与清理策略 |
 
 ### C. 旧基线、重复引用和未完成实验（6 个）
 
@@ -109,7 +115,7 @@
 1. **先处理确定重复 / 已成为祖先的引用：** `refactor/phase-1a-local-music-repository`、`fix/v1.29-media-card-cleanup`、`work/v1.22-api-settings`。它们是远程分支删除候选，但本次没有执行删除。
 2. **保留并审查独有实验：** `fix/v1.31-restore-floating-ui`、`preview/system-lyrics-description`、`refactor/phase-1a-playlist-repository`。不整支合入；先逐文件核对是否还有有价值的改动。
 3. **单独决策 PR #11：** 它不是当前 Phase 1A 工作的一部分，必须解决旧 base 和音源回归验证问题后再合并或关闭。
-4. **对已合并 PR 的 32 个 head 分支：** 可在启用自动删除或完成确认后统一清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
+4. **对已合并 PR 的 33 个 head 分支：** 可在启用自动删除或完成确认后统一清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
 5. **以后每次合并：** 核对 PR 合并状态和 main CI 后删除普通工作分支；只有明确需要维护的长期分支才保留，并在本清单说明原因。
 
 **本次没有删除任何分支。** 当前先完成识别、分类、命名规范和清理候选标注；远程分支删除会改变仓库引用，应该在逐项确认后另行执行。
