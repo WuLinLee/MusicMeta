@@ -183,7 +183,7 @@ internal fun samePlatformCandidateMatches(
         candidateArtistKey.contains(requestedArtistKey) || requestedArtistKey.contains(candidateArtistKey)
 }
 
-class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource {
+class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, SelectedSourceCoverDataSource {
     private val client = OkHttpClient.Builder()
         .followRedirects(true)
         .callTimeout(25, TimeUnit.SECONDS)
@@ -394,7 +394,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource {
         }
     }
 
-    suspend fun resolveCoverUrl(song: FlacSiteSong): String = withContext(Dispatchers.IO) {
+    override suspend fun resolveCoverUrl(song: FlacSiteSong): String = withContext(Dispatchers.IO) {
         val suppliedCover = normalizeCoverUrl(song.coverUrl)
         if (suppliedCover.isNotBlank()) return@withContext suppliedCover
 
