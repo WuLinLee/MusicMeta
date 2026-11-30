@@ -29,7 +29,7 @@ object AudioDownloader {
         referer: String,
     ): File {
         val uri = Uri.parse(url)
-        require(uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrBlank()) {
+        require(AudioDownloadRedirectTargetPolicy.isSupportedTarget(uri.scheme, uri.host)) {
             "仅支持标准 HTTP/HTTPS 音频下载链接；网页内部 blob/data 链接暂不支持。"
         }
 
@@ -112,9 +112,7 @@ object AudioDownloader {
 
         for (hop in 0..5) {
             val currentUri = Uri.parse(currentUrl)
-            if (currentUri.scheme?.lowercase() !in setOf("http", "https") ||
-                currentUri.host.isNullOrBlank()
-            ) {
+            if (!AudioDownloadRedirectTargetPolicy.isSupportedTarget(currentUri.scheme, currentUri.host)) {
                 throw IOException("下载重定向到了无效或不支持的地址。")
             }
 
@@ -148,7 +146,7 @@ object AudioDownloader {
             response.close()
             if (next == null) throw IOException("下载站返回了不完整的重定向地址。")
             val nextUri = Uri.parse(next.toString())
-            if (nextUri.scheme?.lowercase() !in setOf("http", "https") || nextUri.host.isNullOrBlank()) {
+            if (!AudioDownloadRedirectTargetPolicy.isSupportedTarget(nextUri.scheme, nextUri.host)) {
                 throw IOException("下载站重定向到了不支持的地址。")
             }
             if (hop == 5) throw IOException("下载重定向次数过多。")
