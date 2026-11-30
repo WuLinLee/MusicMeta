@@ -183,7 +183,7 @@ internal fun samePlatformCandidateMatches(
         candidateArtistKey.contains(requestedArtistKey) || requestedArtistKey.contains(candidateArtistKey)
 }
 
-class FlacMusicProvider : MusicSearchDataSource {
+class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource {
     private val client = OkHttpClient.Builder()
         .followRedirects(true)
         .callTimeout(25, TimeUnit.SECONDS)
@@ -440,7 +440,7 @@ class FlacMusicProvider : MusicSearchDataSource {
         normalizeCoverUrl(direct)
     }
 
-    suspend fun fetchLyrics(
+    override suspend fun fetchLyrics(
         song: FlacSiteSong,
         cookie: String?,
         userAgent: String,

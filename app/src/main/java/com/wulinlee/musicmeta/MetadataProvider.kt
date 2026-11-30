@@ -13,7 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class MetadataProvider {
+class MetadataProvider : TrackAssetsDataSource {
     private val client = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build()
 
     private data class LyricsPayload(
@@ -24,7 +24,7 @@ class MetadataProvider {
         val wordByWordTranslated: String = "",
     )
 
-    suspend fun fetchAssets(track: MusicTrack): TrackAssets = withContext(Dispatchers.IO) {
+    override suspend fun fetchAssets(track: MusicTrack): TrackAssets = withContext(Dispatchers.IO) {
         val cover = downloadCover(track.coverUrl)
             ?: resolveCoverUrlFromSongDetail(track.id)?.let(::downloadCover)
             ?: resolveCoverUrlFromGdStudio(track)?.let(::downloadCover)
