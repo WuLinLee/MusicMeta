@@ -94,4 +94,23 @@ class AudioDownloadResponsePolicyTest {
         contentTypeHeader = contentTypeHeader,
         maxAudioBytes = maxAudioBytes,
     )
+
+    @Test
+    fun leavesMissingContentTypeEmptyForTheExistingMimeHintFallback() {
+        assertEquals(
+            AudioDownloadResponseInspection.Accepted(""),
+            inspect(contentTypeHeader = null),
+        )
+    }
+
+    @Test
+    fun rejectsOversizedHtmlBeforeCheckingItsContentType() {
+        assertEquals(
+            AudioDownloadResponseInspection.Rejected("文件大于 1.5 GB，暂不下载。"),
+            inspect(
+                contentLength = maxAudioBytes + 1,
+                contentTypeHeader = "text/html",
+            ),
+        )
+    }
 }
