@@ -273,6 +273,14 @@ class MainActivity : ComponentActivity() {
         acceptOverlayOpenIntent(intent)
         ContextCompat.registerReceiver(this, floatingOverlayReceiver, IntentFilter(FloatingMiniPlayerService.ACTION_CONTROL), ContextCompat.RECEIVER_NOT_EXPORTED)
         floatingOverlayReceiverRegistered = true
+        val playlistPreferences = getSharedPreferences("music_meta_settings", Context.MODE_PRIVATE)
+        val playlistViewModel = ViewModelProvider(
+            this,
+            PlaylistViewModelFactory(
+                PlaylistRepository(PublicPlaylistProvider()),
+                SharedPreferencesPlaylistCacheDataSource(playlistPreferences),
+            ),
+        ).get(PlaylistViewModel::class.java)
         val localMusicViewModel = ViewModelProvider(
             this,
             LocalMusicViewModelFactory(
@@ -294,7 +302,7 @@ class MainActivity : ComponentActivity() {
                     outline = Hairline,
                 ),
             ) {
-                MusicMetaApp(localMusicViewModel)
+                MusicMetaApp(localMusicViewModel, playlistViewModel)
             }
         }
     }
@@ -317,11 +325,18 @@ class MainActivity : ComponentActivity() {
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
+private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel) {
     val context = LocalContext.current
     val localMusicUiState by localMusicViewModel.state.collectAsState()
     val localMusicTracks = localMusicUiState.tracks
     val isScanningLocalMusic = localMusicUiState.isScanning
+    val playlistUiState by playlistViewModel.state.collectAsState()
+    val publicPlaylist = playlistUiState.publicPlaylist
+    val likedPlaylist = playlistUiState.likedPlaylist
+    val pageCache = playlistUiState.pageCache
+    val isSyncing = playlistUiState.isSyncing
+    val isLoadingPage = playlistUiState.isLoadingPage
+    val isFilteringTracks = playlistUiState.isFilteringTracks
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var jumpFieldFocused by remember { mutableStateOf(false) }
@@ -378,7 +393,6 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
         }
     }
     var destinationTreeUri by remember { mutableStateOf(loadSavedDestination(context)) }
-    val playlistRepository = remember { PlaylistRepository(PublicPlaylistProvider()) }
     val metadataProvider = remember { MetadataProvider() }
     val flacProvider = remember { FlacMusicProvider() }
     val downloadUrlRepository = remember(flacProvider) { DownloadUrlRepository(flacProvider) }
@@ -432,15 +446,10 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
     val savedPageSize = folderPreferences.getInt("songs_per_page", 25)
     var pageSize by remember { mutableStateOf(if (savedPageSize in listOf(25, 50, 100)) savedPageSize else 25) }
     var jumpPageInput by remember { mutableStateOf("1") }
-    var pageCache by remember { mutableStateOf<Map<String, List<MusicTrack>>>(emptyMap()) }
-    var isLoadingPage by remember { mutableStateOf(false) }
-    var isFilteringTracks by remember { mutableStateOf(false) }
     // Keep the two sources independent: a public playlist ID is not the same as
     // the user ID used to fetch a liked-song list, and both lists remain cached.
     var publicPlaylistInput by remember { mutableStateOf(folderPreferences.getString("last_public_playlist_input", "") ?: "") }
     var likedUserIdInput by remember { mutableStateOf(folderPreferences.getString("last_liked_user_id_input", "") ?: "") }
-    var publicPlaylist by remember { mutableStateOf<PublicPlaylist?>(null) }
-    var likedPlaylist by remember { mutableStateOf<PublicPlaylist?>(null) }
     var publicFilterText by remember { mutableStateOf("") }
     var likedFilterText by remember { mutableStateOf("") }
     val playlistInput = if (inputMode == "liked") likedUserIdInput else publicPlaylistInput
@@ -465,7 +474,6 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
         setCurrentPage(1)
         jumpPageInput = "1"
     }
-    var isSyncing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("输入公开歌单 ID 或链接开始。无需登录网易云账号。") }
     var errorReports by remember { mutableStateOf<List<String>>(emptyList()) }
     val captureError: (String, Throwable) -> Unit = { stage, error ->
@@ -649,9 +657,11 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
             val restored = withContext(Dispatchers.IO) {
                 MusicMetaPersistence.loadCaches(context, folderPreferences)
             }
-            publicPlaylist = restored.publicPlaylist
-            likedPlaylist = restored.likedPlaylist
-            pageCache = restored.pageCache
+            playlistViewModel.restoreCachedData(
+                publicPlaylist = restored.publicPlaylist,
+                likedPlaylist = restored.likedPlaylist,
+                pageCache = restored.pageCache,
+            )
             localMusicViewModel.restoreCachedTracks(restored.localTracks)
         } catch (error: Exception) {
             status = "恢复本地缓存失败：" + (error.message ?: "可重新同步歌单或扫描本地音乐")
@@ -674,6 +684,51 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
                 is LocalMusicEvent.ScanFailed -> {
                     status = "扫描本地音乐失败：" + (event.error.message ?: "请检查文件夹权限")
                     captureError("扫描本地音乐", event.error)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(playlistViewModel) {
+        playlistViewModel.events.collect { event ->
+            when (event) {
+                is PlaylistEvent.SyncCompleted -> {
+                    selectedTrack = null
+                    flacResults = emptyList()
+                    setCurrentPage(1)
+                    jumpPageInput = "1"
+                    manualSourceSearchActive = false
+                    setFilterText("")
+                    scope.launch { listState.scrollToItem(0) }
+                    status = "已读取歌单信息，共 " + event.playlist.totalTrackCount +
+                        " 首。可调整每页数量或输入页码快速跳转。"
+                }
+                is PlaylistEvent.SyncFailed -> {
+                    val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
+                    status = "同步失败：" + detail
+                    captureError("同步公开歌单", event.error)
+                }
+                is PlaylistEvent.FilterProgress -> {
+                    if (inputMode == event.mode && filterText.trim() == event.query) {
+                        status = "正在搜索整份歌单：已检查 " + event.checkedCount +
+                            " / " + event.totalCount + " 首……"
+                    }
+                }
+                is PlaylistEvent.FilterCompleted -> {
+                    if (inputMode == event.mode && filterText.trim() == event.query) {
+                        status = "全歌单筛选完成：找到 " + event.matchCount + " 首匹配歌曲。"
+                    }
+                }
+                is PlaylistEvent.FilterFailed -> {
+                    if (inputMode == event.mode && filterText.trim() == event.query) {
+                        val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
+                        status = "全歌单筛选未完成：" + detail + "。已加载的匹配结果仍可查看。"
+                        captureError("全歌单筛选", event.error)
+                    }
+                }
+                is PlaylistEvent.CachePersistenceFailed -> {
+                    status = "保存歌单缓存失败：" + (event.error.message ?: "请稍后重试")
+                    captureError("保存歌单缓存", event.error)
                 }
             }
         }
@@ -800,38 +855,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
         } else if (busy) {
             status = "当前任务还没完成，请稍候。"
         } else {
-            isSyncing = true
             status = "正在读取歌单信息……"
-            scope.launch {
-                try {
-                    val syncMode = inputMode
-                    val loaded = playlistRepository.load(
-                        input = input,
-                        likedByUserId = syncMode == "liked",
-                        offset = 0,
-                        limit = 100,
-                    )
-                    withContext(Dispatchers.IO) {
-                        MusicMetaPersistence.savePlaylist(folderPreferences, syncMode, loaded)
-                    }
-                    if (syncMode == "liked") likedPlaylist = loaded else publicPlaylist = loaded
-                    selectedTrack = null
-                    flacResults = emptyList()
-                    setCurrentPage(1)
-                    jumpPageInput = "1"
-                    manualSourceSearchActive = false
-                    pageCache = pageCache.filterKeys { !it.startsWith("$syncMode:") }
-                    setFilterText("")
-                    scope.launch { listState.scrollToItem(0) }
-                    status = "已读取歌单信息，共 " + loaded.totalTrackCount + " 首。可调整每页数量或输入页码快速跳转。"
-                } catch (error: Exception) {
-                    val detail = error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
-                    status = "同步失败：" + detail
-                    captureError("同步公开歌单", error)
-                } finally {
-                    isSyncing = false
-                }
-            }
+            playlistViewModel.syncPlaylist(inputMode, input)
         }
     }
 
@@ -1804,15 +1829,6 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
         playlistBatchCacheKey(mode, id, size, page)
     }
 
-    LaunchedEffect(pageCache, isRestoringCaches) {
-        if (isRestoringCaches) return@LaunchedEffect
-        delay(350)
-        val snapshot = pageCache
-        withContext(Dispatchers.IO) {
-            MusicMetaPersistence.savePageCache(folderPreferences, snapshot)
-        }
-    }
-
     val knownTracks = playlist?.let { current ->
         val prefix = "$inputMode:${current.id}:"
         val cachedTracks = pageCache.entries
@@ -2044,21 +2060,25 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
                                 try {
                                     val batchOffset = (targetPosition / 100) * 100
                                     val batchLimit = minOf(100, currentPlaylist.totalTrackCount - batchOffset)
-                                    val loadedPage = playlistRepository.load(
-                                        input = playlistIdAtRequest.toString(),
-                                        likedByUserId = false,
+                                    val loadedPage = playlistViewModel.loadBatch(
+                                        mode = modeAtRequest,
+                                        playlistId = playlistIdAtRequest,
                                         offset = batchOffset,
                                         limit = batchLimit.coerceAtLeast(1),
-                                    )
+                                        cacheResult = false,
+                                    ).await()
                                     if (previewCurrentTrack?.id != expectedTrackId ||
                                         previewCurrentPlaylistId != playlistIdAtRequest
                                     ) {
                                         isSearchingFlac = false
                                         return@launch
                                     }
-                                    val batchNumber = batchOffset / 100 + 1
-                                    val batchKey = pageCacheKey(modeAtRequest, playlistIdAtRequest.toString(), 100, batchNumber)
-                                    pageCache = pageCache + (batchKey to loadedPage.tracks)
+                                    playlistViewModel.storePageBatch(
+                                        mode = modeAtRequest,
+                                        playlistId = playlistIdAtRequest,
+                                        offset = batchOffset,
+                                        tracks = loadedPage.tracks,
+                                    )
                                     val targetTrack = loadedPage.tracks.getOrNull(targetPosition - batchOffset)
                                     isSearchingFlac = false
                                     if (targetTrack != null) {
@@ -2185,23 +2205,21 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
                     if (!alreadyLoaded && needed > 0) {
                         val targetMode = inputMode
                         val batchOffset = (offset / 100) * 100
-                        isLoadingPage = true
                         status = "正在加载第 " + targetPage + " 页……"
                         scope.launch {
                             try {
-                                val loadedPage = playlistRepository.load(
-                                    input = current.id.toString(),
-                                    likedByUserId = false,
+                                playlistViewModel.loadBatch(
+                                    mode = targetMode,
+                                    playlistId = current.id,
                                     offset = batchOffset,
                                     limit = 100,
-                                )
+                                ).await()
                                 val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
                                 if (inputMode == targetMode && activePlaylist?.id == current.id) {
-                                    val batchNumber = batchOffset / 100 + 1
-                                    val batchKey = pageCacheKey(targetMode, current.id.toString(), 100, batchNumber)
-                                    pageCache = pageCache + (batchKey to loadedPage.tracks)
                                     status = "第 " + targetPage + " 页已加载（每批读取100首）。"
                                 }
+                            } catch (error: CancellationException) {
+                                throw error
                             } catch (error: Exception) {
                                 val detail = error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
                                 val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
@@ -2209,8 +2227,6 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
                                     status = "加载第 " + targetPage + " 页失败：" + detail + "。点击页码可重试。"
                                     captureError("加载歌单页", error)
                                 }
-                            } finally {
-                                isLoadingPage = false
                             }
                         }
                     } else {
@@ -2360,63 +2376,10 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel) {
 
     LaunchedEffect(inputMode, playlist?.id, filterText) {
         val current = playlist
-        val query = filterText.trim()
-        if (current == null || query.isBlank() || inputMode !in setOf("playlist", "liked")) {
-            isFilteringTracks = false
-            return@LaunchedEffect
-        }
-
-        delay(350)
-        val targetMode = inputMode
-        isFilteringTracks = true
-        try {
-            val batchCount = (current.totalTrackCount + 99) / 100
-            for (batch in 1..batchCount) {
-                val offset = (batch - 1) * 100
-                val expectedCount = minOf(100, current.totalTrackCount - offset)
-                val key = pageCacheKey(targetMode, current.id.toString(), 100, batch)
-                val hasWholeFirstBatch = batch == 1 && current.tracks.size >= expectedCount
-                if (pageCache[key].orEmpty().size >= expectedCount || hasWholeFirstBatch) continue
-
-                val loaded = playlistRepository.load(
-                    input = current.id.toString(),
-                    likedByUserId = false,
-                    offset = offset,
-                    limit = 100,
-                )
-                val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
-                if (
-                    inputMode != targetMode ||
-                    activePlaylist?.id != current.id ||
-                    filterText.trim() != query
-                ) return@LaunchedEffect
-
-                pageCache = pageCache + (key to loaded.tracks)
-                status = "正在搜索整份歌单：已检查 ${minOf(offset + loaded.tracks.size, current.totalTrackCount)} / ${current.totalTrackCount} 首……"
-            }
-            val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
-            if (inputMode == targetMode && activePlaylist?.id == current.id && filterText.trim() == query) {
-                val prefix = "$targetMode:${current.id}:"
-                val allTracksForSearch = (current.tracks + pageCache.filterKeys { it.startsWith(prefix) }.values.flatten())
-                    .distinctBy { it.id }
-                val count = allTracksForSearch.count {
-                    it.title.contains(query, ignoreCase = true) ||
-                        it.artists.contains(query, ignoreCase = true) ||
-                        it.album.contains(query, ignoreCase = true)
-                }
-                status = "全歌单筛选完成：找到 $count 首匹配歌曲。"
-            }
-        } catch (error: Exception) {
-            if (error is CancellationException && (inputMode != targetMode || filterText.trim() != query)) {
-                throw error
-            }
-            if (inputMode == targetMode && filterText.trim() == query) {
-                val detail = error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
-                status = "全歌单筛选未完成：" + detail + "。已加载的匹配结果仍可查看。"
-                captureError("全歌单筛选", error)
-            }
-        } finally {
-            isFilteringTracks = false
+        if (current == null || filterText.isBlank() || inputMode !in setOf("playlist", "liked")) {
+            playlistViewModel.cancelWholePlaylistFilter()
+        } else {
+            playlistViewModel.filterWholePlaylist(inputMode, current, filterText)
         }
     }
 
