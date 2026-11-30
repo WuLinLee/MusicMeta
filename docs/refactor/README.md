@@ -51,7 +51,8 @@
 - **已合入 main：** `DownloadUrlRepository` 为三个下载 / 试听地址解析入口提供统一边界；hi.cn 同平台重试、GD Studio 标记、错误上下文与取消仍由既有 Provider 负责，不增加超时或跨源回退。
 - **已合入 main：** `DownloadLyricsComposer` 把下载歌词的 YRC 规范化、翻译启用判断、定时 LRC 合并和罗马音附加抽为纯内容组装；下载、标签写入与 sidecar 发布仍留在原流程。
 - **已合入 main：** `DownloadedAudioPreparer` 统一本地下载结果的扩展名 / 所选音质核验与文件命名；不更改音频字节、不覆盖同名文件，并继续由原下载流程负责临时文件清理。
-- **本次推进：** `DownloadFolderResolver` 把用户下载文件夹规则转换为可选子目录名称；目录创建与 MediaStore / SAF 发布仍留在原流程。
+- **已合入 main：** `DownloadFolderResolver` 把用户下载文件夹规则转换为可选子目录名称；目录创建与 MediaStore / SAF 发布仍留在原流程。
+- **本次推进：** `MediaPublisher` 从 `AudioPipeline.kt` 拆出独立文件，并把音频扩展名到 MIME 类型的映射抽为可测试函数；MediaStore / SAF 写入、冲突命名和清理语义保持不变。
 
 **验收：** 旧歌单、分页、缓存、排序、切歌定位行为不变；Repository / ViewModel 可用 JVM 测试验证；无设置和本地数据迁移。
 
