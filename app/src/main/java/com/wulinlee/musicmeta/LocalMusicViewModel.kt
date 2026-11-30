@@ -38,8 +38,11 @@ internal class LocalMusicViewModel(
 
     private val eventsChannel = Channel<LocalMusicEvent>(Channel.BUFFERED)
     val events = eventsChannel.receiveAsFlow()
+    private var hasInitializedTracks = false
 
     fun restoreCachedTracks(tracks: List<LocalAudioTrack>) {
+        if (hasInitializedTracks) return
+        hasInitializedTracks = true
         _state.update { current -> current.copy(tracks = tracks) }
     }
 
@@ -50,6 +53,7 @@ internal class LocalMusicViewModel(
         viewModelScope.launch {
             try {
                 val result = repository.scanAndPersist(selectedTree)
+                hasInitializedTracks = true
                 _state.update { current -> current.copy(tracks = result.tracks) }
                 result.persistenceError?.let { throw it }
                 eventsChannel.send(LocalMusicEvent.ScanCompleted(result.tracks.size))
