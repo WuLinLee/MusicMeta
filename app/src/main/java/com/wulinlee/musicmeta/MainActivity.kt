@@ -656,8 +656,9 @@ private fun MusicMetaApp() {
             isScanningLocalMusic = true
             scope.launch {
                 try {
-                    val scannedTracks = localMusicRepository.scanAndPersist(localMusicFolderUri)
-                    localMusicTracks = scannedTracks
+                    val scanResult = localMusicRepository.scanAndPersist(localMusicFolderUri)
+                    localMusicTracks = scanResult.tracks
+                    scanResult.persistenceError?.let { throw it }
                     folderPreferences.edit().putInt("local_artwork_migration_version", 2).apply()
                     localCurrentPage = 1
                     folderPreferences.edit().putInt("local_current_page", 1).apply()
