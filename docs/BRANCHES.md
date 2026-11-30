@@ -85,17 +85,17 @@
 | `refactor/extract-download-response-policy` | #33 | HTTP 下载响应预检 |
 | `refactor/extract-download-file-writer` | #34 | 临时文件写入、大小限制、签名校验和失败清理 |
 
-### B. 当前开放的功能分支（1 个）
-
-| 分支 | PR | 现状 | 处理建议 |
-|---|---:|---|---|
-| `fix/gdstudio-signature-v1.73` | #11 | 仍开放；修正 GD Studio 签名和 POST 表单协议，PR 还计划升到 1.73 / versionCode 77；与当前 main 存在分叉 | 不要直接合并。先核对当前 Provider 代码与 PR 独有改动，再把必要修复迁移到最新 main，重新跑 CI 和真实音源回归 |
-
 #### 分支治理文档
 
 | 分支 | PR | 已完成主题 |
 |---|---:|---|
 | `docs/branch-inventory` | #35 | README 分支管理入口、完整分支分类、命名规范与清理策略 |
+
+### B. 当前开放的功能分支（1 个）
+
+| 分支 | PR | 现状 | 处理建议 |
+|---|---:|---|---|
+| `fix/gdstudio-signature-v1.73` | #11 | 仍开放；修正 GD Studio 签名和 POST 表单协议，PR 还计划升到 1.73 / versionCode 77；与当前 main 存在分叉 | 不要直接合并。先核对当前 Provider 代码与 PR 独有改动，再把必要修复迁移到最新 main，重新跑 CI 和真实音源回归 |
 
 ### C. 旧基线、重复引用和未完成实验（6 个）
 
