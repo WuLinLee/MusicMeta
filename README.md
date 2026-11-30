@@ -252,6 +252,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `PublicPlaylistProvider.kt` | 网易云公开歌单、红心歌单 ID 查询、歌曲详情分页 |
 | `PlaylistRepository.kt` | 歌单数据源抽象与统一请求超时；UI 不直接依赖具体 HTTP Provider |
 | `FlacMusicProvider.kt` | 用户选定音源服务内的候选搜索、下载地址解析、来源封面和歌词；不应擅自切换用户选择的服务 |
+| `DownloadUrlRepository.kt` | 当前所选音源候选的下载地址解析边界；同平台重试和 GD Studio 标记继续由 Provider 决定 |
 | `MusicSearchRepository.kt` | 候选搜索的 DataSource 契约与统一 28 秒请求超时；只代理搜索，不接管歌词 / 封面 / 下载解析 |
 | `GdStudioApiClient.kt` | GD Studio 服务端时间、签名版本、请求签名、主机切换和错误处理 |
 | `MusicSourceConfig.kt` | 音源服务 / 平台配置、请求缓存和分页缓存键 |
