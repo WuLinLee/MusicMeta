@@ -8,6 +8,36 @@ import org.junit.Test
 
 class GdStudioApiTest {
     @Test
+    fun publicApiUsesUnsignedGetQueryOnDedicatedGatewayHost() {
+        val url = GdStudioApiClient.buildPublicApiUrl(
+            linkedMapOf(
+                "types" to "search",
+                "source" to "netease",
+                "name" to "涙が ほお&x",
+                "count" to "20",
+                "pages" to "1",
+            ),
+        )
+
+        assertEquals("https", url.scheme)
+        assertEquals("music-api.gdstudio.xyz", url.host)
+        assertEquals("/api.php", url.encodedPath)
+        assertEquals("search", url.queryParameter("types"))
+        assertEquals("netease", url.queryParameter("source"))
+        assertEquals("涙が ほお&x", url.queryParameter("name"))
+        assertEquals(null, url.queryParameter("s"))
+    }
+
+    @Test
+    fun publicApiGatewayDetailIsRecognizedAsBusinessError() {
+        assertEquals(
+            "source temporarily unavailable",
+            GdStudioApiClient.apiPayloadError("""{"detail":"source temporarily unavailable"}"""),
+        )
+        assertEquals(null, GdStudioApiClient.apiPayloadError("""{"code":0,"data":[]}"""))
+    }
+
+    @Test
     fun searchRequestUsesMaintainedHostAndSignedGetQuery() {
         val params = linkedMapOf(
             "types" to "search",
