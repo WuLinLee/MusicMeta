@@ -69,4 +69,55 @@ class ErrorReportSummaryTest {
         assertTrue(report.contains("搜索音源 ×7"))
         assertFalse(report.contains("异常详情（含原因、抑制异常和调用栈）"))
     }
+    @Test
+    fun hiCnSessionCookieStateLabelsArePreservedButSecretsStayRedacted() {
+        val error = IOException(
+            "平台=wyy，会话Cookie=未提供；会话Cookie=完整；会话Cookie=不完整；" +
+                "Cookie=raw-cookie-value; token=raw-token-value; sign=raw-sign-value; " +
+                "authorization=raw-auth-value; https://example.test/path?token=raw-url-token",
+        )
+
+        val summary = addErrorReportSummary(emptyList(), "搜索音源", error).single().message
+
+        assertTrue(summary.contains("会话Cookie=未提供"))
+        assertTrue(summary.contains("会话Cookie=完整"))
+        assertTrue(summary.contains("会话Cookie=不完整"))
+        assertFalse(summary.contains("raw-cookie-value"))
+        assertFalse(summary.contains("raw-token-value"))
+        assertFalse(summary.contains("raw-sign-value"))
+        assertFalse(summary.contains("raw-auth-value"))
+        assertFalse(summary.contains("raw-url-token"))
+        assertFalse(summary.contains("https://example.test"))
+    }
+
+    @Test
+    fun actualHiCnSessionCookieValueIsStillRedacted() {
+        val summary = addErrorReportSummary(
+            emptyList(),
+            "搜索音源",
+            IOException("平台=wyy，会话Cookie=real-session-secret"),
+        ).single().message
+
+        assertFalse(summary.contains("real-session-secret"))
+        assertTrue(summary.contains("<敏感字段已隐藏>"))
+    }
+
+    @Test
+    fun contextualGdStudioGatewayCauseIsPreferredOverDeepestHttpCause() {
+        val inner = IOException(
+            "GD Studio API 请求失败：HTTP 503；请求主机=music-api.gdstudio.xyz",
+        )
+        val outer = IOException(
+            "GD Studio 公开接口暂时不可用（HTTP 503；操作=search；音源=kuwo）；" +
+                "已停止无效的备用接口重试，请稍后再试。",
+            inner,
+        )
+
+        val summary = addErrorReportSummary(emptyList(), "搜索音源", outer).single().message
+
+        assertTrue(summary.contains("操作=search"))
+        assertTrue(summary.contains("音源=kuwo"))
+        assertFalse(summary.contains("请求主机="))
+    }
+
 }
