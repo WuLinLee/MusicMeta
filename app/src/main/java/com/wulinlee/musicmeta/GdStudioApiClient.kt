@@ -13,7 +13,7 @@ import okhttp3.Request
  * Keep the signed music.gdstudio.* web endpoint as an in-provider fallback for outages.
  */
 internal object GdStudioApiClient {
-    const val API_VERSION = "2026.09.25"
+    const val API_VERSION = "2026.11.22"
     const val PUBLIC_API_HOST = "music-api.gdstudio.xyz"
     const val PRIMARY_HOST = "music.gdstudio.xyz"
     internal val API_HOSTS = listOf(PRIMARY_HOST, "music.gdstudio.org")
@@ -164,7 +164,7 @@ internal object GdStudioApiClient {
                 ", signatureVersion=" + version +
                 ", signatureTimePrefix=" + serverTime.take(9) +
                 ", signaturePayloadLength=" + payloadLength +
-                ", signatureAlgorithm=custom-md5-k29-fcfea3f8"
+                ", signatureAlgorithm=custom-md5-round58-67b94013"
             throw IOException(context + "；" + error.message.orEmpty(), error)
         }
         apiPayloadError(body)?.let { detail ->
@@ -376,9 +376,10 @@ internal object GdStudioApiClient {
     }
 
     /**
-     * GD Studio's signature digest is intentionally not standard MD5: round constant K[29]
-     * is 0xFCFEA3F8 (rather than the standard 0xFCEFA3F8). Using MessageDigest("MD5")
-     * produces signatures that the live API rejects with HTTP 401 Invalid request.
+     * GD Studio's current webpage crc32.min.js uses a modified MD5 digest: round 58 (K[57])
+     * is 0x67B94013. This was observed in an implementation checked against the website script
+     * on 2026-11-23. It is not the older K[29] = 0xFCFEA3F8 variant; using the wrong variant
+     * produces HTTP 401 Invalid request even when the page version and server time are fresh.
      */
     private fun modifiedMd5(message: String): String {
         val input = message.toByteArray(Charsets.UTF_8)
@@ -405,14 +406,14 @@ internal object GdStudioApiClient {
             0xF61E2562L, 0xC040B340L, 0x265E5A51L, 0xE9B6C7AAL,
             0xD62F105DL, 0x02441453L, 0xD8A1E681L, 0xE7D3FBC8L,
             0x21E1CDE6L, 0xC33707D6L, 0xF4D50D87L, 0x455A14EDL,
-            0xA9E3E905L, 0xFCFEA3F8L, 0x676F02D9L, 0x8D2A4C8AL,
+            0xA9E3E905L, 0xFCEFA3F8L, 0x676F02D9L, 0x8D2A4C8AL,
             0xFFFA3942L, 0x8771F681L, 0x6D9D6122L, 0xFDE5380CL,
             0xA4BEEA44L, 0x4BDECFA9L, 0xF6BB4B60L, 0xBEBFBC70L,
             0x289B7EC6L, 0xEAA127FAL, 0xD4EF3085L, 0x04881D05L,
             0xD9D4D039L, 0xE6DB99E5L, 0x1FA27CF8L, 0xC4AC5665L,
             0xF4292244L, 0x432AFF97L, 0xAB9423A7L, 0xFC93A039L,
             0x655B59C3L, 0x8F0CCC92L, 0xFFEFF47DL, 0x85845DD1L,
-            0x6FA87E4FL, 0xFE2CE6E0L, 0xA3014314L, 0x4E0811A1L,
+            0x6FA87E4FL, 0x67B94013L, 0xA3014314L, 0x4E0811A1L,
             0xF7537E82L, 0xBD3AF235L, 0x2AD7D2BBL, 0xEB86D391L,
         )
 
