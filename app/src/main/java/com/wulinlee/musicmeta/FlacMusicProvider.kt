@@ -250,7 +250,12 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
             .build()
 
         val preparedCookie = try {
-            client.newCall(request).execute().use { response ->
+            client.newBuilder()
+                .callTimeout(10, TimeUnit.SECONDS)
+                .build()
+                .newCall(request)
+                .execute()
+                .use { response ->
                 if (response.code == 468) {
                     throw IOException("下载站访问验证未通过（HTTP 468）。请先在下方网页中完成验证，再重新搜索。")
                 }
