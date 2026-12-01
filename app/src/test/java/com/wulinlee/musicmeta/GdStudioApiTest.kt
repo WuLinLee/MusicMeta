@@ -19,6 +19,22 @@ class GdStudioApiTest {
 
 
     @Test
+    fun publicGatewayOutageErrorIncludesOnlySafeOperationAndSourceContext() {
+        val message = GdStudioApiClient.formatPublicGatewayServerError(
+            IOException("GD Studio API 请求失败：HTTP 503；请求主机=music-api.gdstudio.xyz"),
+            linkedMapOf(
+                "types" to "search",
+                "source" to "kuwo",
+                "name" to "private search keyword",
+            ),
+        )
+        assertTrue(message.contains("HTTP 503"))
+        assertTrue(message.contains("操作=search"))
+        assertTrue(message.contains("音源=kuwo"))
+        assertFalse(message.contains("private search keyword"))
+    }
+
+    @Test
     fun publicApiUsesUnsignedGetQueryOnDedicatedGatewayHost() {
         val url = GdStudioApiClient.buildPublicApiUrl(
             linkedMapOf(
