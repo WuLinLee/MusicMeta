@@ -98,6 +98,36 @@ internal fun isGdStudioApiErrorBody(body: String): Boolean = runCatching {
     codeError || detailError
 }.getOrDefault(false)
 
+/** Sliding-window guard for GD Studio's published limit of 50 API requests per five minutes. */
+internal class GdStudioRequestWindowBudget(
+    private val maximumRequests: Int = 45,
+    private val windowMillis: Long = 5 * 60 * 1000L,
+) {
+    private val requestTimes = java.util.ArrayDeque<Long>()
+
+    @Synchronized
+    fun tryAcquire(nowMillis: Long): Boolean {
+        while (requestTimes.isNotEmpty() && nowMillis - requestTimes.peekFirst() >= windowMillis) {
+            requestTimes.removeFirst()
+        }
+        if (requestTimes.size >= maximumRequests) return false
+        requestTimes.addLast(nowMillis)
+        return true
+    }
+}
+
+internal object GdStudioApiRequestBudget {
+    private val budget = GdStudioRequestWindowBudget()
+
+    fun reserve() {
+        if (!budget.tryAcquire(System.nanoTime() / 1_000_000L)) {
+            throw IOException(
+                "GD Studio 请求过于频繁：已达到本地安全上限（5 分钟 45 次），请稍后重试。",
+            )
+        }
+    }
+}
+
 /** Shared expiring GET-response cache for GD Studio API calls. */
 internal object GdStudioApiSupport {
     const val SEARCH_TTL_MILLIS = 5 * 60 * 1000L
@@ -143,6 +173,9 @@ internal object GdStudioApiSupport {
         val key = "${request.method}:$cacheUrl:$formKey"
         if (ttlMillis > 0L) cached(key)?.let { return it }
 
+        if (request.url.encodedPath.endsWith("/api.php")) {
+            GdStudioApiRequestBudget.reserve()
+        }
         val body = client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 val errorBody = runCatching { response.body?.string().orEmpty() }.getOrDefault("")
