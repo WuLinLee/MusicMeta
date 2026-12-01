@@ -1,9 +1,10 @@
 # 分支分类与维护清单
 
 > **快照日期：** 2026-12-01  
-> **快照基准：** `main` — `159464d8b946e4987c08258deaaba319ed1d033e`（PR #43 合并后；PR #43 仅更新文档，应用代码基准仍为 `ac9eb6d`）  
+> **快照基准：** `main` — `85668ef63d477443b3eaee5308fe1341261de72f`（PR #44 合并后；PR #43 / #44 均仅更新文档，应用代码基准仍为 `ac9eb6d`）  
 > **快照分支数：** 48 个分支引用，包含 `main`；其中 47 个非 main 分支。  
-> **当前分类：** 41 个与已合并 PR head 对齐的历史分支、2 个开放 PR 分支、4 个旧实验分支。开放 PR 为 #11（GD Studio 修复）和 #44（本次清单刷新）；PR #41–#43 均已合并。  
+> **当前分类：** 42 个与已合并 PR head 对齐的历史分支、0 个开放 PR 分支、1 个已关闭但未合并的 PR 分支、4 个旧实验分支。PR #11（GD Studio 签名提案）已复核并关闭；PR #41–#44 均已合并。  
+> **快照时点：** 以 PR #11 关闭后、创建后续跟进分支之前的远程引用为准；48 个引用不包含随后创建的 `docs/close-outdated-pr11-proposal`（PR #45）和 `test/gdstudio-host-specific-signature`（PR #46）。  
 > 本文件是时间点快照，不会自动随 GitHub 分支变化；新增、合并、关闭或清理分支后应更新它。
 
 ## 先记住这几条
@@ -39,7 +40,7 @@
 
 ## 当前分支总览
 
-### A. 已合并 PR 的历史分支（41 个当前 head）
+### A. 已合并 PR 的历史分支（42 个当前 head）
 
 这些分支的对应 PR 已合并。代码应以 main 为准，分支只供追溯 PR 原始实现和审核记录。
 
@@ -92,6 +93,7 @@
 | `docs/branch-inventory` | #35 | README 分支管理入口、完整分支分类、命名规范与清理策略 |
 | `docs/refresh-branch-inventory` | #36 | PR #35 合并后刷新分支快照；当前分支 head 就是 PR #36 已合并的原始 head `6d06097563b318bec7756136df27f2879b85e611`，对应 squash merge commit `7c75826687602d81b01ab738da37bd69ab049e2b` |
 | `docs/phase-1a-acceptance-and-branch-refresh` | #43 | README 架构源码地图、Phase 1A 状态和 PR #41 / #42 后的分支快照；squash merge commit `159464d8b946e4987c08258deaaba319ed1d033e` |
+| `docs/post-pr43-branch-snapshot` | #44 | 清理三个已确认过期 / 重复分支，更新 PR #43 合并后的分支清单；squash merge commit `85668ef63d477443b3eaee5308fe1341261de72f` |
 
 #### Phase 1A ViewModel / Coordinator / 播放器边界
 
@@ -104,12 +106,11 @@
 | `refactor/phase-1a-wire-download-viewmodel` | #41 | DownloadViewModel 接入现有 UI，移除 Activity 下载流程编排 |
 | `refactor/phase-1a-preview-player-interface` | #42 | PreviewPlayer API 与 Android MediaPlayer adapter；不迁移播放队列或服务生命周期 |
 
-### B. 当前开放 PR 分支（2 个）
+### B. 已关闭但未合并的 PR 分支（1 个）
 
 | 分支 | PR | 现状 | 处理建议 |
 |---|---:|---|---|
-| `fix/gdstudio-signature-v1.73` | #11 | 仍开放；修正 GD Studio 签名和 POST 表单协议，PR 还计划升到 1.73 / versionCode 77；与当前 main 存在分叉 | 不要直接合并。先核对当前 Provider 代码与 PR 独有改动，再把必要修复迁移到最新 main，重新跑 CI 和真实音源回归 |
-| `docs/post-pr43-branch-snapshot` | #44 | 本次 PR #43 合并后分支清理与快照修订；只更新分支维护文档，不改应用代码 | CI 通过后 squash merge；合并后可删除此文档工作分支 |
+| `fix/gdstudio-signature-v1.73` | #11 | 2026-12-01 已关闭、未合并；原补丁把自定义 MD5 / GET query 改成标准 MD5 / POST，并固定旧版本号，和核对到的上游协议不符；还删除当前 main 已有的动态版本读取与签名刷新重试 | 保留 PR 与分支作审计记录，不从该分支提取代码；后续如有真实 401 证据，从最新 main 另开最小修复 |
 
 ### C. 旧基线与未完成实验（4 个）
 
@@ -135,9 +136,8 @@
 ## 清理顺序建议
 
 1. **保留并审查剩余 4 个独有实验：** `fix/v1.31-restore-floating-ui`、`preview/system-lyrics-description`、`refactor/phase-1a-playlist-repository`、`refactor/phase-1a-preview-player-boundary`。不整支合入；只有确认其中某项行为仍需要时，才逐文件审查并提取最小改动。
-2. **单独决策 PR #11：** 它不是当前 Phase 1A 工作的一部分，必须解决旧 base 和音源回归验证问题后再合并或关闭。
-3. **对已合并 PR 的 41 个当前 head 分支：** 可在启用自动删除或完成确认后逐步清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
-4. **本次快照更新分支 `docs/post-pr43-branch-snapshot`：** PR #44 合并后可删除；不要把文档分支长期留作活动开发分支。
-5. **以后每次合并：** 核对 PR 合并状态和 main CI 后删除普通工作分支；只有明确需要维护的长期分支才保留，并在本清单说明原因。
+2. **PR #11 已关闭、未合并：** 其签名 / 请求方案已核验为不符合上游实现；保留远程分支与 PR 审计记录，不要合并或 cherry-pick。
+3. **对已合并 PR 的 42 个当前 head 分支：** 可在启用自动删除或完成确认后逐步清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
+4. **以后每次合并：** 核对 PR 合并状态和 main CI 后删除普通工作分支；只有明确需要维护的长期分支才保留，并在本清单说明原因。
 
-**本轮已删除上述 3 个远程分支引用；清单保留了删除前的核验结论与 PR 审计入口。其他 4 个旧实验分支仍按各自差异保留，未做整支合并。**
+**本轮已删除上述 3 个过期 / 重复分支；PR #11 已关闭但未合并，其分支仍保留作审计；其余 4 个旧实验分支仍按各自差异保留，未做整支合并。**
