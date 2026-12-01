@@ -10,7 +10,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.provider.MediaStore
 import android.os.Bundle
 import android.os.Build
@@ -292,6 +291,7 @@ class MainActivity : ComponentActivity() {
             ),
         ).get(LocalMusicViewModel::class.java)
         val downloadProvider = FlacMusicProvider()
+        val previewPlayerFactory = AndroidPreviewPlayerFactory()
         val downloadViewModel = ViewModelProvider(
             this,
             DownloadViewModelFactory(
@@ -320,7 +320,7 @@ class MainActivity : ComponentActivity() {
                     outline = Hairline,
                 ),
             ) {
-                MusicMetaApp(localMusicViewModel, playlistViewModel, musicSearchViewModel, downloadViewModel)
+                MusicMetaApp(localMusicViewModel, playlistViewModel, musicSearchViewModel, downloadViewModel, previewPlayerFactory)
             }
         }
     }
@@ -343,7 +343,7 @@ class MainActivity : ComponentActivity() {
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel, musicSearchViewModel: MusicSearchViewModel, downloadViewModel: DownloadViewModel) {
+private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel, musicSearchViewModel: MusicSearchViewModel, downloadViewModel: DownloadViewModel, previewPlayerFactory: PreviewPlayerFactory) {
     val context = LocalContext.current
     val localMusicUiState by localMusicViewModel.state.collectAsState()
     val localMusicTracks = localMusicUiState.tracks
@@ -664,7 +664,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     var previewDurationMs by remember { mutableStateOf(0) }
     var miniPlayerOffset by remember { mutableStateOf(Offset.Zero) }
     var fallbackMiniPlayerDismissedForSession by remember { mutableStateOf(false) }
-    val previewPlayer = remember { mutableStateOf<MediaPlayer?>(null) }
+    val previewPlayer = remember { mutableStateOf<PreviewPlayer?>(null) }
     val playPreviewRef = remember { mutableStateOf<(FlacSiteSong) -> Unit>({}) }
     var previewPlaybackGeneration by remember { mutableStateOf(0L) }
 
@@ -1250,7 +1250,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             isPreviewLyricsLoading = true
             status = if (song.platform == "local") "正在准备播放本地歌曲《" + song.title + "》……" else "正在准备播放《" + song.title + "》的试听……"
             scope.launch {
-                var newPlayer: MediaPlayer? = null
+                var newPlayer: PreviewPlayer? = null
                 try {
                     val cookie = if (song.platform == "local") null else CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
                     val (audioUrl, usedGdStudio) = if (song.platform == "local") {
@@ -1285,7 +1285,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         headers["Cookie"] = cookie
                     }
 
-                    val player = MediaPlayer()
+                    val player = previewPlayerFactory.create()
                     newPlayer = player
                     player.setAudioAttributes(
                         AudioAttributes.Builder()
