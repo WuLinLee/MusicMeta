@@ -881,7 +881,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
                     status = "解析下载地址失败：" + detail
                     captureError("解析下载地址", event.error)
-                    if (detail.contains("验证") || detail.contains("Cookie", ignoreCase = true) || detail.contains("会话") || detail.contains("468")) verificationOpen = true
+                    if (detail.contains("验证") || detail.contains("468")) verificationOpen = true
                 }
                 is DownloadEvent.Failed -> {
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "未知错误"
@@ -978,11 +978,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         captureError("搜索音源", error)
                         if (
                             detail.contains("验证") ||
-                            detail.contains("Cookie", ignoreCase = true) ||
-                            detail.contains("会话") ||
                             detail.contains("468") ||
                             detail.contains("challenge", ignoreCase = true) ||
-                            detail.contains("网页", ignoreCase = true)
                         ) {
                             verificationOpen = true
                         }
@@ -1100,7 +1097,6 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         detail.contains("会话") ||
                         detail.contains("468") ||
                         detail.contains("challenge", ignoreCase = true) ||
-                        detail.contains("网页", ignoreCase = true)
                     ) {
                         verificationOpen = true
                     }
