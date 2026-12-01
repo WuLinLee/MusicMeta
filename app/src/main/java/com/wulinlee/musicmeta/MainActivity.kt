@@ -596,6 +596,12 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     var verificationOpen by remember { mutableStateOf(false) }
     var verificationCookieStatus by remember { mutableStateOf("等待验证页加载并检查 Cookie…") }
     var verificationCookiePollRequest by remember { mutableStateOf(0) }
+    var verificationPageLoaded by remember { mutableStateOf(false) }
+    val openDownloadSiteSessionPage: () -> Unit = {
+        verificationCookieStatus = "正在打开下载站页面…"
+        verificationPageLoaded = false
+        verificationOpen = true
+    }
     var floatingOverlayEnabled by remember { mutableStateOf(folderPreferences.getBoolean("floating_overlay_enabled", Settings.canDrawOverlays(context))) }
     var floatingOverlayDismissedForSession by remember { mutableStateOf(false) }
     var floatingLyricsExpandedByDefault by remember {
@@ -881,7 +887,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
                     status = "解析下载地址失败：" + detail
                     captureError("解析下载地址", event.error)
-                    if (detail.contains("验证") || detail.contains("468")) verificationOpen = true
+                    if (detail.contains("验证") || detail.contains("468")) openDownloadSiteSessionPage()
                 }
                 is DownloadEvent.Failed -> {
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "未知错误"
@@ -980,8 +986,9 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             detail.contains("验证") ||
                             detail.contains("468") ||
                             detail.contains("challenge", ignoreCase = true) ||
+                            detail.contains("SafeLine", ignoreCase = true)
                         ) {
-                            verificationOpen = true
+                            openDownloadSiteSessionPage()
                         }
                     }
                 }
@@ -1093,12 +1100,11 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     captureError("直接搜索音源", error)
                     if (
                         detail.contains("验证") ||
-                        detail.contains("Cookie", ignoreCase = true) ||
-                        detail.contains("会话") ||
                         detail.contains("468") ||
                         detail.contains("challenge", ignoreCase = true) ||
+                        detail.contains("SafeLine", ignoreCase = true)
                     ) {
-                        verificationOpen = true
+                        openDownloadSiteSessionPage()
                     }
                 }
             }
@@ -2337,8 +2343,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             ErrorReportGlyph(enabled = errorReports.isNotEmpty())
                         }
                         IconButton(
-                            onClick = { verificationOpen = true },
-                            modifier = Modifier.size(38.dp).semantics { contentDescription = "下载站验证" },
+                            onClick = openDownloadSiteSessionPage,
+                            modifier = Modifier.size(38.dp).semantics { contentDescription = "打开下载站页面" },
                         ) { WebpageGlyph() }
                     }
                 },
@@ -3919,8 +3925,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     }
 
     if (verificationOpen) {
-        LaunchedEffect(verificationOpen, verificationCookiePollRequest) {
-            if (!verificationOpen) return@LaunchedEffect
+        LaunchedEffect(verificationOpen, verificationCookiePollRequest, verificationPageLoaded) {
+            if (!verificationOpen || !verificationPageLoaded) return@LaunchedEffect
             verificationCookieStatus = "网页已打开，正在等待网站自动写入会话 Cookie…"
             repeat(40) {
                 delay(500)
@@ -3985,7 +3991,12 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                         return request.url.scheme?.lowercase() !in setOf("http", "https")
                                     }
 
+                                    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                                        verificationPageLoaded = false
+                                    }
+
                                     override fun onPageFinished(view: WebView, url: String?) {
+                                        verificationPageLoaded = true
                                         verificationCookieStatus = flacSiteCookieStatus(readFlacSiteCookieHeader())
                                     }
                                 }
