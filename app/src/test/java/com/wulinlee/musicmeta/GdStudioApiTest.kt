@@ -245,4 +245,29 @@ class GdStudioApiTest {
     }
 
 
+    @Test
+    fun publicGateway503CauseChainKeepsOperationAndSourceInCopiedSummary() {
+        val inner = IOException(
+            "GD Studio API 请求失败：HTTP 503；请求主机=music-api.gdstudio.xyz",
+        )
+        val params = linkedMapOf(
+            "types" to "search",
+            "source" to "netease",
+            "name" to "private search keyword",
+        )
+        val outer = IOException(
+            GdStudioApiClient.formatPublicGatewayServerError(inner, params),
+            inner,
+        )
+
+        val summary = addErrorReportSummary(emptyList(), "搜索音源", outer).single().message
+
+        assertTrue(outer.cause === inner)
+        assertTrue(summary.contains("HTTP 503"))
+        assertTrue(summary.contains("操作=search"))
+        assertTrue(summary.contains("音源=netease"))
+        assertFalse(summary.contains("请求主机="))
+        assertFalse(summary.contains("private search keyword"))
+    }
+
 }
