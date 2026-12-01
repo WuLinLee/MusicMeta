@@ -15,7 +15,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -188,8 +187,12 @@ class DownloadViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
             val failure = IllegalStateException("resolver failed")
+            var workflowStarted = false
             val viewModel = DownloadViewModel(
-                workflow = FakeDownloadWorkflow { _, _, _ -> sampleResult() },
+                workflow = FakeDownloadWorkflow { _, _, _ ->
+                    workflowStarted = true
+                    sampleResult()
+                },
                 downloadUrlRepository = DownloadUrlRepository(object : DownloadUrlDataSource {
                     override suspend fun resolveDownloadUrlForSource(
                         song: FlacSiteSong,
@@ -207,7 +210,12 @@ class DownloadViewModelTest {
 
             val received = event.await()
             assertTrue("Expected ResolutionFailed but received $received", received is DownloadEvent.ResolutionFailed)
-            assertSame(failure, (received as DownloadEvent.ResolutionFailed).error)
+            val resolutionError = (received as DownloadEvent.ResolutionFailed).error
+            // Coroutine stack-trace recovery may copy exceptions across dispatcher boundaries.
+            // Verify the public error contract rather than relying on Throwable reference identity.
+            assertEquals(failure.javaClass, resolutionError.javaClass)
+            assertEquals(failure.message, resolutionError.message)
+            assertFalse(workflowStarted)
             assertFalse(viewModel.state.value.isResolvingUrl)
             assertFalse(viewModel.state.value.isDownloading)
         } finally {
