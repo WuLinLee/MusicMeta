@@ -94,15 +94,34 @@ class MusicSourceConfigTest {
     @Test
     fun hiCnWarmupCookiesMergeSetCookiePairsAndReplaceExistingValues() {
         val merged = mergeFlacSiteCookieHeader(
-            "sl-session=old; keep=one",
+            "sl-session=old; keep=one; sl_jwt_sign=",
             listOf(
                 "sl-session=new; Path=/; Secure; HttpOnly",
                 "sl-jwt=fresh; Path=/; SameSite=Lax",
-                "keep=; Path=/",
+                "keep=; Max-Age=0; Path=/",
+                "sl_jwt_sign=; Path=/; SameSite=Lax",
             ),
         )
 
-        assertEquals("sl-session=new; sl-jwt=fresh", merged)
+        assertEquals("sl-session=new; sl_jwt_sign=; sl-jwt=fresh", merged)
+    }
+
+    @Test
+    fun hiCnWarmupPreservesEmptyCookieValuesUnlessExplicitlyExpired() {
+        assertEquals(
+            "sl-session=ok; sl_jwt_sign=",
+            mergeFlacSiteCookieHeader(
+                "sl-session=ok; sl_jwt_sign=",
+                listOf("sl_jwt_sign=; Path=/; Secure"),
+            ),
+        )
+        assertEquals(
+            "sl-session=ok",
+            mergeFlacSiteCookieHeader(
+                "sl-session=ok; sl_jwt_sign=",
+                listOf("sl_jwt_sign=; Max-Age=0; Path=/"),
+            ),
+        )
     }
 
     @Test
