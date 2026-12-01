@@ -86,6 +86,9 @@ internal fun formatFlacSiteHtmlResponseError(body: String): String =
         "下载站接口返回 HTML 而不是 JSON；这不是已确认的验证码页面，可能是站点返回首页或接口异常。"
     }
 
+internal fun flacSiteCookieHeaderForRequest(cookieHeader: String?): String? =
+    cookieHeader?.takeIf { it.isNotBlank() }
+
 /** Merge Set-Cookie response pairs into the WebView Cookie header without copying attributes. */
 internal fun mergeFlacSiteCookieHeader(
     existingCookie: String?,
@@ -193,7 +196,7 @@ internal fun formatFlacSiteApiError(code: Int, detail: String, operation: String
     if (code == -1 && detail.contains("接口请求失败")) {
         val serverDetail = sanitizeFlacSiteApiDetail(detail).ifBlank { "接口请求失败" }
         return withContext(
-            "$serverDetail。该错误本身不能确认是否为网页验证；请先确认验证页已完成并刷新 Cookie，若仍失败，可能是下载站接口或所选音源暂时不可用。",
+            "$serverDetail。服务器没有提供明确的拦截原因；可能是下载站接口或所选音源暂时不可用，请稍后重试。",
         )
     }
     val message = detail.ifBlank { "请稍后重试" }
@@ -323,9 +326,6 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                 .newCall(request)
                 .execute()
                 .use { response ->
-                    if (response.code == 468) {
-                        throw IOException("下载站要求 SafeLine 访问验证（HTTP 468）。请打开下载站页面并按站点提示操作。")
-                    }
                     if (!response.isSuccessful) cookie
                     else mergeFlacSiteCookieHeader(cookie, response.headers("Set-Cookie"))
                 }
@@ -843,7 +843,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
             .header("Referer", "https://flac.music.hi.cn/")
             .header("X-Requested-With", "XMLHttpRequest")
             .header("User-Agent", userAgent.ifBlank { fallbackUserAgent })
-        if (!cookie.isNullOrBlank()) builder.header("Cookie", cookie)
+        flacSiteCookieHeaderForRequest(cookie)?.let { builder.header("Cookie", it) }
         return builder
     }
 
