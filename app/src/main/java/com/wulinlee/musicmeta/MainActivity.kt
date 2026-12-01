@@ -887,7 +887,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
                     status = "解析下载地址失败：" + detail
                     captureError("解析下载地址", event.error)
-                    if (detail.contains("验证") || detail.contains("468")) openDownloadSiteSessionPage()
+                    if (shouldOpenFlacSessionPage(detail)) openDownloadSiteSessionPage()
                 }
                 is DownloadEvent.Failed -> {
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "未知错误"
@@ -982,12 +982,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         val detail = error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
                         status = "搜索失败：" + detail
                         captureError("搜索音源", error)
-                        if (
-                            detail.contains("验证") ||
-                            detail.contains("468") ||
-                            detail.contains("challenge", ignoreCase = true) ||
-                            detail.contains("SafeLine", ignoreCase = true)
-                        ) {
+                        if (shouldOpenFlacSessionPage(detail)) {
                             openDownloadSiteSessionPage()
                         }
                     }
@@ -1098,12 +1093,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     val detail = error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
                     status = "搜索失败：" + detail
                     captureError("直接搜索音源", error)
-                    if (
-                        detail.contains("验证") ||
-                        detail.contains("468") ||
-                        detail.contains("challenge", ignoreCase = true) ||
-                        detail.contains("SafeLine", ignoreCase = true)
-                    ) {
+                    if (shouldOpenFlacSessionPage(detail)) {
                         openDownloadSiteSessionPage()
                     }
                 }
