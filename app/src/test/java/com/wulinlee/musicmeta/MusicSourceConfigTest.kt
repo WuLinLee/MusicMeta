@@ -105,6 +105,9 @@ class MusicSourceConfigTest {
     fun hiCnCanAttemptAjaxWithoutExplicitSessionCookies() {
         assertFalse(hasRequiredFlacSiteCookies(null))
         assertFalse(hasRequiredFlacSiteCookies(""))
+        assertEquals(null, flacSiteCookieHeaderForRequest(null))
+        assertEquals(null, flacSiteCookieHeaderForRequest(" "))
+        assertEquals("sl-session=value", flacSiteCookieHeaderForRequest("sl-session=value"))
         // Missing browser cookies are not themselves evidence that the public AJAX endpoint
         // requires a challenge; the HTTP/API response determines that.
         assertFalse(isFlacSiteHtmlResponse("""<html><body>normal site home page</body></html>"""))
@@ -186,7 +189,8 @@ class MusicSourceConfigTest {
         assertTrue(message.orEmpty().contains("API code=-1"))
         assertTrue(message.orEmpty().contains("下载地址解析"))
         assertTrue(message.orEmpty().contains("接口请求失败"))
-        assertTrue(message.orEmpty().contains("不能确认是否为网页验证"))
+        assertTrue(message.orEmpty().contains("服务器没有提供明确的拦截原因"))
+        assertFalse(message.orEmpty().contains("验证码"))
     }
 
     @Test
