@@ -92,6 +92,25 @@ class MusicSourceConfigTest {
     }
 
     @Test
+    fun hiCnRequiresSessionAndJwtCookiesButAllowsEmptySignCookie() {
+        assertTrue(hasRequiredFlacSiteCookies(
+            "sl-session=session-value; sl_jwt_session=jwt-value; sl_jwt_sign=",
+        ))
+        assertFalse(hasRequiredFlacSiteCookies(null))
+        assertFalse(hasRequiredFlacSiteCookies("sl-session=session-value"))
+        assertFalse(hasRequiredFlacSiteCookies("sl-session=session-value; sl_jwt_session="))
+    }
+
+    @Test
+    fun gdStudioRequestBudgetAllowsFortyFiveThenExpiresOldRequests() {
+        val budget = GdStudioRequestWindowBudget(maximumRequests = 2, windowMillis = 1_000L)
+        assertTrue(budget.tryAcquire(0L))
+        assertTrue(budget.tryAcquire(500L))
+        assertFalse(budget.tryAcquire(999L))
+        assertTrue(budget.tryAcquire(1_000L))
+    }
+
+    @Test
     fun hiCnWarmupCookiesMergeSetCookiePairsAndReplaceExistingValues() {
         val merged = mergeFlacSiteCookieHeader(
             "sl-session=old; keep=one; sl_jwt_sign=",
@@ -147,6 +166,8 @@ class MusicSourceConfigTest {
         assertTrue(message.orEmpty().contains("HTTP 2xx"))
         assertTrue(message.orEmpty().contains("API code=-1"))
         assertTrue(message.orEmpty().contains("下载地址解析"))
+        assertTrue(message.orEmpty().contains("接口请求失败"))
+        assertTrue(message.orEmpty().contains("不能确认是否为网页验证"))
     }
 
     @Test
