@@ -4,7 +4,7 @@
 >
 > **Phase 0 原始基线（历史记录，非当前 main）：** MusicMeta 1.72 · `versionCode = 76` · commit `911fedab8d4e3e858179ce618c467c0e8176ea29`。
 >
-> **当前 main：** `ac9eb6dafd2bd432ec9d6ea836408551bc2cbc7e`（2026-12-01，PR #42 合并后），应用仍为 1.72 / `versionCode = 76`。下方 Phase 1A 只将已合并进 main 的工作标记为完成；代码实施完成与真机 / 合并后 main CI 验收必须分开说明。
+> **本次 Phase 1A 架构盘点基准：** `main` — `ac9eb6dafd2bd432ec9d6ea836408551bc2cbc7e`（2026-12-01，PR #42 合并后），应用仍为 1.72 / `versionCode = 76`。后续文档 PR 只更新说明，不改变应用代码；下方 Phase 1A 只将已合并进 main 的工作标记为完成，代码实施与真机 / 合并后 main CI 验收分开说明。
 
 ## 目标
 
