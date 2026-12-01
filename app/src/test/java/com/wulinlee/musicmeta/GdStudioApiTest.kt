@@ -61,7 +61,7 @@ class GdStudioApiTest {
         assertEquals("search", signedUrl.queryParameter("types"))
         assertEquals("netease", signedUrl.queryParameter("source"))
         assertEquals("涙が ほお&x", signedUrl.queryParameter("name"))
-        assertEquals("97AD77B8", signedUrl.queryParameter("s"))
+        assertEquals("6C9665E1", signedUrl.queryParameter("s"))
         assertTrue(signedUrl.queryParameter("s").orEmpty().matches(Regex("[A-F0-9]{8}")))
     }
 
@@ -85,9 +85,9 @@ class GdStudioApiTest {
             "1793255432",
         )
 
-        assertEquals("97AD77B8", primary.queryParameter("s"))
+        assertEquals("6C9665E1", primary.queryParameter("s"))
         assertEquals("music.gdstudio.org", mirror.host)
-        assertEquals("EABC77BE", mirror.queryParameter("s"))
+        assertEquals("30C076B6", mirror.queryParameter("s"))
         assertNotEquals(primary.queryParameter("s"), mirror.queryParameter("s"))
     }
 
