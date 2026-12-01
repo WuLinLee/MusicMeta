@@ -26,15 +26,37 @@ private fun selectReportCause(error: Throwable): Throwable {
         current = current.cause
     }
 
-    // Prefer the deepest HTTP failure so UI wrappers from search / preview share one entry.
+    // Keep actionable gateway context (operation + source) instead of selecting its
+    // lower-level HTTP cause and discarding the details added by the API adapter.
+    chain.firstOrNull {
+        val message = it.message.orEmpty()
+        message.contains("GD Studio 公开接口暂时不可用") &&
+            message.contains("操作=") &&
+            message.contains("音源=")
+    }?.let { return it }
+
+    // Otherwise prefer the deepest HTTP failure so ordinary UI wrappers still merge together.
     return chain.lastOrNull {
         Regex("""\bHTTP\s+\d{3}\b""", RegexOption.IGNORE_CASE)
             .containsMatchIn(it.message.orEmpty())
     } ?: chain.lastOrNull { !it.message.isNullOrBlank() } ?: error
 }
 
-private fun sanitizeReportMessage(value: String): String =
-    value.replace(Regex("""(?i)https?://\S+"""), "<URL已隐藏>")
+private fun sanitizeReportMessage(value: String): String {
+    // Preserve only the three non-secret state labels emitted by the hi.cn diagnostic.
+    // Protect them before the general Cookie redaction, then restore them afterwards.
+    val protectedStates = linkedMapOf<String, String>()
+    val statePattern = Regex(
+        """(?i)会话Cookie\s*=\s*(未提供|完整|不完整)(?=$|[\s,;，；、。)\]}）])""",
+    )
+    var sanitized = statePattern.replace(value) { match ->
+        val placeholder = "\u0000MUSICMETA_SESSION_COOKIE_STATE_${protectedStates.size}\u0000"
+        protectedStates[placeholder] = match.value
+        placeholder
+    }
+
+    sanitized = sanitized
+        .replace(Regex("""(?i)https?://\S+"""), "<URL已隐藏>")
         .replace(
             Regex("""(?i)(cookie|authorization|token|api[_-]?key|signature|sign)\s*[:=]\s*[^\s,;]+"""),
             "<敏感字段已隐藏>",
@@ -42,9 +64,15 @@ private fun sanitizeReportMessage(value: String): String =
         .replace(Regex("""(?i)([?&](?:s|sign|signature|token|key)=)[^&\s]+""")) {
             it.groupValues[1] + "<已隐藏>"
         }
+
+    protectedStates.forEach { (placeholder, original) ->
+        sanitized = sanitized.replace(placeholder, original)
+    }
+    return sanitized
         .replace(Regex("""[\r\n\t]+"""), " ")
         .trim()
         .take(360)
+}
 
 internal fun addErrorReportSummary(
     existing: List<ErrorReportSummary>,
