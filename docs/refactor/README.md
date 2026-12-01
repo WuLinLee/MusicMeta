@@ -4,7 +4,7 @@
 >
 > **Phase 0 原始基线（历史记录，非当前 main）：** MusicMeta 1.72 · `versionCode = 76` · commit `911fedab8d4e3e858179ce618c467c0e8176ea29`。
 >
-> **当前实现状态：** 当前代码以 GitHub `main` 最新提交为准；下方 Phase 1A 清单只将已经实际合并的工作标记为“已合入 main”，不会用原始基线 commit 代表当前代码。
+> **当前 main：** `ac9eb6dafd2bd432ec9d6ea836408551bc2cbc7e`（2026-12-01，PR #42 合并后），应用仍为 1.72 / `versionCode = 76`。下方 Phase 1A 只将已合并进 main 的工作标记为完成；代码实施完成与真机 / 合并后 main CI 验收必须分开说明。
 
 ## 目标
 
@@ -65,7 +65,18 @@
 - **已合入 main：** 将下载响应预检抽到纯 Kotlin `AudioDownloadResponsePolicy.kt`。集中处理 HTTP 状态、响应体缺失、已知 Content-Length 上限和 HTML / JSON 响应拒绝，并返回规范化 Content-Type；保留现有检查顺序、错误文案、未知长度（-1）行为及 MIME hint 回退。新增 10 组 JVM 测试覆盖状态码、空响应体、大小边界、HTML / JSON 识别、Content-Type 规范化、MIME hint 回退和检查顺序。
 - **已合入 main：** 将音频响应流写入临时文件、下载过程大小上限、空文件检查、音频签名校验和失败文件删除抽到 `AudioDownloadFileWriter.kt`。由原下载器提供 OkHttp body stream 工厂；不改变文件名冲突处理、64 KiB 复制缓冲、错误文案和文件发布流程。新增 8 组 JVM 临时文件测试覆盖成功写入、大小边界、空文件、无效签名、未知扩展名兼容和读取异常后的清理。
 
-**验收：** 旧歌单、分页、缓存、排序、切歌定位行为不变；Repository / ViewModel 可用 JVM 测试验证；无设置和本地数据迁移。
+- **已合入 main（PR #37）：** `LocalMusicViewModel` 持有本地曲库快照、扫描 loading 和一次性事件；Activity 继续负责权限、SAF 目录选择与持久授权，不改变本地缓存格式和旧快照保留行为。
+- **已合入 main（PR #38）：** `PlaylistViewModel` 持有公开 / 红心歌单、分页批次缓存、同步、筛选和缓存保存状态；保留 100 首底层批次、350ms 防抖、旧请求取消和持久化键 / JSON 结构。
+- **已合入 main（PR #39）：** `MusicSearchViewModel` 持有候选搜索状态和请求生命周期；保留用户所选 backend / platform、Cookie、UA、fallback keyword、forceRefresh、候选顺序、超时与过期结果隔离。
+- **已合入 main（PR #40）：** 建立 `DownloadCoordinator` / `DownloadViewModel`、工作流请求 / 结果和 Android DataSource；下载、元数据、歌词、标签、文件夹和 MediaStore / SAF 发布按现有顺序编排，取消时重新抛出并清理临时文件。
+- **已合入 main（PR #41）：** 把 DownloadViewModel 接入 Activity；网站下载和音源候选下载统一进入 ViewModel，页面不再编排完整下载流程或重复启动 URL 解析协程。保留 GD Studio 与 hi.cn 的 Cookie / Referer 隔离、音质映射、解析失败时保留候选面板及下载状态文案。失败测试中移除了 Throwable 引用身份断言，改为断言异常类型 / 消息、工作流未启动及 loading 复位。
+- **已合入 main（PR #42）：** 新增 `PreviewPlayer` / `PreviewPlayerFactory` 和 `AndroidPreviewPlayer` adapter；MainActivity 不再直接引用或实例化 Android `MediaPlayer` 类型。Adapter 仍一对一委托给 MediaPlayer；本次没有迁移播放队列、generation、进度时间轴、悬浮窗或 MediaSession 生命周期，也没有迁移 Media3。
+- **已合入 main（PR #41 CI run 611、PR #42 CI run 613）：** 两个 PR 的 `:app:testDebugUnitTest`、`:app:assembleRelease`、APK 对齐 / 签名 / 包信息检查和 Artifact 上传均成功。两次 CI 均因未配置长期签名 Secrets 使用临时签名证书；对应工件仅用于构建验证，不代表可无缝覆盖安装正式签名版本。
+- **MainActivity 当前剩余职责：** Compose 页面组成、用户输入 / 选择 / 分页 / 筛选 / 滚动等 UI 状态；Android 权限、SAF 目录选择与持久 URI 授权；试听曲目、播放队列、queued-next、播放状态 / 进度以及 FloatingMiniPlayerService / MediaPlaybackService 的状态桥接。试听 URL / 本地 URI 播放通过 `PreviewPlayer` 接口调用 Android adapter。Activity 不再直接执行下载网络请求，也不再负责下载工作流阶段编排。
+- **刻意不在 Phase 1A 搬迁：** 不把试听队列和播放世代迁入新 ViewModel，不改播放服务、三窗口悬浮窗、MediaSessionCompat 或后台播放架构；这些变化会涉及生命周期和用户可见行为，应另立阶段和回归计划。
+- **Phase 1A 最终验收仍有外部待确认项：** PR CI 已通过，但当前可用 GitHub 查询连接器只返回 PR 触发的 workflow runs，无法确认 PR #41 / #42 合并后 `main` push workflow 的最终结论；真实 Android 设备上的 MediaPlayer 网络 / 本地 URI 播放、SAF / MediaStore 下载发布、标签 / sidecar 和悬浮窗交互也尚未取得实测结果。因此只能说代码切片已合入并通过各自 PR CI，不能把整个 Phase 1A 标成全部验收完成。
+
+**Phase 1A 实施状态：代码职责拆分切片已完成并合入 main；完整验收状态仍待合并后 main CI 与真实设备回归。**
 
 ### Phase 1B — Material 3 设计系统与导航骨架
 
