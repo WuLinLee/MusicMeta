@@ -8,6 +8,15 @@ import org.junit.Test
 
 class GdStudioApiTest {
     @Test
+    fun publicGatewayServerErrorsSkipKnownUnstableSignedFallbacks() {
+        assertTrue(GdStudioApiClient.isTemporaryServerError(IOException("GD Studio API 请求失败：HTTP 503")))
+        assertTrue(GdStudioApiClient.isTemporaryServerError(IOException("HTTP 502")))
+        assertFalse(GdStudioApiClient.isTemporaryServerError(IOException("HTTP 401")))
+        assertFalse(GdStudioApiClient.isTemporaryServerError(IOException("连接超时")))
+    }
+
+
+    @Test
     fun publicApiUsesUnsignedGetQueryOnDedicatedGatewayHost() {
         val url = GdStudioApiClient.buildPublicApiUrl(
             linkedMapOf(
