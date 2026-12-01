@@ -371,8 +371,8 @@ internal object GdStudioApiClient {
             }
         }
         // music-api.gdstudio.xyz reports gateway errors using {"detail":"..."}.
-        return json.optString("detail")
-            .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        return json.opt("detail")?.toString()
+            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
     }
 
     /**
