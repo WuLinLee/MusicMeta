@@ -594,6 +594,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     var manualSearchQuery by remember { mutableStateOf("") }
     var manualSourceSearchActive by remember { mutableStateOf(false) }
     var verificationOpen by remember { mutableStateOf(false) }
+    var verificationCookieStatus by remember { mutableStateOf("等待验证页加载并检查 Cookie…") }
     var floatingOverlayEnabled by remember { mutableStateOf(folderPreferences.getBoolean("floating_overlay_enabled", Settings.canDrawOverlays(context))) }
     var floatingOverlayDismissedForSession by remember { mutableStateOf(false) }
     var floatingLyricsExpandedByDefault by remember {
@@ -939,7 +940,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             status = "正在为《" + track.title + "》查找音源……"
             scope.launch {
                 try {
-                    val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
+                    val cookie = readFlacSiteCookieHeader()
                     val results = musicSearchViewModel.search(
                         MusicSearchRequest(
                             keyword = keyword,
@@ -996,7 +997,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             val requestedPlaylistId = playlist?.id.takeIf { requestedMode == "playlist" || requestedMode == "liked" }
             scope.launch {
                 try {
-                    val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
+                    val cookie = readFlacSiteCookieHeader()
                     val matches = musicSearchViewModel.search(
                         MusicSearchRequest(
                             keyword = listOf(track.title, track.artists).filter { it.isNotBlank() }.joinToString(" "),
@@ -1069,7 +1070,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             status = "正在搜索音源《" + keyword + "》……"
             scope.launch {
                 try {
-                    val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
+                    val cookie = readFlacSiteCookieHeader()
                     val results = musicSearchViewModel.search(
                         MusicSearchRequest(
                             keyword = keyword,
@@ -1250,7 +1251,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             scope.launch {
                 var newPlayer: PreviewPlayer? = null
                 try {
-                    val cookie = if (song.platform == "local") null else CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
+                    val cookie = if (song.platform == "local") null else readFlacSiteCookieHeader()
                     val (audioUrl, usedGdStudio) = if (song.platform == "local") {
                         song.id to false
                     } else {
@@ -1743,7 +1744,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         if (isResolvingUrl || isDownloading) {
             status = "当前下载任务还没完成，请稍候。"
         } else {
-            val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
+            val cookie = readFlacSiteCookieHeader()
             activeDownloadDestinationName = destinationFolderName
             downloadViewModel.startFromSource(
                 DownloadSourceRequest(
@@ -1937,7 +1938,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             status = "正在为《${targetTrack.title}》查找第一个匹配音源……"
                             scope.launch {
                                 try {
-                                    val cookie = CookieManager.getInstance().getCookie(FLAC_SITE_HOME)
+                                    val cookie = readFlacSiteCookieHeader()
                                     val matches = musicSearchViewModel.search(
                                         MusicSearchRequest(
                                             keyword = listOf(targetTrack.title, targetTrack.artists)
@@ -3925,18 +3926,33 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             ) {
                 Column {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, top = 10.dp, end = 10.dp, bottom = 10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, top = 10.dp, end = 10.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text("下载站验证", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            Text("若网页要求验证，请在这里手动完成", color = SubInk, fontSize = 11.sp)
+                            Text("在网页中完成验证后，检查 Cookie 状态", color = SubInk, fontSize = 11.sp)
                         }
-                        TextButton(onClick = { verificationOpen = false }) {
-                            Text("完成", color = Accent)
+                        TextButton(
+                            onClick = {
+                                val cookie = readFlacSiteCookieHeader()
+                                verificationCookieStatus = flacSiteCookieStatus(cookie)
+                                if (hasRequiredFlacSiteCookies(cookie)) {
+                                    verificationOpen = false
+                                    status = "下载站验证 Cookie 已就绪，请重新搜索。"
+                                }
+                            },
+                        ) {
+                            Text("检查并完成", color = Accent)
                         }
                     }
+                    Text(
+                        verificationCookieStatus,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                        color = if (verificationCookieStatus.startsWith("Cookie 已就绪")) Accent else SubInk,
+                        fontSize = 11.sp,
+                    )
                     AndroidView(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         factory = { viewContext: Context ->
@@ -3954,6 +3970,10 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                     ): Boolean {
                                         return request.url.scheme?.lowercase() !in setOf("http", "https")
                                     }
+
+                                    override fun onPageFinished(view: WebView, url: String?) {
+                                        verificationCookieStatus = flacSiteCookieStatus(readFlacSiteCookieHeader())
+                                    }
                                 }
                                 setDownloadListener { url, userAgent, disposition, mimeType, _ ->
                                     val referer = this.url ?: FLAC_SITE_HOME
@@ -3963,7 +3983,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                         disposition,
                                         mimeType,
                                         referer,
-                                        CookieManager.getInstance().getCookie(referer),
+                                        readFlacSiteCookieHeader(referer),
                                     )
                                 }
                                 loadUrl(FLAC_SITE_HOME)
@@ -4449,5 +4469,18 @@ private fun loadSavedDestination(context: Context): Uri? {
     return uri
 }
 
+
+private fun readFlacSiteCookieHeader(url: String = FLAC_SITE_HOME): String? {
+    val manager = CookieManager.getInstance()
+    manager.flush()
+    return manager.getCookie(url)
+}
+
+private fun flacSiteCookieStatus(cookie: String?): String =
+    if (hasRequiredFlacSiteCookies(cookie)) {
+        "Cookie 已就绪：sl-session 和 sl_jwt_session 均存在。"
+    } else {
+        "Cookie 尚未就绪：需要非空的 sl-session 和 sl_jwt_session。请继续完成网页验证，再点“检查并完成”。"
+    }
 
 private const val fallbackUserAgent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36"
