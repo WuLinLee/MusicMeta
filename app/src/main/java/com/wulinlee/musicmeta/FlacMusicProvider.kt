@@ -144,11 +144,11 @@ internal object FlacSiteDownloadUrlCache {
 
 private fun sanitizeFlacSiteApiDetail(detail: String): String =
     detail
-        .replace(Regex("""(?i)https?://\\S+"""), "[网址已隐藏]")
-        .replace(Regex("""(?i)(cookie|authorization|token|sign|signature)\\s*[:=]\\s*[^\\s,;]+""")) {
+        .replace(Regex("""(?i)https?://\S+"""), "[网址已隐藏]")
+        .replace(Regex("""(?i)(cookie|authorization|token|sign|signature)\s*[:=]\s*[^\s,;]+""")) {
             it.groupValues[1] + "=[敏感值已隐藏]"
         }
-        .replace(Regex("""[\\r\\n\\t]+"""), " ")
+        .replace(Regex("""[\r\n\t]+"""), " ")
         .trim()
         .take(160)
 
