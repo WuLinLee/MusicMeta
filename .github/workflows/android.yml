@@ -70,8 +70,8 @@ jobs:
           fi
           echo "MUSICMETA_VERSION=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "MUSICMETA_APK=MusicMeta-v$VERSION_NAME.apk" >> "$GITHUB_ENV"
-      - name: Run tests and build release APK
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease
+      - name: Run tests and build debug + release APKs
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
       - name: Align and sign APK
         env:
           MUSICMETA_KEYSTORE_BASE64: ${{ secrets.MUSICMETA_KEYSTORE_BASE64 }}
@@ -121,6 +121,19 @@ jobs:
           test -s "$MUSICMETA_APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$MUSICMETA_APK" | grep -q "package: name='com.wulinlee.musicmeta'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$MUSICMETA_APK"
+      - name: Check side-by-side debug APK
+        run: |
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$DEBUG_APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -q "package: name='com.wulinlee.musicmeta.debug'"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$DEBUG_APK"
+      - name: Upload side-by-side debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MusicMeta-v${{ env.MUSICMETA_VERSION }}-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
