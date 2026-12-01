@@ -54,6 +54,20 @@ internal fun flacSiteSongId(song: JSONObject): String =
 internal fun flacSiteSongId(song: Map<String, String?>): String =
     song["id"].orEmpty().ifBlank { song["rid"].orEmpty() }.ifBlank { song["songid"].orEmpty() }
 
+/** The hi.cn AJAX endpoints require both session cookies; sl_jwt_sign may legitimately be empty. */
+internal fun hasRequiredFlacSiteCookies(cookieHeader: String?): Boolean {
+    val cookies = linkedMapOf<String, String>()
+    cookieHeader.orEmpty().split(';').forEach { part ->
+        val separator = part.indexOf('=')
+        if (separator <= 0) return@forEach
+        val name = part.substring(0, separator).trim()
+        val value = part.substring(separator + 1).trim()
+        if (name.isNotBlank()) cookies[name] = value
+    }
+    return !cookies["sl-session"].isNullOrBlank() &&
+        !cookies["sl_jwt_session"].isNullOrBlank()
+}
+
 /** Merge Set-Cookie response pairs into the WebView Cookie header without copying attributes. */
 internal fun mergeFlacSiteCookieHeader(
     existingCookie: String?,
@@ -128,6 +142,16 @@ internal object FlacSiteDownloadUrlCache {
     }
 }
 
+private fun sanitizeFlacSiteApiDetail(detail: String): String =
+    detail
+        .replace(Regex("""(?i)https?://\\S+"""), "[网址已隐藏]")
+        .replace(Regex("""(?i)(cookie|authorization|token|sign|signature)\\s*[:=]\\s*[^\\s,;]+""")) {
+            it.groupValues[1] + "=[敏感值已隐藏]"
+        }
+        .replace(Regex("""[\\r\\n\\t]+"""), " ")
+        .trim()
+        .take(160)
+
 internal fun formatFlacSiteApiError(code: Int, detail: String, operation: String): String? {
     if (code == 0 || code == 200) return null
     fun withContext(message: String): String =
@@ -149,7 +173,10 @@ internal fun formatFlacSiteApiError(code: Int, detail: String, operation: String
         return withContext("下载站要求网页访问验证。请先在下方网站页面完成验证，再重新搜索。")
     }
     if (code == -1 && detail.contains("接口请求失败")) {
-        return withContext("下载站接口暂时无法处理请求（-1）。请重新搜索并重试；如果网站页面明确显示验证要求，再打开网页完成验证。")
+        val serverDetail = sanitizeFlacSiteApiDetail(detail).ifBlank { "接口请求失败" }
+        return withContext(
+            "$serverDetail。该错误本身不能确认是否为网页验证；请先确认验证页已完成并刷新 Cookie，若仍失败，可能是下载站接口或所选音源暂时不可用。",
+        )
     }
     val message = detail.ifBlank { "请稍后重试" }
     return withContext("下载站接口返回错误 $code：$message")
@@ -247,13 +274,22 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
      * Some clients establish the SafeLine session by visiting the site home page before AJAX.
      * Reuse that browser-issued session, merge only Set-Cookie pairs, and never solve challenges.
      */
+    private fun requireHiCnCookieReady(cookie: String?): String? {
+        if (!hasRequiredFlacSiteCookies(cookie)) {
+            throw IOException(
+                "下载站验证 Cookie 尚未就绪：需要非空的 sl-session 和 sl_jwt_session。请打开下方下载站验证页，等待页面完成验证后重试；sl_jwt_sign 允许为空。",
+            )
+        }
+        return cookie
+    }
+
     @Synchronized
     private fun prepareHiCnCookie(cookie: String?, userAgent: String): String? {
         val inputCookie = cookie.orEmpty()
         val now = System.nanoTime() / 1_000_000L
         hiCnCookieWarmupEntry?.let { cached ->
             if (cached.inputCookie == inputCookie && now < cached.expiresAtElapsedMs) {
-                return cached.resultCookie
+                return requireHiCnCookieReady(cached.resultCookie)
             }
         }
 
@@ -288,12 +324,13 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
             return cookie
         }
 
+        val readyCookie = requireHiCnCookieReady(preparedCookie)
         hiCnCookieWarmupEntry = HiCnCookieWarmupEntry(
             inputCookie = inputCookie,
-            resultCookie = preparedCookie,
+            resultCookie = readyCookie,
             expiresAtElapsedMs = now + 5 * 60 * 1000L,
         )
-        return preparedCookie
+        return readyCookie
     }
 
     private fun searchGdStudioCandidates(
