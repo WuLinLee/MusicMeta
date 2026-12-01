@@ -90,6 +90,14 @@ internal fun formatFlacSiteHtmlResponseError(body: String): String =
         "下载站接口返回 HTML 而不是 JSON；未检测到访问拦截标记，可能是接口重定向到首页或站点异常。"
     }
 
+/** Open the site session page only for explicit challenges or an HTTP auth rejection. */
+internal fun shouldOpenFlacSessionPage(errorMessage: String): Boolean =
+    errorMessage.contains("HTTP 468", ignoreCase = true) ||
+        errorMessage.contains("HTTP 401", ignoreCase = true) ||
+        errorMessage.contains("HTTP 403", ignoreCase = true) ||
+        errorMessage.contains("SafeLine", ignoreCase = true) ||
+        errorMessage.contains("challenge", ignoreCase = true)
+
 internal fun flacSiteCookieHeaderForRequest(cookieHeader: String?): String? =
     cookieHeader?.takeIf { it.isNotBlank() }
 
