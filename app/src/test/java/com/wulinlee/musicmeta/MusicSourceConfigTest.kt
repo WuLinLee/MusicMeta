@@ -115,6 +115,14 @@ class MusicSourceConfigTest {
     }
 
     @Test
+    fun gdStudioGatewayBusinessErrorsAreNotCached() {
+        assertTrue(isGdStudioApiErrorBody("""{"detail":"temporarily unavailable"}"""))
+        assertTrue(isGdStudioApiErrorBody("""{"code":-1,"msg":"failed"}"""))
+        assertFalse(isGdStudioApiErrorBody("""{"code":0,"data":[]}"""))
+        assertFalse(isGdStudioApiErrorBody("""[{"id":"1","name":"song"}]"""))
+    }
+
+    @Test
     fun flacApiBusinessErrorDistinguishesHttpAndApiLayers() {
         val message = formatFlacSiteApiError(-1, "接口请求失败", "下载地址解析")
         assertTrue(message.orEmpty().contains("HTTP 2xx"))
