@@ -68,6 +68,13 @@ internal fun hasRequiredFlacSiteCookies(cookieHeader: String?): Boolean {
         !cookies["sl_jwt_session"].isNullOrBlank()
 }
 
+/** Safe diagnostic only: never expose Cookie values in an error report. */
+internal fun flacSiteSessionCookieState(cookieHeader: String?): String = when {
+    cookieHeader.isNullOrBlank() -> "未提供"
+    hasRequiredFlacSiteCookies(cookieHeader) -> "完整"
+    else -> "不完整"
+}
+
 /** True when the API body is an HTML document rather than JSON. */
 internal fun isFlacSiteHtmlDocument(body: String): Boolean {
     val trimmed = body.trimStart().removePrefix("\uFEFF").trimStart()
@@ -185,10 +192,17 @@ private fun sanitizeFlacSiteApiDetail(detail: String): String =
         .trim()
         .take(160)
 
-internal fun formatFlacSiteApiError(code: Int, detail: String, operation: String): String? {
+internal fun formatFlacSiteApiError(
+    code: Int,
+    detail: String,
+    operation: String,
+    diagnosticContext: String? = null,
+): String? {
     if (code == 0 || code == 200) return null
-    fun withContext(message: String): String =
-        "下载站接口业务错误（HTTP 2xx，API code=$code，操作=$operation）：$message"
+    fun withContext(message: String): String {
+        val extra = diagnosticContext?.trim()?.takeIf { it.isNotBlank() }?.let { "，$it" }.orEmpty()
+        return "下载站接口业务错误（HTTP 2xx，API code=$code，操作=$operation$extra）：$message"
+    }
     // Prefer the precise per-track error over the generic "-1" wrapper. Otherwise users are
     // incorrectly sent to the verification WebView for songs the endpoint simply cannot resolve.
     if (code == -1 && (
@@ -710,7 +724,8 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         userAgent: String,
     ): List<FlacSiteSong> {
         val sitePlatform = MusicSourceConfig.toFlacSitePlatform(normalizedPlatform)
-        val request = baseRequest(apiUrl("search"), prepareHiCnCookie(cookie, userAgent), userAgent)
+        val requestCookie = prepareHiCnCookie(cookie, userAgent)
+        val request = baseRequest(apiUrl("search"), requestCookie, userAgent)
             .post(
                 FormBody.Builder()
                     .add("platform", sitePlatform)
@@ -725,7 +740,11 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
             JSONArray(body)
         } else {
             val root = JSONObject(body)
-            checkApiCode(root, "搜索")
+            checkApiCode(
+                root,
+                "搜索",
+                "平台=$sitePlatform，会话Cookie=${flacSiteSessionCookieState(requestCookie)}",
+            )
             val data = root.optJSONObject("data")
             data?.optJSONArray("list")
                 ?: root.optJSONArray("list")
@@ -928,7 +947,11 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
     private fun normalizeMatch(value: String): String =
         value.trim().lowercase().filter { it.isLetterOrDigit() }
 
-    private fun checkApiCode(root: JSONObject, operation: String = "请求") {
+    private fun checkApiCode(
+        root: JSONObject,
+        operation: String = "请求",
+        diagnosticContext: String? = null,
+    ) {
         if (!root.has("code")) return
         val code = root.optInt("code")
         // Different deployments use different error fields. Preserve every short, non-empty
@@ -939,7 +962,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
             .filter { value -> value.isNotBlank() && !value.equals("null", ignoreCase = true) }
             .distinct()
             .joinToString("；")
-        val message = formatFlacSiteApiError(code, detail, operation) ?: return
+        val message = formatFlacSiteApiError(code, detail, operation, diagnosticContext) ?: return
         throw IOException(message)
     }
 
