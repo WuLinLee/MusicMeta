@@ -594,7 +594,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     var manualSearchQuery by remember { mutableStateOf("") }
     var manualSourceSearchActive by remember { mutableStateOf(false) }
     var verificationOpen by remember { mutableStateOf(false) }
-    var verificationCookieStatus by remember { mutableStateOf("等待验证页加载并检查 Cookie…") }
+    var verificationCookieStatus by remember { mutableStateOf("等待下载站页面加载…") }
     var verificationCookiePollRequest by remember { mutableStateOf(0) }
     var verificationPageLoaded by remember { mutableStateOf(false) }
     val openDownloadSiteSessionPage: () -> Unit = {
