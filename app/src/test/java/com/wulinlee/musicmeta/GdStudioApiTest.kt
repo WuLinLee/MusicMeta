@@ -61,7 +61,7 @@ class GdStudioApiTest {
         assertEquals("search", signedUrl.queryParameter("types"))
         assertEquals("netease", signedUrl.queryParameter("source"))
         assertEquals("涙が ほお&x", signedUrl.queryParameter("name"))
-        assertEquals("9ACA8505", signedUrl.queryParameter("s"))
+        assertEquals("97AD77B8", signedUrl.queryParameter("s"))
         assertTrue(signedUrl.queryParameter("s").orEmpty().matches(Regex("[A-F0-9]{8}")))
     }
 
@@ -85,9 +85,9 @@ class GdStudioApiTest {
             "1793255432",
         )
 
-        assertEquals("9ACA8505", primary.queryParameter("s"))
+        assertEquals("97AD77B8", primary.queryParameter("s"))
         assertEquals("music.gdstudio.org", mirror.host)
-        assertEquals("C13C1E6F", mirror.queryParameter("s"))
+        assertEquals("EABC77BE", mirror.queryParameter("s"))
         assertNotEquals(primary.queryParameter("s"), mirror.queryParameter("s"))
     }
 
@@ -171,7 +171,7 @@ class GdStudioApiTest {
 
     @Test
     fun versionNormalizationMatchesTheWebsiteSignatureProtocol() {
-        assertEquals("2026.09.25", GdStudioApiClient.API_VERSION)
+        assertEquals("2026.11.22", GdStudioApiClient.API_VERSION)
         assertEquals("20260925", GdStudioApiClient.normalizeVersion("2026.09.25"))
         assertEquals(
             "2026.10.29",
