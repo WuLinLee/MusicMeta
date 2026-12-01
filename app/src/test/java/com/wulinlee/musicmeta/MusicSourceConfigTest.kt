@@ -102,6 +102,19 @@ class MusicSourceConfigTest {
     }
 
     @Test
+    fun hiCnCookieDiagnosticsReportOnlyPresenceState() {
+        assertEquals("未提供", flacSiteSessionCookieState(null))
+        assertEquals("未提供", flacSiteSessionCookieState(" "))
+        assertEquals("不完整", flacSiteSessionCookieState("sl-session=session-value"))
+        assertEquals(
+            "完整",
+            flacSiteSessionCookieState(
+                "sl-session=session-value; sl_jwt_session=jwt-value; sl_jwt_sign=",
+            ),
+        )
+    }
+
+    @Test
     fun hiCnCanAttemptAjaxWithoutExplicitSessionCookies() {
         assertFalse(hasRequiredFlacSiteCookies(null))
         assertFalse(hasRequiredFlacSiteCookies(""))
@@ -199,8 +212,15 @@ class MusicSourceConfigTest {
 
     @Test
     fun flacApiBusinessErrorDistinguishesHttpAndApiLayers() {
-        val message = formatFlacSiteApiError(-1, "接口请求失败", "下载地址解析")
+        val message = formatFlacSiteApiError(
+            -1,
+            "接口请求失败",
+            "搜索",
+            "平台=wyy，会话Cookie=未提供",
+        )
         assertTrue(message.orEmpty().contains("HTTP 2xx"))
+        assertTrue(message.orEmpty().contains("平台=wyy"))
+        assertTrue(message.orEmpty().contains("会话Cookie=未提供"))
         assertTrue(message.orEmpty().contains("API code=-1"))
         assertTrue(message.orEmpty().contains("下载地址解析"))
         assertTrue(message.orEmpty().contains("接口请求失败"))
