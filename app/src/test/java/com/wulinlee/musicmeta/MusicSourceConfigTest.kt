@@ -222,7 +222,7 @@ class MusicSourceConfigTest {
         assertTrue(message.orEmpty().contains("平台=wyy"))
         assertTrue(message.orEmpty().contains("会话Cookie=未提供"))
         assertTrue(message.orEmpty().contains("API code=-1"))
-        assertTrue(message.orEmpty().contains("下载地址解析"))
+        assertTrue(message.orEmpty().contains("操作=搜索"))
         assertTrue(message.orEmpty().contains("接口请求失败"))
         assertTrue(message.orEmpty().contains("服务器没有提供明确的拦截原因"))
         assertFalse(message.orEmpty().contains("验证码"))
