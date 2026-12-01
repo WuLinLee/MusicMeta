@@ -7,13 +7,14 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Current GD Studio web-client protocol, kept in one place so search, URL, cover and lyric
- * requests cannot silently drift between hosts or omit the required request signature.
+ * GD Studio API adapter.
  *
- * Protocol reference: musicdl's maintained GDStudioMusicClient (updated October 2026).
+ * Prefer the public music-api.gdstudio.xyz endpoint used by several maintained clients.
+ * Keep the signed music.gdstudio.* web endpoint as an in-provider fallback for outages.
  */
 internal object GdStudioApiClient {
     const val API_VERSION = "2026.09.25"
+    const val PUBLIC_API_HOST = "music-api.gdstudio.xyz"
     const val PRIMARY_HOST = "music.gdstudio.xyz"
     internal val API_HOSTS = listOf(PRIMARY_HOST, "music.gdstudio.org")
     internal const val DEFAULT_USER_AGENT =
@@ -28,20 +29,35 @@ internal object GdStudioApiClient {
         RegexOption.IGNORE_CASE,
     )
 
-    /** Host failover stays within GD Studio; cross-provider fallback is handled by FlacMusicProvider. */
+    /**
+     * Try GD Studio's public API first. Several active clients use this unsigned endpoint,
+     * which avoids the short-lived player.js signature that currently rejects the legacy host.
+     * If the public gateway is unavailable or rejects the request, stay within GD Studio and
+     * try the signed website endpoints; never silently switch the user's selected provider.
+     */
     fun getText(
         client: OkHttpClient,
         params: Map<String, String>,
         ttlMillis: Long = 0L,
     ): String {
-        var lastError: IOException? = null
+        var publicError: IOException? = null
+        try {
+            return executePublicRequest(client, params, ttlMillis)
+        } catch (error: IOException) {
+            // Do not multiply a public API rate limit by retrying the same service through
+            // another hostname. A later user-initiated search can try again.
+            if (error.message.orEmpty().contains("HTTP 429")) throw error
+            publicError = error
+        }
+
         val errors = mutableListOf<IOException>()
         for (host in API_HOSTS) {
             try {
                 val version = currentApiVersion(client, host)
                 val serverTime = serverTimePrefix(client, host)
                 try {
-                    return executeSignedRequest(client, host, params, ttlMillis, serverTime, version)
+                    val body = executeSignedRequest(client, host, params, ttlMillis, serverTime, version)
+                    return body
                 } catch (error: IOException) {
                     if (!isSignatureRejection(error)) throw error
 
@@ -79,12 +95,43 @@ internal object GdStudioApiClient {
                     error,
                 )
                 errors += io
-                lastError = io
             }
         }
-        val failure = lastError ?: IOException("GD Studio API 当前不可用。")
+        val failure = errors.lastOrNull() ?: IOException("GD Studio API 当前不可用。")
+        publicError?.let(failure::addSuppressed)
         errors.filterNot { it === failure }.forEach(failure::addSuppressed)
         throw failure
+    }
+
+    internal fun buildPublicApiUrl(params: Map<String, String>): HttpUrl =
+        HttpUrl.Builder()
+            .scheme("https")
+            .host(PUBLIC_API_HOST)
+            .addPathSegment("api.php")
+            .apply {
+                params.forEach { (key, value) ->
+                    if (key != "s") addQueryParameter(key, value)
+                }
+            }
+            .build()
+
+    private fun executePublicRequest(
+        client: OkHttpClient,
+        params: Map<String, String>,
+        ttlMillis: Long,
+    ): String {
+        val request = Request.Builder()
+            .url(buildPublicApiUrl(params))
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .header("Referer", "https://music.gdstudio.xyz/")
+            .header("Accept", "application/json, text/javascript, */*; q=0.01")
+            .get()
+            .build()
+        val body = GdStudioApiSupport.getText(client, request, ttlMillis).trim()
+        apiPayloadError(body)?.let { detail ->
+            throw IOException("GD Studio 公开 API 返回错误：$detail")
+        }
+        return body
     }
 
     private fun executeSignedRequest(
@@ -298,19 +345,23 @@ internal object GdStudioApiClient {
         return serverTime.take(9)
     }
 
-    private fun apiPayloadError(body: String): String? {
+    internal fun apiPayloadError(body: String): String? {
         val json = runCatching { org.json.JSONObject(body) }.getOrNull() ?: return null
-        if (!json.has("code")) return null
-        val code = json.optInt("code", 0)
-        if (code == 0 || code == 200) return null
-        val detail = listOf(
-            json.optString("msg"),
-            json.optString("message"),
-            json.optString("error"),
-            json.optString("detail"),
-        ).firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-        return detail?.let { "GD Studio API 返回错误：$it" }
-            ?: "GD Studio API 返回错误代码 $code。"
+        if (json.has("code")) {
+            val code = json.optInt("code", 0)
+            if (code != 0 && code != 200) {
+                val detail = listOf(
+                    json.optString("msg"),
+                    json.optString("message"),
+                    json.optString("error"),
+                    json.optString("detail"),
+                ).firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                return detail ?: "API 返回错误代码 $code。"
+            }
+        }
+        // music-api.gdstudio.xyz reports gateway errors using {"detail":"..."}.
+        return json.optString("detail")
+            .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
     }
 
     /**
