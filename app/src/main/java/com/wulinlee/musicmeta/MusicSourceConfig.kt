@@ -89,6 +89,15 @@ internal fun formatGdStudioHttpErrorMessage(statusCode: Int, responseBody: Strin
 }
 
 
+/** Public GD Studio gateways report business failures with either a non-zero code or a detail field. */
+internal fun isGdStudioApiErrorBody(body: String): Boolean = runCatching {
+    val json = JSONObject(body)
+    val codeError = json.has("code") && json.optInt("code", 0) !in setOf(0, 200)
+    val detailError = json.optString("detail")
+        .let { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+    codeError || detailError
+}.getOrDefault(false)
+
 /** Shared expiring GET-response cache for GD Studio API calls. */
 internal object GdStudioApiSupport {
     const val SEARCH_TTL_MILLIS = 5 * 60 * 1000L
@@ -153,11 +162,7 @@ internal object GdStudioApiSupport {
             }
             content
         }
-        val hasApiErrorCode = runCatching {
-            val json = JSONObject(body)
-            json.has("code") && json.optInt("code", 0) !in setOf(0, 200)
-        }.getOrDefault(false)
-        if (!hasApiErrorCode) store(key, body, ttlMillis)
+        if (!isGdStudioApiErrorBody(body)) store(key, body, ttlMillis)
         return body
     }
 }
