@@ -249,7 +249,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 
 | 文件 | 主要职责 |
 |---|---|
-| `MainActivity.kt` | Compose 页面、用户输入 / 分页 / 筛选状态、Android 权限与 SAF、试听队列 / 播放状态和系统服务桥接；下载编排已移入 ViewModel / Coordinator |
+| `MainActivity.kt` | Compose 页面、用户输入 / 分页 / 筛选状态、Android 权限与 SAF、WebView 站点验证、试听队列 / 播放状态和系统服务桥接；下载编排已移入 ViewModel / Coordinator |
 | `PublicPlaylistProvider.kt` | 网易云公开歌单、红心歌单 ID 查询、歌曲详情分页 |
 | `PlaylistRepository.kt` | 歌单数据源抽象与统一请求超时；UI 不直接依赖具体 HTTP Provider |
 | `FlacMusicProvider.kt` | 用户选定音源服务内的候选搜索、下载地址解析、来源封面和歌词；不应擅自切换用户选择的服务 |
@@ -299,7 +299,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 
 **歌单：** 输入歌单链接 / ID → Provider 读取歌单和曲目 ID → 按页获取详情并更新缓存 → 用户筛选、跳页或导航。
 
-**下载：** 搜索候选 → 核对版本 → 解析下载 URL → 校验响应与音频内容 → 临时文件下载 → 可选写标签 / 封面 / LRC → 发布到 MediaStore 或用户授权目录。网络或文件操作失败时应清理临时文件。
+**下载：** 页面把网站地址或所选音源候选请求交给 `DownloadViewModel`；候选先按当前选定服务解析下载 URL，再由 `DownloadCoordinator` 调用既有下载、元数据、歌词、标签、文件夹和媒体发布组件。流程仍为 URL 解析 → HTTP 响应与音频内容校验 → 临时文件下载 → 可选写标签 / 封面 / LRC → 发布到 MediaStore 或用户授权目录。网络或文件操作失败 / 取消时按原规则清理临时文件。
 
 **播放器：** `MainActivity` 持有试听状态、队列与唯一进度时间轴，通过 `PreviewPlayer` 接口使用播放器；`AndroidPreviewPlayer` 将调用一对一转发给底层 Android `MediaPlayer`。`FloatingMiniPlayerService` 只负责跨应用窗口和命令转发，`MediaPlaybackService` 负责 `MediaSessionCompat`、系统媒体卡片与兼容媒体键。通知栏、锁屏与悬浮窗通过同一命令桥控制 Activity 内的播放器，不各自维护第二套时间轴。
 
