@@ -93,8 +93,8 @@ internal fun formatGdStudioHttpErrorMessage(statusCode: Int, responseBody: Strin
 internal fun isGdStudioApiErrorBody(body: String): Boolean = runCatching {
     val json = JSONObject(body)
     val codeError = json.has("code") && json.optInt("code", 0) !in setOf(0, 200)
-    val detailError = json.optString("detail")
-        .let { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+    val detailError = json.opt("detail")?.toString()
+        ?.let { it.isNotBlank() && !it.equals("null", ignoreCase = true) } == true
     codeError || detailError
 }.getOrDefault(false)
 
