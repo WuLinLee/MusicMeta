@@ -54,6 +54,32 @@ internal fun flacSiteSongId(song: JSONObject): String =
 internal fun flacSiteSongId(song: Map<String, String?>): String =
     song["id"].orEmpty().ifBlank { song["rid"].orEmpty() }.ifBlank { song["songid"].orEmpty() }
 
+/** Merge Set-Cookie response pairs into the WebView Cookie header without copying attributes. */
+internal fun mergeFlacSiteCookieHeader(
+    existingCookie: String?,
+    setCookieHeaders: List<String>,
+): String? {
+    val cookies = linkedMapOf<String, String>()
+    existingCookie.orEmpty().split(';').forEach { part ->
+        val separator = part.indexOf('=')
+        if (separator <= 0) return@forEach
+        val name = part.substring(0, separator).trim()
+        val value = part.substring(separator + 1).trim()
+        if (name.isNotBlank() && value.isNotBlank()) cookies[name] = value
+    }
+    setCookieHeaders.forEach { header ->
+        val pair = header.substringBefore(';').trim()
+        val separator = pair.indexOf('=')
+        if (separator <= 0) return@forEach
+        val name = pair.substring(0, separator).trim()
+        val value = pair.substring(separator + 1).trim()
+        if (name.isBlank()) return@forEach
+        if (value.isBlank()) cookies.remove(name) else cookies[name] = value
+    }
+    return cookies.entries.joinToString("; ") { (name, value) -> "$name=$value" }
+        .takeIf(String::isNotBlank)
+}
+
 /** Short-lived, bounded cache for direct URLs returned by flac.music.hi.cn. */
 internal object FlacSiteDownloadUrlCache {
     const val TTL_MILLIS = 50 * 60 * 1000L
@@ -189,6 +215,63 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         .callTimeout(25, TimeUnit.SECONDS)
         .build()
 
+    private data class HiCnCookieWarmupEntry(
+        val inputCookie: String,
+        val resultCookie: String?,
+        val expiresAtElapsedMs: Long,
+    )
+
+    @Volatile
+    private var hiCnCookieWarmupEntry: HiCnCookieWarmupEntry? = null
+
+    /**
+     * Some clients establish the SafeLine session by visiting the site home page before AJAX.
+     * Reuse that browser-issued session, merge only Set-Cookie pairs, and never solve challenges.
+     */
+    @Synchronized
+    private fun prepareHiCnCookie(cookie: String?, userAgent: String): String? {
+        val inputCookie = cookie.orEmpty()
+        val now = System.nanoTime() / 1_000_000L
+        hiCnCookieWarmupEntry?.let { cached ->
+            if (cached.inputCookie == inputCookie && now < cached.expiresAtElapsedMs) {
+                return cached.resultCookie
+            }
+        }
+
+        val request = Request.Builder()
+            .url("https://flac.music.hi.cn/")
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header("User-Agent", userAgent.ifBlank { fallbackUserAgent })
+            .header("Referer", "https://flac.music.hi.cn/")
+            .apply {
+                if (inputCookie.isNotBlank()) header("Cookie", inputCookie)
+            }
+            .get()
+            .build()
+
+        val preparedCookie = try {
+            client.newCall(request).execute().use { response ->
+                if (response.code == 468) {
+                    throw IOException("下载站访问验证未通过（HTTP 468）。请先在下方网页中完成验证，再重新搜索。")
+                }
+                if (!response.isSuccessful) return cookie
+                mergeFlacSiteCookieHeader(cookie, response.headers("Set-Cookie"))
+            }
+        } catch (error: IOException) {
+            if (error.message.orEmpty().contains("HTTP 468")) throw error
+            // A warm-up is best-effort. Preserve the original cookie and let the AJAX request
+            // produce the authoritative error rather than masking it with a homepage outage.
+            return cookie
+        }
+
+        hiCnCookieWarmupEntry = HiCnCookieWarmupEntry(
+            inputCookie = inputCookie,
+            resultCookie = preparedCookie,
+            expiresAtElapsedMs = now + 5 * 60 * 1000L,
+        )
+        return preparedCookie
+    }
+
     private fun searchGdStudioCandidates(
         keyword: String,
         fallbackKeyword: String?,
@@ -257,7 +340,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         // same track/quality, while leaving a safety margin before expiry.
         val cacheKey = flacSiteDownloadUrlCacheKey(song, normalizedFormat, actualBitrate)
         FlacSiteDownloadUrlCache.get(cacheKey)?.let { return@withContext it }
-        val request = baseRequest(apiUrl("getUrl"), cookie, userAgent)
+        val request = baseRequest(apiUrl("getUrl"), prepareHiCnCookie(cookie, userAgent), userAgent)
             .post(
                 FormBody.Builder()
                     .add("platform", song.platform)
@@ -452,7 +535,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                 lyricId = song.lyricId.ifBlank { song.id },
             )
         } else {
-            val request = baseRequest(apiUrl("getLyric"), cookie, userAgent)
+            val request = baseRequest(apiUrl("getLyric"), prepareHiCnCookie(cookie, userAgent), userAgent)
                 .post(
                     FormBody.Builder()
                         .add("platform", song.platform)
@@ -535,7 +618,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         userAgent: String,
     ): List<FlacSiteSong> {
         val sitePlatform = MusicSourceConfig.toFlacSitePlatform(normalizedPlatform)
-        val request = baseRequest(apiUrl("search"), cookie, userAgent)
+        val request = baseRequest(apiUrl("search"), prepareHiCnCookie(cookie, userAgent), userAgent)
             .post(
                 FormBody.Builder()
                     .add("platform", sitePlatform)
