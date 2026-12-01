@@ -595,6 +595,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     var manualSourceSearchActive by remember { mutableStateOf(false) }
     var verificationOpen by remember { mutableStateOf(false) }
     var verificationCookieStatus by remember { mutableStateOf("等待验证页加载并检查 Cookie…") }
+    var verificationCookiePollRequest by remember { mutableStateOf(0) }
     var floatingOverlayEnabled by remember { mutableStateOf(folderPreferences.getBoolean("floating_overlay_enabled", Settings.canDrawOverlays(context))) }
     var floatingOverlayDismissedForSession by remember { mutableStateOf(false) }
     var floatingLyricsExpandedByDefault by remember {
@@ -880,7 +881,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
                     status = "解析下载地址失败：" + detail
                     captureError("解析下载地址", event.error)
-                    if (detail.contains("验证") || detail.contains("468")) verificationOpen = true
+                    if (detail.contains("验证") || detail.contains("Cookie", ignoreCase = true) || detail.contains("会话") || detail.contains("468")) verificationOpen = true
                 }
                 is DownloadEvent.Failed -> {
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "未知错误"
@@ -977,6 +978,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         captureError("搜索音源", error)
                         if (
                             detail.contains("验证") ||
+                            detail.contains("Cookie", ignoreCase = true) ||
+                            detail.contains("会话") ||
                             detail.contains("468") ||
                             detail.contains("challenge", ignoreCase = true) ||
                             detail.contains("网页", ignoreCase = true)
@@ -1093,6 +1096,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     captureError("直接搜索音源", error)
                     if (
                         detail.contains("验证") ||
+                        detail.contains("Cookie", ignoreCase = true) ||
+                        detail.contains("会话") ||
                         detail.contains("468") ||
                         detail.contains("challenge", ignoreCase = true) ||
                         detail.contains("网页", ignoreCase = true)
@@ -3918,6 +3923,24 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     }
 
     if (verificationOpen) {
+        LaunchedEffect(verificationOpen, verificationCookiePollRequest) {
+            if (!verificationOpen) return@LaunchedEffect
+            verificationCookieStatus = "网页已打开，正在等待网站自动写入会话 Cookie…"
+            repeat(40) {
+                delay(500)
+                val cookie = readFlacSiteCookieHeader()
+                if (hasRequiredFlacSiteCookies(cookie)) {
+                    verificationCookieStatus = flacSiteCookieStatus(cookie)
+                    verificationOpen = false
+                    status = "下载站会话 Cookie 已就绪，请重新搜索。"
+                    return@LaunchedEffect
+                }
+            }
+            if (verificationOpen) {
+                verificationCookieStatus =
+                    "网页已正常打开，但 20 秒内未取得所需会话 Cookie；这不代表你漏做了验证码。可点“重新检查”，或稍后重试。"
+            }
+        }
         Dialog(onDismissRequest = { verificationOpen = false }) {
             Surface(
                 modifier = Modifier.fillMaxWidth().height(560.dp),
@@ -3931,20 +3954,15 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("下载站验证", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            Text("在网页中完成验证后，检查 Cookie 状态", color = SubInk, fontSize = 11.sp)
+                            Text("下载站连接", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Text("网页正常打开即可；应用会自动等待会话 Cookie", color = SubInk, fontSize = 11.sp)
                         }
                         TextButton(
                             onClick = {
-                                val cookie = readFlacSiteCookieHeader()
-                                verificationCookieStatus = flacSiteCookieStatus(cookie)
-                                if (hasRequiredFlacSiteCookies(cookie)) {
-                                    verificationOpen = false
-                                    status = "下载站验证 Cookie 已就绪，请重新搜索。"
-                                }
+                                verificationCookiePollRequest += 1
                             },
                         ) {
-                            Text("检查并完成", color = Accent)
+                            Text("重新检查", color = Accent)
                         }
                     }
                     Text(
@@ -4480,7 +4498,7 @@ private fun flacSiteCookieStatus(cookie: String?): String =
     if (hasRequiredFlacSiteCookies(cookie)) {
         "Cookie 已就绪：sl-session 和 sl_jwt_session 均存在。"
     } else {
-        "Cookie 尚未就绪：需要非空的 sl-session 和 sl_jwt_session。请继续完成网页验证，再点“检查并完成”。"
+        "正在等待下载站自动生成会话 Cookie（sl-session、sl_jwt_session）；网页不一定会显示验证码。"
     }
 
 private const val fallbackUserAgent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36"
