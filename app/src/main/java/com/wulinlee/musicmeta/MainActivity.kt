@@ -495,30 +495,28 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         jumpPageInput = "1"
     }
     var status by remember { mutableStateOf("输入公开歌单 ID 或链接开始。无需登录网易云账号。") }
-    var errorReports by remember { mutableStateOf<List<String>>(emptyList()) }
+    var errorReports by remember { mutableStateOf<List<ErrorReportSummary>>(emptyList()) }
     val captureError: (String, Throwable) -> Unit = { stage, error ->
-        val report = makeErrorReport(context, stage, error)
-        errorReports = (errorReports + report).takeLast(20)
+        errorReports = addErrorReportSummary(errorReports, stage, error)
     }
     val copyErrorReport: () -> Unit = {
         if (errorReports.isNotEmpty()) {
-            val report = buildString {
-                appendLine("音笺 MusicMeta 汇总错误报告")
-                appendLine("错误条数: ${errorReports.size}")
-                appendLine("说明: 以下按发生顺序排列，最新错误在最后。")
-                appendLine()
-                errorReports.forEachIndexed { index, item ->
-                    appendLine("========== 错误 ${index + 1}/${errorReports.size} ==========")
-                    appendLine(item)
-                    appendLine()
-                }
-            }
+            val totalOccurrences = errorReports.sumOf { it.count }
+            val appVersion = runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
+            }.getOrDefault("unknown")
+            val report = formatErrorReportSummary(
+                entries = errorReports,
+                appVersion = appVersion,
+                device = Build.MANUFACTURER + " " + Build.MODEL,
+                androidVersion = Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")",
+            )
             runCatching {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("MusicMeta all error reports", report))
+                clipboard.setPrimaryClip(ClipData.newPlainText("MusicMeta error summary", report))
             }.onSuccess {
-                status = "已复制全部 ${errorReports.size} 条错误报告，可一次性粘贴发送。"
-                Toast.makeText(context, "已复制全部 ${errorReports.size} 条错误报告", Toast.LENGTH_SHORT).show()
+                status = "已复制 ${errorReports.size} 类错误（共 ${totalOccurrences} 次）。"
+                Toast.makeText(context, "已复制错误摘要", Toast.LENGTH_SHORT).show()
             }.onFailure { error ->
                 status = "复制失败：" + (error.message ?: "请重试")
                 Toast.makeText(context, "复制失败", Toast.LENGTH_SHORT).show()
@@ -2331,7 +2329,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             onClick = copyErrorReport,
                             enabled = errorReports.isNotEmpty(),
                             modifier = Modifier.padding(start = 4.dp).size(38.dp).semantics {
-                                contentDescription = "复制全部错误报告（${errorReports.size}条）"
+                                contentDescription = "复制错误摘要（${errorReports.size}类，${errorReports.sumOf { it.count }}次）"
                             },
                         ) {
                             ErrorReportGlyph(enabled = errorReports.isNotEmpty())
@@ -4451,49 +4449,5 @@ private fun loadSavedDestination(context: Context): Uri? {
     return uri
 }
 
-
-private fun makeErrorReport(context: Context, stage: String, error: Throwable): String {
-    val appVersion = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
-    }.getOrDefault("unknown")
-    fun redact(value: String): String =
-        value.replace(Regex("https?://\\S+"), "<URL已隐藏>")
-            .replace(Regex("(?i)(cookie|authorization|token|api[_-]?key)\\s*[:=]\\s*[^\\s,;]+"), "<敏感字段已隐藏>")
-            .replace(Regex("(?i)([?&](?:s|sign|signature|token|key)=)[^&\\s]+")) { match -> match.groupValues[1] + "<已隐藏>" }
-            .replace(Regex("[\\r\\n\\t]+"), " ")
-            .take(1200)
-
-    val report = StringBuilder()
-    val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
-    var count = 0
-    fun appendThrowable(current: Throwable, label: String, depth: Int) {
-        if (depth > 8 || count >= 20 || !seen.add(current)) return
-        count++
-        report.appendLine("$label${current.javaClass.name}" +
-            if (current.message.isNullOrBlank()) "" else ": " + redact(current.message!!))
-        current.stackTrace.take(if (depth == 0) 60 else 20).forEach { frame ->
-            report.appendLine("  at ${frame.className}.${frame.methodName}(${frame.fileName ?: "unknown"}:${frame.lineNumber})")
-        }
-        current.suppressed.forEachIndexed { index, suppressed ->
-            if (count < 20) appendThrowable(suppressed, "抑制异常[$index]: ", depth + 1)
-        }
-        current.cause?.let { if (count < 20) appendThrowable(it, "原因: ", depth + 1) }
-    }
-    appendThrowable(error, "", 0)
-
-    val device = Build.MANUFACTURER + " " + Build.MODEL
-    return buildString {
-        appendLine("音笺 MusicMeta 详细错误报告")
-        appendLine("错误编号: MM-" + System.currentTimeMillis())
-        appendLine("阶段: " + stage)
-        appendLine("应用版本: " + appVersion)
-        appendLine("设备: " + device)
-        appendLine("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
-        appendLine("异常详情（含原因、抑制异常和调用栈）:")
-        append(report.toString())
-        appendLine("诊断说明: 已尽量保留服务端错误文本；网址、Cookie、Authorization、Token 和签名参数已隐藏。")
-        appendLine("隐私说明: 未附加歌单输入、下载链接或 Cookie。")
-    }.take(24000)
-}
 
 private const val fallbackUserAgent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36"
