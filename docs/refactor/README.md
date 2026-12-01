@@ -4,7 +4,7 @@
 >
 > **Phase 0 原始基线（历史记录，非当前 main）：** MusicMeta 1.72 · `versionCode = 76` · commit `911fedab8d4e3e858179ce618c467c0e8176ea29`。
 >
-> **当前 main：** `d1f7ef34a885a0291a8c605dfad41a708836fa44`（2026-12-01，PR #46 合并后）。PR #43 / #44 仅更新文档；PR #46 仅新增 GD Studio 镜像 host 签名单元测试，均未改变生产代码。本次架构盘点所依据的生产代码仍为 `ac9eb6dafd2bd432ec9d6ea836408551bc2cbc7e`（PR #42 合并后），应用版本为 1.72 / `versionCode = 76`。下方 Phase 1A 只将已合并进 main 的工作标记为完成；代码实施与真机验收分开说明。
+> **本次文档核对基线 main：** `d1f7ef34a885a0291a8c605dfad41a708836fa44`（2026-12-01，PR #46 合并后、PR #45 文档更新前）。PR #43 / #44 仅更新文档；PR #46 仅新增 GD Studio 镜像 host 签名单元测试，均未改变生产代码。本次架构盘点所依据的生产代码仍为 `ac9eb6dafd2bd432ec9d6ea836408551bc2cbc7e`（PR #42 合并后），应用版本为 1.72 / `versionCode = 76`。下方 Phase 1A 只将已合并进 main 的工作标记为完成；代码实施与真机验收分开说明。
 
 ## 目标
 
