@@ -49,10 +49,7 @@ internal object GdStudioApiClient {
             // already returned 401/timeouts on device and only add delay to a 5xx failure.
             if (isRateLimitError(error)) throw error
             if (isTemporaryServerError(error)) {
-                throw IOException(
-                    "GD Studio 公开接口暂时不可用（${extractHttpStatus(error)}）；已停止无效的备用接口重试，请稍后再试。",
-                    error,
-                )
+                throw IOException(formatPublicGatewayServerError(error, params), error)
             }
             publicError = error
         }
@@ -188,6 +185,17 @@ internal object GdStudioApiClient {
     internal fun isTemporaryServerError(error: IOException): Boolean =
         Regex("""HTTP 5\d{2}""", RegexOption.IGNORE_CASE)
             .containsMatchIn(error.message.orEmpty())
+
+    /** Add non-sensitive operation/source context; never include the search keyword. */
+    internal fun formatPublicGatewayServerError(
+        error: IOException,
+        params: Map<String, String>,
+    ): String {
+        val operation = params["types"]?.takeIf { it.isNotBlank() } ?: "request"
+        val source = params["source"]?.takeIf { it.isNotBlank() } ?: "default"
+        return "GD Studio 公开接口暂时不可用（${extractHttpStatus(error)}；操作=$operation；音源=$source）；" +
+            "已停止无效的备用接口重试，请稍后再试。"
+    }
 
     private fun extractHttpStatus(error: IOException): String =
         Regex("""HTTP 5\d{2}""", RegexOption.IGNORE_CASE)
