@@ -91,7 +91,6 @@
 |---|---:|---|
 | `docs/branch-inventory` | #35 | README 分支管理入口、完整分支分类、命名规范与清理策略 |
 | `docs/refresh-branch-inventory` | #36 | PR #35 合并后刷新分支快照；当前分支 head 就是 PR #36 已合并的原始 head `6d06097563b318bec7756136df27f2879b85e611`，对应 squash merge commit `7c75826687602d81b01ab738da37bd69ab049e2b` |
-| `docs/phase-1a-acceptance-and-branch-refresh` | #43 | README 架构源码地图、Phase 1A 状态和最新分支快照 |
 
 #### Phase 1A ViewModel / Coordinator / 播放器边界
 
