@@ -3930,7 +3930,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             }
             if (verificationOpen) {
                 verificationCookieStatus =
-                    "网页已正常打开，但 20 秒内未取得所需会话 Cookie；这不代表你漏做了验证码。可点“重新检查”，或稍后重试。"
+                    "网页已正常打开，但没有生成会话 Cookie。没有出现验证码不代表漏做操作；可关闭页面，接口仍会先尝试直接请求。"
             }
         }
         Dialog(onDismissRequest = { verificationOpen = false }) {
@@ -3949,12 +3949,17 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             Text("下载站连接", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                             Text("网页正常打开即可；应用会自动等待会话 Cookie", color = SubInk, fontSize = 11.sp)
                         }
-                        TextButton(
-                            onClick = {
-                                verificationCookiePollRequest += 1
-                            },
-                        ) {
-                            Text("重新检查", color = Accent)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = { verificationCookiePollRequest += 1 },
+                            ) {
+                                Text("重新检查", color = Accent)
+                            }
+                            TextButton(
+                                onClick = { verificationOpen = false },
+                            ) {
+                                Text("关闭", color = SubInk)
+                            }
                         }
                     }
                     Text(
@@ -4495,7 +4500,7 @@ private fun flacSiteCookieStatus(cookie: String?): String =
     if (hasRequiredFlacSiteCookies(cookie)) {
         "Cookie 已就绪：sl-session 和 sl_jwt_session 均存在。"
     } else {
-        "正在等待下载站自动生成会话 Cookie（sl-session、sl_jwt_session）；网页不一定会显示验证码。"
+        "当前页面没有提供可选的 SafeLine 会话 Cookie；接口仍会先尝试直接请求。"
     }
 
 private const val fallbackUserAgent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36"
