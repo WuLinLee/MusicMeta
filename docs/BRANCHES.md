@@ -1,9 +1,9 @@
 # 分支分类与维护清单
 
 > **快照日期：** 2026-12-01  
-> **快照基准：** `main` — `ac9eb6dafd2bd432ec9d6ea836408551bc2cbc7e`（PR #42 合并后）  
-> **快照分支数：** 50 个分支引用，包含 `main`；其中 49 个非 main 分支。  
-> **当前分类：** 40 个与已合并 PR head 对齐的历史分支、2 个开放 PR 分支、7 个旧分支 / 重复引用 / 含未合入提交的过期分支。开放 PR 为 #11（GD Studio 修复）和 #43（本次文档更新；当前分类快照基准为 PR #42 后的 main，最终文档提交需以对应 Actions 结果验收；尚未合并）；PR #41、#42 已合并。  
+> **快照基准：** `main` — `159464d8b946e4987c08258deaaba319ed1d033e`（PR #43 合并后；PR #43 仅更新文档，应用代码基准仍为 `ac9eb6d`）  
+> **快照分支数：** 48 个分支引用，包含 `main`；其中 47 个非 main 分支。  
+> **当前分类：** 41 个与已合并 PR head 对齐的历史分支、2 个开放 PR 分支、4 个旧实验分支。开放 PR 为 #11（GD Studio 修复）和 #44（本次清单刷新）；PR #41–#43 均已合并。  
 > 本文件是时间点快照，不会自动随 GitHub 分支变化；新增、合并、关闭或清理分支后应更新它。
 
 ## 先记住这几条
@@ -35,11 +35,11 @@
 4. 合并后核对 main CI。之后把 head 分支视为历史分支；没有备份需要时可删除远程 head branch，PR 页面仍作为审计入口。
 5. `preview/` 实验结束后应尽快决定保留、提取提交或删除，不要长期伪装成活动开发分支。
 
-建议在 GitHub 仓库设置中启用 **Automatically delete head branches**。当前分支快照显示历史分支尚未统一清理；本次只建立分类与清单，不删除任何远程分支。
+建议在 GitHub 仓库设置中启用 **Automatically delete head branches**。本轮已清理 3 个确定过期 / 重复的远程分支；其余已合并 PR head 可在确认无需长期保留后逐步清理，4 个未完成实验分支继续保留。
 
 ## 当前分支总览
 
-### A. 已合并 PR 的历史分支（40 个当前 head）
+### A. 已合并 PR 的历史分支（41 个当前 head）
 
 这些分支的对应 PR 已合并。代码应以 main 为准，分支只供追溯 PR 原始实现和审核记录。
 
@@ -91,6 +91,7 @@
 |---|---:|---|
 | `docs/branch-inventory` | #35 | README 分支管理入口、完整分支分类、命名规范与清理策略 |
 | `docs/refresh-branch-inventory` | #36 | PR #35 合并后刷新分支快照；当前分支 head 就是 PR #36 已合并的原始 head `6d06097563b318bec7756136df27f2879b85e611`，对应 squash merge commit `7c75826687602d81b01ab738da37bd69ab049e2b` |
+| `docs/phase-1a-acceptance-and-branch-refresh` | #43 | README 架构源码地图、Phase 1A 状态和 PR #41 / #42 后的分支快照；squash merge commit `159464d8b946e4987c08258deaaba319ed1d033e` |
 
 #### Phase 1A ViewModel / Coordinator / 播放器边界
 
@@ -108,28 +109,35 @@
 | 分支 | PR | 现状 | 处理建议 |
 |---|---:|---|---|
 | `fix/gdstudio-signature-v1.73` | #11 | 仍开放；修正 GD Studio 签名和 POST 表单协议，PR 还计划升到 1.73 / versionCode 77；与当前 main 存在分叉 | 不要直接合并。先核对当前 Provider 代码与 PR 独有改动，再把必要修复迁移到最新 main，重新跑 CI 和真实音源回归 |
-| `docs/phase-1a-acceptance-and-branch-refresh` | #43 | 本次 README / 架构路线 / 分支清单更新；基于 main `ac9eb6d…`。run 618 曾通过早期文档 head；分支统计修正后的 head 正由新的 Actions run 验证，当前仍是 Draft / 未合并 | 以最终 head 的 CI 成功结果为准，再标记 Ready 并 squash merge；合并后本分支成为历史分支 |
+| `docs/post-pr43-branch-snapshot` | #44 | 本次 PR #43 合并后分支清理与快照修订；只更新分支维护文档，不改应用代码 | CI 通过后 squash merge；合并后可删除此文档工作分支 |
 
-### C. 旧基线、重复引用和未完成实验（7 个）
+### C. 旧基线与未完成实验（4 个）
 
 这些分支不是当前开放功能 PR 的 head。部分已对应关闭或合并的 PR，但远程分支当前指向较旧或新增的提交；不得据此整支合入 main。
 
 | 分支 | 识别结果 | 建议 |
 |---|---|---|
-| `fix/v1.29-media-card-cleanup` | PR #4 的历史基底；当前 main 相对它只向前推进，没有它独有的后续提交（0 ahead / 229 behind） | 可列入优先清理候选；删除前确认没有外部脚本依赖该分支名 |
-| `work/v1.22-api-settings` | v1.22 API 设置 / 限流的前序分支，后来由 #3 的 v1.23 工作继续；当前 main 已包含其历史（0 ahead / 312 behind） | 可列入优先清理候选；不要把它当作当前 API 实现 |
-| `refactor/phase-1a-local-music-repository` | 已关闭、未合并的 PR #14 分支；当前与 PR #15 已合并的 `...-ci` 分支 SHA 完全相同（compare 为 identical） | 纯重复引用；可列入优先清理候选，保留 #15 作为有效 PR 记录 |
 | `fix/v1.31-restore-floating-ui` | 旧悬浮 UI 恢复实验；相对当前 main 已分叉（7 个独有提交、228 个 main 侧提交未包含），涉及悬浮服务、构建配置、工作流和说明 | 保留作实验档案；禁止整支合并。将来真要恢复某项行为，应逐项审查并单独 cherry-pick |
 | `preview/system-lyrics-description` | 系统媒体卡片歌词描述 / 元数据回退实验；已分叉（8 个独有提交、219 个 main 侧提交未包含），涉及 MediaPlaybackService、Manifest、测试和发布配置 | 保留作实验档案；禁止整支合并，只能在确认需求后提取独立改动 |
 | `refactor/phase-1a-playlist-repository` | 早期歌单 Repository 替代实现；相对当前 main 已分叉（11 个独有提交、30 个 main 侧提交未包含），涉及 MainActivity、PlaylistRepository、Provider 和文档 | 与 #13 已合入实现不是同一个 PR 分支。先审查独有差异，不应因名字相似就删除或合并 |
 | `refactor/phase-1a-preview-player-boundary` | 旧播放器隔离分支，未创建 PR；相对 main 已分叉（4 个独有提交、2 个 main 侧提交未包含），还携带旧版 PR #41 下载代码差异。正确播放器接口已从该分支重新提取到 PR #42 并合并 | 保留作审计记录；严禁整支合并，实际有效播放器改动以 PR #42 为准 |
 
+## 本轮已清理的分支引用（3 个）
+
+| 已删除分支 | 删除前核验结果 | 保留的审计入口 |
+|---|---|---|
+| `fix/v1.29-media-card-cleanup` | PR #4 的历史基底；相对 main 为 0 ahead / 229 behind，没有独有后续提交 | [PR #4](https://github.com/WuLinLee/MusicMeta/pull/4) |
+| `work/v1.22-api-settings` | v1.22 API 设置 / 限流的前序分支；相对 main 为 0 ahead / 312 behind | [PR #3](https://github.com/WuLinLee/MusicMeta/pull/3) |
+| `refactor/phase-1a-local-music-repository` | 与保留的 `refactor/phase-1a-local-music-repository-ci` 指向完全相同的 commit；旧 PR #14 未合并 | [PR #14](https://github.com/WuLinLee/MusicMeta/pull/14)、[PR #15](https://github.com/WuLinLee/MusicMeta/pull/15) |
+
+删除分支引用不会删除 PR 审核记录，也不影响仍保留的 `refactor/phase-1a-local-music-repository-ci`。
+
 ## 清理顺序建议
 
-1. **先处理确定重复 / 已过期的引用：** `refactor/phase-1a-local-music-repository`（与 `...-ci` 完全相同）、`fix/v1.29-media-card-cleanup`、`work/v1.22-api-settings`。它们是远程分支删除候选，但本次没有执行删除。
-2. **保留并审查独有实验：** `fix/v1.31-restore-floating-ui`、`preview/system-lyrics-description`、`refactor/phase-1a-playlist-repository`、`refactor/phase-1a-preview-player-boundary`。不整支合入；先逐文件核对是否还有有价值的改动。
-3. **单独决策 PR #11：** 它不是当前 Phase 1A 工作的一部分，必须解决旧 base 和音源回归验证问题后再合并或关闭。
-4. **对已合并 PR 的 40 个当前 head 分支：** 可在启用自动删除或完成确认后统一清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
+1. **保留并审查剩余 4 个独有实验：** `fix/v1.31-restore-floating-ui`、`preview/system-lyrics-description`、`refactor/phase-1a-playlist-repository`、`refactor/phase-1a-preview-player-boundary`。不整支合入；只有确认其中某项行为仍需要时，才逐文件审查并提取最小改动。
+2. **单独决策 PR #11：** 它不是当前 Phase 1A 工作的一部分，必须解决旧 base 和音源回归验证问题后再合并或关闭。
+3. **对已合并 PR 的 41 个当前 head 分支：** 可在启用自动删除或完成确认后逐步清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
+4. **本次快照更新分支 `docs/post-pr43-branch-snapshot`：** PR #44 合并后可删除；不要把文档分支长期留作活动开发分支。
 5. **以后每次合并：** 核对 PR 合并状态和 main CI 后删除普通工作分支；只有明确需要维护的长期分支才保留，并在本清单说明原因。
 
-**本次没有删除任何分支。** 当前先完成识别、分类、命名规范和清理候选标注；远程分支删除会改变仓库引用，应该在逐项确认后另行执行。
+**本轮已删除上述 3 个远程分支引用；清单保留了删除前的核验结论与 PR 审计入口。其他 4 个旧实验分支仍按各自差异保留，未做整支合并。**
