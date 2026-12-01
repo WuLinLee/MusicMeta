@@ -3,7 +3,7 @@
 > **快照日期：** 2026-12-01  
 > **快照基准：** `main` — `ac9eb6dafd2bd432ec9d6ea836408551bc2cbc7e`（PR #42 合并后）  
 > **快照分支数：** 50 个分支引用，包含 `main`；其中 49 个非 main 分支。  
-> **当前分类：** 40 个与已合并 PR head 对齐的历史分支、2 个开放 PR 分支、7 个旧分支 / 重复引用 / 含未合入提交的过期分支。开放 PR 为 #11（GD Studio 修复）和 #43（本次文档更新，CI 已通过、尚未合并）；PR #41、#42 已合并。  
+> **当前分类：** 40 个与已合并 PR head 对齐的历史分支、2 个开放 PR 分支、7 个旧分支 / 重复引用 / 含未合入提交的过期分支。开放 PR 为 #11（GD Studio 修复）和 #43（本次文档更新；当前分类快照基准为 PR #42 后的 main，最终文档提交需以对应 Actions 结果验收；尚未合并）；PR #41、#42 已合并。  
 > 本文件是时间点快照，不会自动随 GitHub 分支变化；新增、合并、关闭或清理分支后应更新它。
 
 ## 先记住这几条
@@ -108,7 +108,7 @@
 | 分支 | PR | 现状 | 处理建议 |
 |---|---:|---|---|
 | `fix/gdstudio-signature-v1.73` | #11 | 仍开放；修正 GD Studio 签名和 POST 表单协议，PR 还计划升到 1.73 / versionCode 77；与当前 main 存在分叉 | 不要直接合并。先核对当前 Provider 代码与 PR 独有改动，再把必要修复迁移到最新 main，重新跑 CI 和真实音源回归 |
-| `docs/phase-1a-acceptance-and-branch-refresh` | #43 | 本次 README / 架构路线 / 分支清单更新；基于 main `ac9eb6d…`，PR CI run 618 已通过，当前仍是 Draft / 未合并 | 审查最终 head 和统计后标记 Ready 并 squash merge；合并后本分支成为历史分支 |
+| `docs/phase-1a-acceptance-and-branch-refresh` | #43 | 本次 README / 架构路线 / 分支清单更新；基于 main `ac9eb6d…`。run 618 曾通过早期文档 head；分支统计修正后的 head 正由新的 Actions run 验证，当前仍是 Draft / 未合并 | 以最终 head 的 CI 成功结果为准，再标记 Ready 并 squash merge；合并后本分支成为历史分支 |
 
 ### C. 旧基线、重复引用和未完成实验（7 个）
 
