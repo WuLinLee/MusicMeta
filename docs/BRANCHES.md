@@ -3,7 +3,7 @@
 > **快照日期：** 2026-12-01  
 > **快照基准：** `main` — `ac9eb6dafd2bd432ec9d6ea836408551bc2cbc7e`（PR #42 合并后）  
 > **快照分支数：** 50 个分支引用，包含 `main`；其中 49 个非 main 分支。  
-> **当前分类：** 40 个与已合并 PR head 对齐的历史分支、1 个开放 PR 分支、8 个旧分支 / 重复引用 / 含未合入提交的过期分支。唯一开放 PR 为 #11；PR #41、#42、#43 均已合并。  
+> **当前分类：** 41 个与已合并 PR head 对齐的历史分支、1 个开放 PR 分支、7 个旧分支 / 重复引用 / 含未合入提交的过期分支。唯一开放 PR 为 #11；PR #41、#42、#43 均已合并。  
 > 本文件是时间点快照，不会自动随 GitHub 分支变化；新增、合并、关闭或清理分支后应更新它。
 
 ## 先记住这几条
@@ -39,7 +39,7 @@
 
 ## 当前分支总览
 
-### A. 已合并 PR 的历史分支（40 个当前 head）
+### A. 已合并 PR 的历史分支（41 个当前 head）
 
 这些分支的对应 PR 已合并。代码应以 main 为准，分支只供追溯 PR 原始实现和审核记录。
 
@@ -90,6 +90,7 @@
 | 分支 | PR | 已完成主题 |
 |---|---:|---|
 | `docs/branch-inventory` | #35 | README 分支管理入口、完整分支分类、命名规范与清理策略 |
+| `docs/refresh-branch-inventory` | #36 | PR #35 合并后刷新分支快照；当前分支 head 就是 PR #36 已合并的原始 head `6d06097563b318bec7756136df27f2879b85e611`，对应 squash merge commit `7c75826687602d81b01ab738da37bd69ab049e2b` |
 | `docs/phase-1a-acceptance-and-branch-refresh` | #43 | README 架构源码地图、Phase 1A 状态和最新分支快照 |
 
 #### Phase 1A ViewModel / Coordinator / 播放器边界
@@ -109,13 +110,12 @@
 |---|---:|---|---|
 | `fix/gdstudio-signature-v1.73` | #11 | 仍开放；修正 GD Studio 签名和 POST 表单协议，PR 还计划升到 1.73 / versionCode 77；与当前 main 存在分叉 | 不要直接合并。先核对当前 Provider 代码与 PR 独有改动，再把必要修复迁移到最新 main，重新跑 CI 和真实音源回归 |
 
-### C. 旧基线、重复引用和未完成实验（8 个）
+### C. 旧基线、重复引用和未完成实验（7 个）
 
 这些分支不是当前开放功能 PR 的 head。部分已对应关闭或合并的 PR，但远程分支当前指向较旧或新增的提交；不得据此整支合入 main。
 
 | 分支 | 识别结果 | 建议 |
 |---|---|---|
-| `docs/refresh-branch-inventory` | PR #36 的分支；PR 原始工作已合并，但当前分支又包含 2 个未合入的文档提交，相对 main 为 2 ahead / 7 behind，且只改 `docs/BRANCHES.md`。它仍以 PR #35 时的旧快照为基础，不能直接合并 | 保留作历史对照；当前清单已从 main 重新生成。不要把旧文档覆盖回 main |
 | `fix/v1.29-media-card-cleanup` | PR #4 的历史基底；当前 main 相对它只向前推进，没有它独有的后续提交（0 ahead / 229 behind） | 可列入优先清理候选；删除前确认没有外部脚本依赖该分支名 |
 | `work/v1.22-api-settings` | v1.22 API 设置 / 限流的前序分支，后来由 #3 的 v1.23 工作继续；当前 main 已包含其历史（0 ahead / 312 behind） | 可列入优先清理候选；不要把它当作当前 API 实现 |
 | `refactor/phase-1a-local-music-repository` | 已关闭、未合并的 PR #14 分支；当前与 PR #15 已合并的 `...-ci` 分支 SHA 完全相同（compare 为 identical） | 纯重复引用；可列入优先清理候选，保留 #15 作为有效 PR 记录 |
@@ -128,9 +128,8 @@
 
 1. **先处理确定重复 / 已过期的引用：** `refactor/phase-1a-local-music-repository`（与 `...-ci` 完全相同）、`fix/v1.29-media-card-cleanup`、`work/v1.22-api-settings`。它们是远程分支删除候选，但本次没有执行删除。
 2. **保留并审查独有实验：** `fix/v1.31-restore-floating-ui`、`preview/system-lyrics-description`、`refactor/phase-1a-playlist-repository`、`refactor/phase-1a-preview-player-boundary`。不整支合入；先逐文件核对是否还有有价值的改动。
-3. **处理旧文档快照：** `docs/refresh-branch-inventory` 当前含 2 个未合入提交，但仍以旧 main 为基础；本次更新已在新分支从当前 main 重写，不应 cherry-pick 整个旧分支。
-4. **单独决策 PR #11：** 它不是当前 Phase 1A 工作的一部分，必须解决旧 base 和音源回归验证问题后再合并或关闭。
-5. **对已合并 PR 的 39 个当前 head 分支：** 可在启用自动删除或完成确认后统一清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
-6. **以后每次合并：** 核对 PR 合并状态和 main CI 后删除普通工作分支；只有明确需要维护的长期分支才保留，并在本清单说明原因。
+3. **单独决策 PR #11：** 它不是当前 Phase 1A 工作的一部分，必须解决旧 base 和音源回归验证问题后再合并或关闭。
+4. **对已合并 PR 的 41 个当前 head 分支：** 可在启用自动删除或完成确认后统一清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
+5. **以后每次合并：** 核对 PR 合并状态和 main CI 后删除普通工作分支；只有明确需要维护的长期分支才保留，并在本清单说明原因。
 
 **本次没有删除任何分支。** 当前先完成识别、分类、命名规范和清理候选标注；远程分支删除会改变仓库引用，应该在逐项确认后另行执行。
