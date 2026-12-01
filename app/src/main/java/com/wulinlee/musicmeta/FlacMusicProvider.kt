@@ -87,7 +87,7 @@ internal fun formatFlacSiteHtmlResponseError(body: String): String =
     if (isFlacSiteHtmlResponse(body)) {
         "下载站返回了 SafeLine 访问验证页面（HTTP 200 HTML），并非搜索结果。可打开下载站页面，让 WebView 自动获取会话后重试。"
     } else {
-        "下载站接口返回 HTML 而不是 JSON；这不是已确认的验证码页面，可能是站点返回首页或接口异常。"
+        "下载站接口返回 HTML 而不是 JSON；未检测到访问拦截标记，可能是接口重定向到首页或站点异常。"
     }
 
 internal fun flacSiteCookieHeaderForRequest(cookieHeader: String?): String? =
