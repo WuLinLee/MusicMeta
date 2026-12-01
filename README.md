@@ -240,7 +240,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 - 如果本地歌词格式无法可靠识别原文与译文，应用保留原始歌词文本而不擅自丢弃内容；没有可用时间轴的译文无法同步时，回退显示其第一行。
 - 收起歌词栏后，歌词卡片窗口会被移除；封面仍可拖动，上下侧键仍可点击，卡片原本覆盖的透明区域会让出给后方应用。
 
-播放进度仍由 MainActivity 提供唯一时间轴，悬浮服务不另行递增进度。当前试听播放器仍由 Activity 持有；这不是独立的持久后台播放架构。**CI 成功不代表已经完成真实设备端到端验收**，尤其应在设备上核验展开歌词栏双向拖动、透明背景和进度轨道、上一首/下一首是否保持原歌单、长按 5 秒彻底关闭以及画圈定位。
+播放进度仍由 MainActivity 提供唯一时间轴，悬浮服务不另行递增进度。试听播放器对象仍由 Activity 持有，但通过 `PreviewPlayer` 接口调用 Android adapter；这不是独立的持久后台播放架构。**CI 成功不代表已经完成真实设备端到端验收**，尤其应在设备上核验展开歌词栏双向拖动、透明背景和进度轨道、上一首/下一首是否保持原歌单、长按 5 秒彻底关闭以及画圈定位。
 
 
 ## 技术架构与源码地图
@@ -259,6 +259,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `LocalMusicViewModel.kt` | 本地曲库快照、扫描状态和扫描结果事件；系统权限与 SAF 目录选择仍由 Activity 处理 |
 | `MusicSearchViewModel.kt` | 候选列表、搜索 loading、请求取消和过期结果隔离 |
 | `DownloadViewModel.kt` | 下载状态、音源 URL 解析、HTTP(S) URL 校验和下载结果一次性事件 |
+| `DownloadCoordinator.kt` / `AndroidDownloadWorkflowDataSource.kt` | 协调下载各阶段，并将 Android Context、IO、MediaStore / SAF 操作放入适配层 |
 | `DownloadCoordinator.kt` | 下载阶段编排；组合现有下载、元数据、标签、歌词、文件夹解析与媒体发布组件 |
 | `PreviewPlayer.kt` | `PreviewPlayer` 接口、Factory 和 `MediaPlayer` Android adapter；不拥有播放队列或服务生命周期 |
 | `GdStudioApiClient.kt` | GD Studio 服务端时间、签名版本、请求签名、主机切换和错误处理 |
