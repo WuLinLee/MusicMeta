@@ -277,7 +277,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
     private fun requireHiCnCookieReady(cookie: String?): String? {
         if (!hasRequiredFlacSiteCookies(cookie)) {
             throw IOException(
-                "下载站验证 Cookie 尚未就绪：需要非空的 sl-session 和 sl_jwt_session。请打开下方下载站验证页，等待页面完成验证后重试；sl_jwt_sign 允许为空。",
+                "下载站会话 Cookie 尚未就绪：当前网页会话未提供非空的 sl-session 和 sl_jwt_session。网页正常打开也可能暂时没有生成这两个 Cookie；请等待页面加载后重试。sl_jwt_sign 允许为空。",
             )
         }
         return cookie
