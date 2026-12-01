@@ -44,9 +44,16 @@ internal object GdStudioApiClient {
         try {
             return executePublicRequest(client, params, ttlMillis)
         } catch (error: IOException) {
-            // Do not multiply a public API rate limit by retrying the same service through
-            // another hostname. A later user-initiated search can try again.
+            // Do not multiply a public API rate limit or a confirmed gateway outage by
+            // retrying the same service through legacy signed hosts. Those hosts have
+            // already returned 401/timeouts on device and only add delay to a 5xx failure.
             if (isRateLimitError(error)) throw error
+            if (isTemporaryServerError(error)) {
+                throw IOException(
+                    "GD Studio 公开接口暂时不可用（${extractHttpStatus(error)}）；已停止无效的备用接口重试，请稍后再试。",
+                    error,
+                )
+            }
             publicError = error
         }
 
@@ -177,6 +184,14 @@ internal object GdStudioApiClient {
         }
         return body
     }
+
+    internal fun isTemporaryServerError(error: IOException): Boolean =
+        Regex("""HTTP 5\d{2}""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(error.message.orEmpty())
+
+    private fun extractHttpStatus(error: IOException): String =
+        Regex("""HTTP 5\d{2}""", RegexOption.IGNORE_CASE)
+            .find(error.message.orEmpty())?.value ?: "5xx"
 
     private fun isRateLimitError(error: IOException): Boolean {
         val message = buildString {
