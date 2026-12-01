@@ -92,6 +92,29 @@ class MusicSourceConfigTest {
     }
 
     @Test
+    fun hiCnWarmupCookiesMergeSetCookiePairsAndReplaceExistingValues() {
+        val merged = mergeFlacSiteCookieHeader(
+            "sl-session=old; keep=one",
+            listOf(
+                "sl-session=new; Path=/; Secure; HttpOnly",
+                "sl-jwt=fresh; Path=/; SameSite=Lax",
+                "keep=; Path=/",
+            ),
+        )
+
+        assertEquals("sl-session=new; sl-jwt=fresh", merged)
+    }
+
+    @Test
+    fun hiCnWarmupKeepsOriginalCookieWhenServerSetsNothing() {
+        assertEquals(
+            "sl-session=existing",
+            mergeFlacSiteCookieHeader("sl-session=existing", emptyList()),
+        )
+        assertEquals(null, mergeFlacSiteCookieHeader(null, emptyList()))
+    }
+
+    @Test
     fun flacApiBusinessErrorDistinguishesHttpAndApiLayers() {
         val message = formatFlacSiteApiError(-1, "接口请求失败", "下载地址解析")
         assertTrue(message.orEmpty().contains("HTTP 2xx"))
