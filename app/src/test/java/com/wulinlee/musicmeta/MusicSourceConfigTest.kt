@@ -117,7 +117,9 @@ class MusicSourceConfigTest {
     fun hiCnRecognizesOnlyExplicitSafeLineHtmlChallenges() {
         assertTrue(isFlacSiteHtmlResponse("""<!doctype html><html><title>SafeLine</title></html>"""))
         assertTrue(isFlacSiteHtmlResponse("""<html><body>captcha challenge</body></html>"""))
+        assertTrue(isFlacSiteHtmlDocument("""<html><body>Welcome to the site</body></html>"""))
         assertFalse(isFlacSiteHtmlResponse("""<html><body>Welcome to the site</body></html>"""))
+        assertFalse(isFlacSiteHtmlDocument("""{"code":0,"data":{"list":[]}}"""))
         assertFalse(isFlacSiteHtmlResponse("""{"code":0,"data":{"list":[]}}"""))
         assertTrue(formatFlacSiteHtmlResponseError("""<html><body>Welcome</body></html>""")
             .contains("不是已确认的验证码页面"))
