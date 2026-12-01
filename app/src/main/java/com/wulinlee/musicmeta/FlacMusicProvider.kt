@@ -256,12 +256,12 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                 .newCall(request)
                 .execute()
                 .use { response ->
-                if (response.code == 468) {
-                    throw IOException("下载站访问验证未通过（HTTP 468）。请先在下方网页中完成验证，再重新搜索。")
+                    if (response.code == 468) {
+                        throw IOException("下载站访问验证未通过（HTTP 468）。请先在下方网页中完成验证，再重新搜索。")
+                    }
+                    if (!response.isSuccessful) return cookie
+                    mergeFlacSiteCookieHeader(cookie, response.headers("Set-Cookie"))
                 }
-                if (!response.isSuccessful) return cookie
-                mergeFlacSiteCookieHeader(cookie, response.headers("Set-Cookie"))
-            }
         } catch (error: IOException) {
             if (error.message.orEmpty().contains("HTTP 468")) throw error
             // A warm-up is best-effort. Preserve the original cookie and let the AJAX request
