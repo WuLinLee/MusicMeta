@@ -102,6 +102,25 @@ class MusicSourceConfigTest {
     }
 
     @Test
+    fun hiCnCanAttemptAjaxWithoutExplicitSessionCookies() {
+        assertFalse(hasRequiredFlacSiteCookies(null))
+        assertFalse(hasRequiredFlacSiteCookies(""))
+        // Missing browser cookies are not themselves evidence that the public AJAX endpoint
+        // requires a challenge; the HTTP/API response determines that.
+        assertFalse(isFlacSiteHtmlResponse("""<html><body>normal site home page</body></html>"""))
+    }
+
+    @Test
+    fun hiCnRecognizesOnlyExplicitSafeLineHtmlChallenges() {
+        assertTrue(isFlacSiteHtmlResponse("""<!doctype html><html><title>SafeLine</title></html>"""))
+        assertTrue(isFlacSiteHtmlResponse("""<html><body>captcha challenge</body></html>"""))
+        assertFalse(isFlacSiteHtmlResponse("""<html><body>Welcome to the site</body></html>"""))
+        assertFalse(isFlacSiteHtmlResponse("""{"code":0,"data":{"list":[]}}"""))
+        assertTrue(formatFlacSiteHtmlResponseError("""<html><body>Welcome</body></html>""")
+            .contains("不是已确认的验证码页面"))
+    }
+
+    @Test
     fun gdStudioRequestBudgetAllowsFortyFiveThenExpiresOldRequests() {
         val budget = GdStudioRequestWindowBudget(maximumRequests = 2, windowMillis = 1_000L)
         assertTrue(budget.tryAcquire(0L))
