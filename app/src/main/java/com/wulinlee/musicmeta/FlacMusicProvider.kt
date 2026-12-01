@@ -68,6 +68,24 @@ internal fun hasRequiredFlacSiteCookies(cookieHeader: String?): Boolean {
         !cookies["sl_jwt_session"].isNullOrBlank()
 }
 
+/** True only for HTML responses carrying recognizable SafeLine / challenge markers. */
+internal fun isFlacSiteHtmlResponse(body: String): Boolean {
+    val trimmed = body.trimStart()
+    if (!trimmed.startsWith("<!doctype html", ignoreCase = true) &&
+        !trimmed.startsWith("<html", ignoreCase = true)
+    ) return false
+    val sample = body.take(64 * 1024).lowercase()
+    return listOf("safeline", "sl-challenge", "sl_challenge", "captcha", "人机验证", "访问验证")
+        .any(sample::contains)
+}
+
+internal fun formatFlacSiteHtmlResponseError(body: String): String =
+    if (isFlacSiteHtmlResponse(body)) {
+        "下载站返回了 SafeLine 访问验证页面（HTTP 200 HTML），并非搜索结果。可打开下载站页面，让 WebView 自动获取会话后重试。"
+    } else {
+        "下载站接口返回 HTML 而不是 JSON；这不是已确认的验证码页面，可能是站点返回首页或接口异常。"
+    }
+
 /** Merge Set-Cookie response pairs into the WebView Cookie header without copying attributes. */
 internal fun mergeFlacSiteCookieHeader(
     existingCookie: String?,
@@ -271,25 +289,19 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
     private var hiCnCookieWarmupEntry: HiCnCookieWarmupEntry? = null
 
     /**
-     * Some clients establish the SafeLine session by visiting the site home page before AJAX.
-     * Reuse that browser-issued session, merge only Set-Cookie pairs, and never solve challenges.
+     * Warm up the public site when practical and reuse any browser-issued session cookies.
+     *
+     * Do not require SafeLine cookies before calling the AJAX API: other working clients
+     * send the same POST endpoints with Origin/Referer and no explicit Cookie header.
+     * The API response, not a missing-cookie guess, decides whether a challenge is present.
      */
-    private fun requireHiCnCookieReady(cookie: String?): String? {
-        if (!hasRequiredFlacSiteCookies(cookie)) {
-            throw IOException(
-                "下载站会话 Cookie 尚未就绪：当前网页会话未提供非空的 sl-session 和 sl_jwt_session。网页正常打开也可能暂时没有生成这两个 Cookie；请等待页面加载后重试。sl_jwt_sign 允许为空。",
-            )
-        }
-        return cookie
-    }
-
     @Synchronized
     private fun prepareHiCnCookie(cookie: String?, userAgent: String): String? {
         val inputCookie = cookie.orEmpty()
         val now = System.nanoTime() / 1_000_000L
         hiCnCookieWarmupEntry?.let { cached ->
             if (cached.inputCookie == inputCookie && now < cached.expiresAtElapsedMs) {
-                return requireHiCnCookieReady(cached.resultCookie)
+                return cached.resultCookie
             }
         }
 
@@ -312,25 +324,24 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                 .execute()
                 .use { response ->
                     if (response.code == 468) {
-                        throw IOException("下载站访问验证未通过（HTTP 468）。请先在下方网页中完成验证，再重新搜索。")
+                        throw IOException("下载站要求 SafeLine 访问验证（HTTP 468）。请打开下载站页面并按站点提示操作。")
                     }
-                    if (!response.isSuccessful) return requireHiCnCookieReady(cookie)
-                    mergeFlacSiteCookieHeader(cookie, response.headers("Set-Cookie"))
+                    if (!response.isSuccessful) cookie
+                    else mergeFlacSiteCookieHeader(cookie, response.headers("Set-Cookie"))
                 }
         } catch (error: IOException) {
             if (error.message.orEmpty().contains("HTTP 468")) throw error
-            // A warm-up is best-effort. Preserve the original cookie and let the AJAX request
-            // produce the authoritative error rather than masking it with a homepage outage.
-            return requireHiCnCookieReady(cookie)
+            // Homepage warm-up is best-effort. A normal AJAX request must still be attempted
+            // even when the homepage does not issue cookies or is temporarily unavailable.
+            cookie
         }
 
-        val readyCookie = requireHiCnCookieReady(preparedCookie)
         hiCnCookieWarmupEntry = HiCnCookieWarmupEntry(
             inputCookie = inputCookie,
-            resultCookie = readyCookie,
-            expiresAtElapsedMs = now + 5 * 60 * 1000L,
+            resultCookie = preparedCookie,
+            expiresAtElapsedMs = now + 60 * 1000L,
         )
-        return readyCookie
+        return preparedCookie
     }
 
     private fun searchGdStudioCandidates(
@@ -914,10 +925,8 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
 
     private fun executeJson(request: Request): String {
         val body = executeBody(request)
-        if (body.trimStart().startsWith("<!doctype html", true) ||
-            body.trimStart().startsWith("<html", true)
-        ) {
-            throw IOException("下载站返回了网页验证页面而不是 JSON。请先在下方网页中完成验证，再重试。")
+        if (isFlacSiteHtmlResponse(body)) {
+            throw IOException(formatFlacSiteHtmlResponseError(body))
         }
         return body
     }
