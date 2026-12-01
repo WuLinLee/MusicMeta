@@ -121,8 +121,10 @@ class MusicSourceConfigTest {
         assertFalse(isFlacSiteHtmlResponse("""<html><body>Welcome to the site</body></html>"""))
         assertFalse(isFlacSiteHtmlDocument("""{"code":0,"data":{"list":[]}}"""))
         assertFalse(isFlacSiteHtmlResponse("""{"code":0,"data":{"list":[]}}"""))
-        assertTrue(formatFlacSiteHtmlResponseError("""<html><body>Welcome</body></html>""")
-            .contains("不是已确认的验证码页面"))
+        val normalHtmlMessage = formatFlacSiteHtmlResponseError("""<html><body>Welcome</body></html>""")
+        assertTrue(normalHtmlMessage.contains("未检测到访问拦截标记"))
+        assertFalse(normalHtmlMessage.contains("验证码"))
+        assertFalse(normalHtmlMessage.contains("SafeLine"))
     }
 
     @Test
