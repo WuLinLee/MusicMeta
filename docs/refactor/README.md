@@ -72,7 +72,7 @@
 - **已合入 main（PR #41）：** 把 DownloadViewModel 接入 Activity；网站下载和音源候选下载统一进入 ViewModel，页面不再编排完整下载流程或重复启动 URL 解析协程。保留 GD Studio 与 hi.cn 的 Cookie / Referer 隔离、音质映射、解析失败时保留候选面板及下载状态文案。失败测试中移除了 Throwable 引用身份断言，改为断言异常类型 / 消息、工作流未启动及 loading 复位。
 - **已合入 main（PR #42）：** 新增 `PreviewPlayer` / `PreviewPlayerFactory` 和 `AndroidPreviewPlayer` adapter；MainActivity 不再直接引用或实例化 Android `MediaPlayer` 类型。Adapter 仍一对一委托给 MediaPlayer；本次没有迁移播放队列、generation、进度时间轴、悬浮窗或 MediaSession 生命周期，也没有迁移 Media3。
 - **已合入 main（PR #41 CI run 611、PR #42 CI run 613）：** 两个 PR 的 `:app:testDebugUnitTest`、`:app:assembleRelease`、APK 对齐 / 签名 / 包信息检查和 Artifact 上传均成功。两次 CI 均因未配置长期签名 Secrets 使用临时签名证书；对应工件仅用于构建验证，不代表可无缝覆盖安装正式签名版本。
-- **MainActivity 当前剩余职责：** Compose 页面组成、用户输入 / 选择 / 分页 / 筛选 / 滚动等 UI 状态；Android 权限、SAF 目录选择与持久 URI 授权；试听曲目、播放队列、queued-next、播放状态 / 进度以及 FloatingMiniPlayerService / MediaPlaybackService 的状态桥接。试听 URL / 本地 URI 播放通过 `PreviewPlayer` 接口调用 Android adapter。Activity 不再直接执行下载网络请求，也不再负责下载工作流阶段编排。
+- **MainActivity 当前剩余职责：** Compose 页面组成、用户输入 / 选择 / 分页 / 筛选 / 滚动等 UI 状态；Android 权限、SAF 目录选择与持久 URI 授权；WebView 站点验证；试听曲目、播放队列、queued-next、播放状态 / 进度以及 FloatingMiniPlayerService / MediaPlaybackService 的状态桥接。试听 URL / 本地 URI 播放通过 `PreviewPlayer` 接口调用 Android adapter。Activity 不再直接执行下载网络请求，也不再负责下载工作流阶段编排。
 - **刻意不在 Phase 1A 搬迁：** 不把试听队列和播放世代迁入新 ViewModel，不改播放服务、三窗口悬浮窗、MediaSessionCompat 或后台播放架构；这些变化会涉及生命周期和用户可见行为，应另立阶段和回归计划。
 - **Phase 1A 最终验收仍有外部待确认项：** PR CI 已通过，但当前可用 GitHub 查询连接器只返回 PR 触发的 workflow runs，无法确认 PR #41 / #42 合并后 `main` push workflow 的最终结论；真实 Android 设备上的 MediaPlayer 网络 / 本地 URI 播放、SAF / MediaStore 下载发布、标签 / sidecar 和悬浮窗交互也尚未取得实测结果。因此只能说代码切片已合入并通过各自 PR CI，不能把整个 Phase 1A 标成全部验收完成。
 
