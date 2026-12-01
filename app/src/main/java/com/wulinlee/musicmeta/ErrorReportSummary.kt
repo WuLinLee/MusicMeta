@@ -28,21 +28,21 @@ private fun selectReportCause(error: Throwable): Throwable {
 
     // Prefer the deepest HTTP failure so UI wrappers from search / preview share one entry.
     return chain.lastOrNull {
-        Regex("""\\bHTTP\\s+\\d{3}\\b""", RegexOption.IGNORE_CASE)
+        Regex("""\bHTTP\s+\d{3}\b""", RegexOption.IGNORE_CASE)
             .containsMatchIn(it.message.orEmpty())
     } ?: chain.lastOrNull { !it.message.isNullOrBlank() } ?: error
 }
 
 private fun sanitizeReportMessage(value: String): String =
-    value.replace(Regex("""(?i)https?://\\S+"""), "<URL已隐藏>")
+    value.replace(Regex("""(?i)https?://\S+"""), "<URL已隐藏>")
         .replace(
-            Regex("""(?i)(cookie|authorization|token|api[_-]?key|signature|sign)\\s*[:=]\\s*[^\\s,;]+"""),
+            Regex("""(?i)(cookie|authorization|token|api[_-]?key|signature|sign)\s*[:=]\s*[^\s,;]+"""),
             "<敏感字段已隐藏>",
         )
-        .replace(Regex("""(?i)([?&](?:s|sign|signature|token|key)=)[^&\\s]+""")) {
+        .replace(Regex("""(?i)([?&](?:s|sign|signature|token|key)=)[^&\s]+""")) {
             it.groupValues[1] + "<已隐藏>"
         }
-        .replace(Regex("""[\\r\\n\\t]+"""), " ")
+        .replace(Regex("""[\r\n\t]+"""), " ")
         .trim()
         .take(360)
 
