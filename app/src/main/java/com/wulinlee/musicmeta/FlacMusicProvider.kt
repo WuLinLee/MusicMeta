@@ -65,7 +65,8 @@ internal fun mergeFlacSiteCookieHeader(
         if (separator <= 0) return@forEach
         val name = part.substring(0, separator).trim()
         val value = part.substring(separator + 1).trim()
-        if (name.isNotBlank() && value.isNotBlank()) cookies[name] = value
+        // An empty cookie value is still a cookie (for example, sl_jwt_sign=).
+        if (name.isNotBlank()) cookies[name] = value
     }
     setCookieHeaders.forEach { header ->
         val pair = header.substringBefore(';').trim()
@@ -74,11 +75,29 @@ internal fun mergeFlacSiteCookieHeader(
         val name = pair.substring(0, separator).trim()
         val value = pair.substring(separator + 1).trim()
         if (name.isBlank()) return@forEach
-        if (value.isBlank()) cookies.remove(name) else cookies[name] = value
+        if (isExpiredFlacSetCookie(header)) cookies.remove(name) else cookies[name] = value
     }
     return cookies.entries.joinToString("; ") { (name, value) -> "$name=$value" }
         .takeIf(String::isNotBlank)
 }
+
+/** Only explicit Max-Age / Expires directives remove a cookie during Set-Cookie merging. */
+private fun isExpiredFlacSetCookie(header: String): Boolean =
+    header.split(';').drop(1).any { rawAttribute ->
+        val attribute = rawAttribute.trim()
+        when {
+            attribute.startsWith("max-age=", ignoreCase = true) ->
+                attribute.substringAfter('=').trim().toLongOrNull()?.let { it <= 0L } == true
+            attribute.startsWith("expires=", ignoreCase = true) ->
+                runCatching {
+                    java.time.ZonedDateTime.parse(
+                        attribute.substringAfter('=').trim(),
+                        java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
+                    ).toInstant().isBefore(java.time.Instant.now())
+                }.getOrDefault(false)
+            else -> false
+        }
+    }
 
 /** Short-lived, bounded cache for direct URLs returned by flac.music.hi.cn. */
 internal object FlacSiteDownloadUrlCache {
