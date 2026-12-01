@@ -4,7 +4,7 @@
 >
 > **Phase 0 原始基线（历史记录，非当前 main）：** MusicMeta 1.72 · `versionCode = 76` · commit `911fedab8d4e3e858179ce618c467c0e8176ea29`。
 >
-> **当前 main：** `159464d8b946e4987c08258deaaba319ed1d033e`（2026-12-01，PR #43 合并后）。PR #43 只更新文档，没有改变应用代码；本次架构盘点所依据的应用代码仍为 `ac9eb6dafd2bd432ec9d6ea836408551bc2cbc7e`（PR #42 合并后），应用版本为 1.72 / `versionCode = 76`。下方 Phase 1A 只将已合并进 main 的工作标记为完成；代码实施与真机 / 合并后 main CI 验收分开说明。
+> **本次文档核对基线 main：** `d1f7ef34a885a0291a8c605dfad41a708836fa44`（2026-12-01，PR #46 合并后、PR #45 文档更新前）。PR #43 / #44 仅更新文档；PR #46 仅新增 GD Studio 镜像 host 签名单元测试，均未改变生产代码。本次架构盘点所依据的生产代码仍为 `ac9eb6dafd2bd432ec9d6ea836408551bc2cbc7e`（PR #42 合并后），应用版本为 1.72 / `versionCode = 76`。下方 Phase 1A 只将已合并进 main 的工作标记为完成；代码实施与真机验收分开说明。
 
 ## 目标
 
@@ -74,9 +74,10 @@
 - **已合入 main（PR #41 CI run 611、PR #42 CI run 613）：** 两个 PR 的 `:app:testDebugUnitTest`、`:app:assembleRelease`、APK 对齐 / 签名 / 包信息检查和 Artifact 上传均成功。两次 CI 均因未配置长期签名 Secrets 使用临时签名证书；对应工件仅用于构建验证，不代表可无缝覆盖安装正式签名版本。
 - **MainActivity 当前剩余职责：** Compose 页面组成、用户输入 / 选择 / 分页 / 筛选 / 滚动等 UI 状态；Android 权限、SAF 目录选择与持久 URI 授权；WebView 站点验证；试听曲目、播放队列、queued-next、播放状态 / 进度以及 FloatingMiniPlayerService / MediaPlaybackService 的状态桥接。试听 URL / 本地 URI 播放通过 `PreviewPlayer` 接口调用 Android adapter。Activity 不再直接执行下载网络请求，也不再负责下载工作流阶段编排。
 - **刻意不在 Phase 1A 搬迁：** 不把试听队列和播放世代迁入新 ViewModel，不改播放服务、三窗口悬浮窗、MediaSessionCompat 或后台播放架构；这些变化会涉及生命周期和用户可见行为，应另立阶段和回归计划。
-- **Phase 1A 最终验收仍有外部待确认项：** PR CI 已通过，但当前可用 GitHub 查询连接器只返回 PR 触发的 workflow runs，无法确认 PR #41 / #42 合并后 `main` push workflow 的最终结论；真实 Android 设备上的 MediaPlayer 网络 / 本地 URI 播放、SAF / MediaStore 下载发布、标签 / sidecar 和悬浮窗交互也尚未取得实测结果。因此只能说代码切片已合入并通过各自 PR CI，不能把整个 Phase 1A 标成全部验收完成。
+- **PR 与 main push CI 已核实：** PR #41（PR CI run 611、main push run 612）、PR #42（PR CI run 613、main push run 614）的单测、Release 构建、APK 对齐 / 签名 / 包信息检查与工件上传均成功；PR #43 的 main push run 622、PR #44 的文档 main push run 624、PR #46 的 PR CI run 626 与合并后 main push run 628 也成功。PR #43 / #44 仅改文档，PR #46 仅新增测试，没有改变生产代码。临时签名工件仅用于构建验证，不能保证覆盖正式签名安装。
+- **Phase 1A 仍未全部验收：** 真实 Android 设备上的 MediaPlayer 网络 / 本地 URI 播放、SAF / MediaStore 下载发布、标签 / sidecar 和悬浮窗交互仍未取得实测结果。CI 成功不能替代这些真机回归。
 
-**Phase 1A 实施状态：代码职责拆分切片已完成并合入 main；完整验收状态仍待合并后 main CI 与真实设备回归。**
+**Phase 1A 实施状态：代码职责拆分切片已完成并合入 main；PR CI 与合并后 main push CI 均已通过，完整验收仍待真实设备回归。**
 
 ### Phase 1B — Material 3 设计系统与导航骨架
 
