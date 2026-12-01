@@ -76,7 +76,7 @@ internal fun isFlacSiteHtmlResponse(body: String): Boolean {
     ) return false
     val sample = body.take(64 * 1024).lowercase()
     return listOf("safeline", "sl-challenge", "sl_challenge", "captcha", "人机验证", "访问验证")
-        .any(sample::contains)
+        .any { marker -> sample.contains(marker) }
 }
 
 internal fun formatFlacSiteHtmlResponseError(body: String): String =
@@ -302,6 +302,14 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
     private fun prepareHiCnCookie(cookie: String?, userAgent: String): String? {
         val inputCookie = cookie.orEmpty()
         val now = System.nanoTime() / 1_000_000L
+        if (inputCookie.isBlank()) {
+            hiCnCookieWarmupEntry = HiCnCookieWarmupEntry(
+                inputCookie = inputCookie,
+                resultCookie = null,
+                expiresAtElapsedMs = now + 60 * 1000L,
+            )
+            return null
+        }
         hiCnCookieWarmupEntry?.let { cached ->
             if (cached.inputCookie == inputCookie && now < cached.expiresAtElapsedMs) {
                 return cached.resultCookie
