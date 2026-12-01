@@ -36,6 +36,32 @@ class GdStudioApiTest {
     }
 
     @Test
+    fun mirrorHostSignatureUsesTheConfiguredMirrorHost() {
+        val params = linkedMapOf(
+            "types" to "search",
+            "source" to "netease",
+            "name" to "涙が ほお&x",
+            "count" to "20",
+            "pages" to "1",
+        )
+        val primary = GdStudioApiClient.buildSignedUrl(
+            GdStudioApiClient.PRIMARY_HOST,
+            params,
+            "1793255432",
+        )
+        val mirror = GdStudioApiClient.buildSignedUrl(
+            "music.gdstudio.org",
+            params,
+            "1793255432",
+        )
+
+        assertEquals("9ACA8505", primary.queryParameter("s"))
+        assertEquals("music.gdstudio.org", mirror.host)
+        assertEquals("C13C1E6F", mirror.queryParameter("s"))
+        assertNotEquals(primary.queryParameter("s"), mirror.queryParameter("s"))
+    }
+
+    @Test
     fun signatureRejectionRetriesOnlyWhenVersionOrTimeBucketChanged() {
         assertEquals(
             false,
