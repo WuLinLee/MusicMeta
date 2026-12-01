@@ -54,7 +54,7 @@ internal fun flacSiteSongId(song: JSONObject): String =
 internal fun flacSiteSongId(song: Map<String, String?>): String =
     song["id"].orEmpty().ifBlank { song["rid"].orEmpty() }.ifBlank { song["songid"].orEmpty() }
 
-/** The hi.cn AJAX endpoints require both session cookies; sl_jwt_sign may legitimately be empty. */
+/** Check for the two browser session cookies; sl_jwt_sign may legitimately be empty. */
 internal fun hasRequiredFlacSiteCookies(cookieHeader: String?): Boolean {
     val cookies = linkedMapOf<String, String>()
     cookieHeader.orEmpty().split(';').forEach { part ->
@@ -68,12 +68,16 @@ internal fun hasRequiredFlacSiteCookies(cookieHeader: String?): Boolean {
         !cookies["sl_jwt_session"].isNullOrBlank()
 }
 
+/** True when the API body is an HTML document rather than JSON. */
+internal fun isFlacSiteHtmlDocument(body: String): Boolean {
+    val trimmed = body.trimStart().removePrefix("\uFEFF").trimStart()
+    return trimmed.startsWith("<!doctype html", ignoreCase = true) ||
+        trimmed.startsWith("<html", ignoreCase = true)
+}
+
 /** True only for HTML responses carrying recognizable SafeLine / challenge markers. */
 internal fun isFlacSiteHtmlResponse(body: String): Boolean {
-    val trimmed = body.trimStart()
-    if (!trimmed.startsWith("<!doctype html", ignoreCase = true) &&
-        !trimmed.startsWith("<html", ignoreCase = true)
-    ) return false
+    if (!isFlacSiteHtmlDocument(body)) return false
     val sample = body.take(64 * 1024).lowercase()
     return listOf("safeline", "sl-challenge", "sl_challenge", "captcha", "人机验证", "访问验证")
         .any { marker -> sample.contains(marker) }
@@ -933,7 +937,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
 
     private fun executeJson(request: Request): String {
         val body = executeBody(request)
-        if (isFlacSiteHtmlResponse(body)) {
+        if (isFlacSiteHtmlDocument(body)) {
             throw IOException(formatFlacSiteHtmlResponseError(body))
         }
         return body
