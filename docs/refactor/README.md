@@ -77,7 +77,7 @@
 - **PR 与 main push CI 已核实：** PR #41（PR CI run 611、main push run 612）、PR #42（PR CI run 613、main push run 614）的单测、Release 构建、APK 对齐 / 签名 / 包信息检查与工件上传均成功；PR #43 的 main push run 622、PR #44 的文档 main push run 624 也成功。PR #43 / #44 仅改文档，没有改变应用代码。临时签名工件仅用于构建验证，不能保证覆盖正式签名安装。
 - **Phase 1A 仍未全部验收：** 真实 Android 设备上的 MediaPlayer 网络 / 本地 URI 播放、SAF / MediaStore 下载发布、标签 / sidecar 和悬浮窗交互仍未取得实测结果。CI 成功不能替代这些真机回归。
 
-**Phase 1A 实施状态：代码职责拆分切片已完成并合入 main；完整验收状态仍待合并后 main CI 与真实设备回归。**
+**Phase 1A 实施状态：代码职责拆分切片已完成并合入 main；PR CI 与合并后 main push CI 均已通过，完整验收仍待真实设备回归。**
 
 ### Phase 1B — Material 3 设计系统与导航骨架
 
