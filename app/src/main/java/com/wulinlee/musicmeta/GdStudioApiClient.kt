@@ -46,7 +46,7 @@ internal object GdStudioApiClient {
         } catch (error: IOException) {
             // Do not multiply a public API rate limit by retrying the same service through
             // another hostname. A later user-initiated search can try again.
-            if (error.message.orEmpty().contains("HTTP 429")) throw error
+            if (isRateLimitError(error)) throw error
             publicError = error
         }
 
@@ -176,6 +176,17 @@ internal object GdStudioApiClient {
             )
         }
         return body
+    }
+
+    private fun isRateLimitError(error: IOException): Boolean {
+        val message = buildString {
+            append(error.message.orEmpty())
+            error.cause?.message?.let { append(' ').append(it) }
+        }
+        return message.contains("HTTP 429", ignoreCase = true) ||
+            message.contains("rate limit", ignoreCase = true) ||
+            message.contains("too many requests", ignoreCase = true) ||
+            message.contains("请求过于频繁")
     }
 
     private fun isSignatureRejection(error: IOException): Boolean {
