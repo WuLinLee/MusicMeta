@@ -136,7 +136,7 @@
 | `backup/phase-1a-source-f85621e` | 源码快照 | 精确指向 1.72-debug 构建提交 `f85621e`；完整 Git tree SHA 与构建提交一致 | 只读保留，不在其上继续开发 |
 | `backup/phase-1a-final` | Release `v1.73` | 独立正式发布快照，head `34efc5bb`，tag `v1.73` 指向同一提交 | 只读保留，不在其上继续开发 |
 | `refactor/phase-1b-navigation-skeleton` | PR #49 开放；当前 head `c2f0961` | Navigation Compose 单路由骨架；完整旧界面仍是唯一 destination | 保留；PR #49 以 PR #48 为 base |
-| `refactor/phase-1b-local-content-boundary` | PR #50 开放；当前 head `306d1b9` | 将本地曲库 LazyList 内容抽离为独立 UI 文件；状态仍由 MusicMetaApp 持有 | 保留；PR #50 以 PR #49 为 base |
+| `refactor/phase-1b-local-content-boundary` | PR #50 开放；当前 head `a2dbab6` | 将本地曲库 LazyList 内容抽离为独立 UI 文件；状态仍由 MusicMetaApp 持有 | 保留；PR #50 以 PR #49 为 base |
 
 ### E. 已合并历史分支的清理建议
 
