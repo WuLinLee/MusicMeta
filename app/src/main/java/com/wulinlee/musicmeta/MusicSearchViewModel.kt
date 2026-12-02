@@ -91,7 +91,9 @@ internal class MusicSearchViewModel(
     }
 
     private companion object {
-        const val MAX_RESULTS = 8
+        // GD Studio searches 20 rows. Keep the complete first page so exact source-ID matches
+        // near the end are not discarded before the playlist matcher can inspect them.
+        const val MAX_RESULTS = 20
     }
 }
 

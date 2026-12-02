@@ -958,14 +958,15 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             fallbackKeyword = track.title,
                         ),
                     ).await()
-                    if (playFirstMatch && results.isNotEmpty()) {
-                        playPreviewRef.value(results.first())
-                        status = "正在播放《" + track.title + "》的第一个匹配音源。"
+                    val match = bestFlacTrackMatch(track, results)
+                    if (playFirstMatch && match != null) {
+                        playPreviewRef.value(match.song)
+                        status = "正在播放《" + track.title + "》的匹配版本（" + match.basis.label + "）。"
                     } else {
-                        status = if (results.isEmpty()) {
-                            "没有找到匹配音源。可以切换音源，或检查歌名后重试。"
-                        } else {
-                            "找到 " + results.size + " 个候选版本，请核对歌手和专辑后下载。"
+                        status = when {
+                            results.isEmpty() -> "没有找到匹配音源。可以切换音源，或检查歌名后重试。"
+                            playFirstMatch -> "找到 " + results.size + " 个候选版本，但无法可靠确认唯一匹配项，已停止自动播放。请核对歌名、歌手和专辑后手动选择。"
+                            else -> "找到 " + results.size + " 个候选版本，请核对歌手和专辑后下载。"
                         }
                     }
                     scope.launch {
@@ -1010,22 +1011,26 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             fallbackKeyword = track.title,
                         ),
                     ).await()
-                    if (matches.isEmpty()) {
-                        status = "没有找到《${track.title}》的可用音源，未加入下一首。"
+                    val match = bestFlacTrackMatch(track, matches)
+                    if (match == null) {
+                        status = when {
+                            matches.isEmpty() -> "没有找到《${track.title}》的可用音源，未加入下一首。"
+                            else -> "找到 ${matches.size} 个候选版本，但无法可靠确认《${track.title}》对应的唯一版本，未加入下一首。请先核对候选歌曲。"
+                        }
                     } else {
                         manualSourceSearchActive = false
                         if (previewSong == null || previewPlayer.value == null) {
                             selectedTrack = track
                             previewCurrentTrack = track
                             previewCurrentPlaylistId = requestedPlaylistId
-                            status = "当前没有正在播放的歌曲，立即开始播放《${track.title}》。"
-                            playPreviewRef.value(matches.first())
+                            status = "当前没有正在播放的歌曲，立即开始播放《${track.title}》（${match.basis.label}）。"
+                            playPreviewRef.value(match.song)
                         } else {
-                            queuedNextPreview = matches.first()
+                            queuedNextPreview = match.song
                             queuedNextTrack = track
                             queuedNextPlaylistId = requestedPlaylistId
                             queuedNextMode = requestedMode
-                            status = "已将《${track.title}》设为下一首；当前歌曲播放结束后自动切换。"
+                            status = "已将《${track.title}》的匹配版本设为下一首；当前歌曲播放结束后自动切换。"
                         }
                     }
                 } catch (error: CancellationException) {

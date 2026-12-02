@@ -33,6 +33,7 @@ data class FlacSiteSong(
     val coverId: String = "",
     val lyricId: String = id,
     val urlId: String = id,
+    val durationMs: Long = 0L,
 )
 
 internal fun gdStudioUrlLookupId(song: FlacSiteSong): String =
@@ -828,6 +829,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                 coverId = listOf(item.optString("pic_id"), item.optString("picId"), item.optString("picture_id"))
                     .firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty(),
                 lyricId = item.optString("lyric_id").ifBlank { item.optString("lyricId") }.ifBlank { id },
+                durationMs = parseFlacSongDurationMs(item),
             )
         }
         return songs
@@ -930,7 +932,30 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                 .firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty(),
             lyricId = song.optString("lyric_id").ifBlank { song.optString("lyricId") }.ifBlank { id },
             urlId = song.optString("url_id").ifBlank { id },
+            durationMs = parseFlacSongDurationMs(song),
         )
+    }
+
+    private fun parseFlacSongDurationMs(song: JSONObject): Long {
+        val raw = listOf("dt", "duration_ms", "duration", "length")
+            .asSequence()
+            .mapNotNull { key ->
+                song.optString(key).trim().takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            }
+            .mapNotNull { value ->
+                value.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { number ->
+                    if (number < 10_000.0) (number * 1_000.0).toLong() else number.toLong()
+                } ?: run {
+                    val parts = value.split(':').mapNotNull { it.toLongOrNull() }
+                    when (parts.size) {
+                        2 -> (parts[0] * 60L + parts[1]) * 1_000L
+                        3 -> (parts[0] * 3_600L + parts[1] * 60L + parts[2]) * 1_000L
+                        else -> null
+                    }
+                }
+            }
+            .firstOrNull()
+        return raw?.takeIf { it > 0L } ?: 0L
     }
 
     private fun normalizeCoverUrl(raw: String?): String {
