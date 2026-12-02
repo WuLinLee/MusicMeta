@@ -26,6 +26,10 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    lint {
+        // This detector crashes with the current Kotlin analysis API; the app does not use LiveData.
+        disable += "NullSafeMutableLiveData"
+    }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 dependencies {
