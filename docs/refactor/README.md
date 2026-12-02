@@ -81,12 +81,35 @@
 
 ### Phase 1B — Material 3 设计系统与导航骨架
 
+**实施原则：先统一设计基础，再引入导航，最后迁移屏幕。** 每一步只改一个可验收边界，不同时重写交互或状态持有。
+
+实施顺序：
+1. **主题基础提取（当前第一小步）：** 将现有深色配色及 Material 3 Typography / Shapes 入口集中到 `ui/theme`；首轮颜色值、组件形状和默认排版保持不变，只移动定义位置。间距 token 先建立，不批量替换现有 dp 常量。
+2. **导航骨架：** 采用稳定版 Navigation Compose；先把当前完整主界面作为单一旧屏幕接入 NavHost，不拆状态、不增加底部 Tab。为从其他入口进入应用定位播放曲目的 Intent 保留明确路由处理。
+3. **屏幕拆分：** 将“歌单 / 本地 / 设置”逐个抽成独立屏幕；诊断入口并入设置。每个屏幕继续使用现有 PlaylistViewModel、LocalMusicViewModel、MusicSearchViewModel 与 DownloadViewModel，避免重复创建状态容器。
+4. **返回栈与状态恢复：** 明确歌单、筛选词、分页位置和选中项的保存范围；旋转、进程重建和导航返回分别验证，不能把 ViewModel 已持有的共享状态搬成第二份 UI 真值。
+5. **视觉收口：** 只有导航和屏幕职责稳定后，才调整组件样式、间距、Typography 和交互布局；每项可见变化单独列回归检查。
+
+本阶段保护范围：
+- 不修改 MediaPlayer / PreviewPlayer、播放队列、MediaSessionCompat、FloatingMiniPlayerService 或三个悬浮窗的 WindowManager 生命周期。
+- 不更改 SharedPreferences 键、缓存 JSON、SAF URI 持久授权、下载目录、音源选择、Cookie 与 API 请求。
+- 第一小步不增加导航依赖、不改变页面层级、不新增主 Tab，确保可直接与当前界面对比。
+
+验收：
+- 所有现有入口和操作仍可到达；主题切换前后颜色值一致。
+- 页面旋转、返回栈、歌单分页与筛选状态恢复行为有自动化测试或明确的真机检查项。
+- 不产生第二套播放状态，也不触碰 Phase 2 的播放器迁移。
+
 - 将当前写在 `MainActivity` / Composable 文件中的颜色和样式集中为 `ui/theme`。
 - 建立统一的 Typography、Shape、ColorScheme、间距和组件样式。
 - 再引入导航依赖和页面边界，先搬迁旧 UI，不在此时同时重做所有交互。
 - 页面状态由对应 ViewModel 提供，避免导航返回后丢失正在使用的歌单和筛选状态。
 
 **验收：** 原功能可从新导航入口到达；旋转、进程重建和返回栈行为有测试或明确限制；不出现重复的播放器状态。
+
+
+
+**当前进度：** Phase 1B 已启动；第一小步仅提取主题定义。导航库和屏幕迁移留待主题基础 CI 通过后单独推进。
 
 ### Phase 1C — 主界面体验重构
 

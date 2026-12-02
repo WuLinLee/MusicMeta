@@ -80,7 +80,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
@@ -118,6 +117,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wulinlee.musicmeta.ui.theme.MusicMetaTheme
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Hairline
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.PageBackground
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SoftAccent
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SubInk
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SurfaceColor
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.input.pointer.pointerInput
@@ -203,13 +210,6 @@ internal fun floatingLyricsFontSliderPosition(sizeSp: Float): Float =
     ) / ln(4.0)).toFloat().coerceIn(0f, 1f)
 
 private const val FLAC_SITE_HOME = "https://flac.music.hi.cn/"
-private val PageBackground = Color(0xFF0D1210)
-private val SurfaceColor = Color(0xFF171E1A)
-private val Ink = Color(0xFFE5ECE7)
-private val SubInk = Color(0xFF9AA69E)
-private val Accent = Color(0xFF80C9AA)
-private val SoftAccent = Color(0xFF203D30)
-private val Hairline = Color(0xFF2B3730)
 
 internal data class OverlayOpenRequest(
     val requestId: Long,
@@ -306,20 +306,7 @@ class MainActivity : ComponentActivity() {
             ),
         ).get(DownloadViewModel::class.java)
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = Accent,
-                    onPrimary = Color(0xFF102019),
-                    primaryContainer = SoftAccent,
-                    onPrimaryContainer = Ink,
-                    secondary = Color(0xFF9BBDAA),
-                    background = PageBackground,
-                    surface = SurfaceColor,
-                    onSurface = Ink,
-                    onSurfaceVariant = SubInk,
-                    outline = Hairline,
-                ),
-            ) {
+            MusicMetaTheme {
                 MusicMetaApp(localMusicViewModel, playlistViewModel, musicSearchViewModel, downloadViewModel, previewPlayerFactory)
             }
         }
