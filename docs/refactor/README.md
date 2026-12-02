@@ -109,7 +109,7 @@
 
 
 
-**当前进度：** Phase 1B 已启动；第一小步仅提取主题定义。导航库和屏幕迁移留待主题基础 CI 通过后单独推进。
+**当前进度（2026-12-02）：** Phase 1B 的第一小步已在 `refactor/phase-1b-theme-foundation` 实施：颜色、Typography、Shapes 和间距 token 已集中到 `ui/theme`，现有主界面仍由单一旧屏幕承载，尚未引入导航依赖或拆分屏幕。变更通过 PR #48 以 `fix/music-source-search-resilience`（PR #47）为基线审查；先等待这一步的 CI 验证，再单独引入 Navigation Compose。
 
 ### Phase 1C — 主界面体验重构
 
