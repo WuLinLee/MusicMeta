@@ -145,7 +145,7 @@
 | `refactor/phase-1b-scaffold-dialogs` | PR #56 开放；base 为 PR #55 当前 HEAD `f8ae6f5` | 提取 Scaffold 顶栏、分页底栏及四个弹窗；状态、偏好写入、SAF、Cookie 轮询和执行回调仍由 MusicMetaApp 持有 | 保留；PR #56 以 PR #55 为 base |
 | `refactor/phase-1b-state-ownership` | PR #57 开放；base 为 PR #56 最终文档 HEAD `2c0e753` | 文档审计 ViewModel / Compose / Preferences / SAF / player / error 状态所有权与配置变化、进程死亡、返回恢复边界；不改运行行为 | 保留；PR #57 以 PR #56 为 base |
 | `refactor/phase-1b-main-destination` | PR #58 开放；base 为 PR #57 状态审计 HEAD `d9c7a87` | 将当前唯一真实 Navigation Compose `main` destination 显式抽到 `MainScreenDestination.kt`；Activity 继续注入原有 ViewModel 与播放器工厂 | 保留；PR #58 以 PR #57 为 base |
-| `refactor/phase-1b-closeout` | PR #59 开放；base 为 PR #58 当前 HEAD `88b0a0d` | Phase 1B 结构性成果清单、自动化 CI 证据、真机回归矩阵与合并门槛；不合并 PR、不发布 Release | 保留；PR #59 以 PR #58 为 base |
+| `refactor/phase-1b-closeout` | PR #59 开放；base 为 PR #58 当前 HEAD `f517d9a` | Phase 1B 结构性成果清单、自动化 CI 证据、真机回归矩阵与合并门槛；不合并 PR、不发布 Release | 保留；PR #59 以 PR #58 为 base |
 
 ### E. 已合并历史分支的清理建议
 

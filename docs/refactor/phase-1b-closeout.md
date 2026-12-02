@@ -1,6 +1,6 @@
 # Phase 1B 收尾状态与真机验收清单
 
-> 记录基线：PR #58 当前 head `88b0a0d4e7113702a865db693943b2755721db30`；它包含 main Navigation destination 拆分提交及 Activity 职责说明。  
+> 记录基线：PR #58 当前 head `f517d9ad38555fbea84c970afcafc7ae8353f3fe`；它包含 main Navigation destination 拆分提交及 Activity 职责说明。  
 > 本文是收尾记录与验收清单，不代表真机测试已经完成，也不授权合并 PR。
 
 ## 1. Phase 1B 结构性工作
