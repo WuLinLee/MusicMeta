@@ -277,7 +277,7 @@ internal object GdStudioApiClient {
                 .toList()
         }.distinct()
         val status = statuses.joinToString(" / ").ifBlank { "5xx" }
-        return "GD Studio 接口暂时不可用（$status；操作=$operation；音源=$source）；" +
+        return "GD Studio 公开接口暂时不可用（$status；操作=$operation；音源=$source）；" +
             "已尝试直连接口和 Otter Music 备用代理，请稍后再试。"
     }
 
