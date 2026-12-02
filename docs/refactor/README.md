@@ -109,7 +109,7 @@
 
 
 
-**当前进度（2026-12-03）：** Phase 1B 第一步主题基础（PR #48）、第二步单路由 Navigation Compose 骨架（PR #49）均已通过 GitHub Actions。PR #50 将本地曲库 LazyList 内容抽离到 `ui/screens/local/LocalMusicContent.kt`，最终 head `406a199` 的单元测试、Debug/Release 构建、签名和 APK 检查/上传全部通过；真机回归仍未验证。PR #51 将歌单摘要卡片移至 `ui/screens/playlist/PlaylistHeaderContent.kt`，只接收显示值，歌单状态、分页、筛选、音源选择、播放与下载回调仍由 `MusicMetaApp` 持有；当前 head 为 `706a1a2`，该 head 的首次 Actions 检查已被后续推送取消，必须以最新 head 的完整 CI 结果验收。**这仍不是独立导航路由**；下一步先拆歌单曲目列表的纯 UI 边界，状态和业务回调继续留在 `MusicMetaApp`，待共享状态生命周期与返回恢复方案明确后，再拆实际 destination，避免销毁原有 `remember` 状态。
+**当前进度（2026-12-03）：** Phase 1B 主题基础（PR #48）和单路由 Navigation Compose 骨架（PR #49）已通过 GitHub Actions。PR #50 将本地曲库 LazyList 内容抽离到 `ui/screens/local/LocalMusicContent.kt`，最终 head `406a199` 的单元测试、Debug/Release 构建、签名和 APK 检查/上传全部通过；真机回归仍未验证。PR #51 将歌单摘要卡片移至 `ui/screens/playlist/PlaylistHeaderContent.kt`，只接收显示值，歌单状态和业务回调仍由 `MusicMetaApp` 持有；head `95376ba` 的 Actions Run `46931152880` 目前仍在执行测试及 Debug/Release 构建，尚无最终验收结论。PR #52 堆叠在 PR #51 上，将原 `TrackRow` 展示组件移至 `ui/screens/playlist/PlaylistTrackRow.kt`；只传入 `MusicTrack`、忙碌状态和动作回调，不搬移筛选、分页、选中状态、音源搜索、播放或下载逻辑。**这两个 PR 都只是 UI 内容边界，不是独立导航路由**；后续先继续抽取列表结构，再设计状态生命周期、返回恢复和真正的 destination 拆分。
 
 ### Phase 1C — 主界面体验重构
 
