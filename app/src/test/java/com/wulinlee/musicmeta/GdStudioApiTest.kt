@@ -21,7 +21,16 @@ class GdStudioApiTest {
     @Test
     fun publicGatewayOutageErrorIncludesOnlySafeOperationAndSourceContext() {
         val message = GdStudioApiClient.formatPublicGatewayServerError(
-            IOException("GD Studio API 请求失败：HTTP 503；请求主机=music-api.gdstudio.xyz"),
+            listOf(
+                GdStudioApiClient.PublicEndpointFailure(
+                    "GD Studio 直连",
+                    IOException("GD Studio API 请求失败：HTTP 503；请求主机=music-api.gdstudio.xyz"),
+                ),
+                GdStudioApiClient.PublicEndpointFailure(
+                    "Otter Music 代理",
+                    IOException("GD Studio API 请求失败：HTTP 502"),
+                ),
+            ),
             linkedMapOf(
                 "types" to "search",
                 "source" to "kuwo",
@@ -29,9 +38,26 @@ class GdStudioApiTest {
             ),
         )
         assertTrue(message.contains("HTTP 503"))
+        assertTrue(message.contains("HTTP 502"))
+        assertTrue(message.contains("GD Studio 直连"))
+        assertTrue(message.contains("Otter Music 代理"))
         assertTrue(message.contains("操作=search"))
         assertTrue(message.contains("音源=kuwo"))
         assertFalse(message.contains("private search keyword"))
+    }
+
+    @Test
+    fun publicEndpointDiagnosticsIdentifyTimeoutAndDnsFailureWithoutLeakingHostnames() {
+        val timeout = GdStudioApiClient.describePublicEndpointFailure(
+            IOException("request failed", java.net.SocketTimeoutException("timeout")),
+        )
+        val dns = GdStudioApiClient.describePublicEndpointFailure(
+            IOException("request failed", java.net.UnknownHostException("private.internal.host")),
+        )
+
+        assertEquals("网络超时", timeout)
+        assertEquals("DNS 解析失败", dns)
+        assertFalse(dns.contains("private.internal.host"))
     }
 
     @Test
@@ -94,8 +120,14 @@ class GdStudioApiTest {
     fun dualGatewayOutageReportsBothStatusesWithoutSearchKeyword() {
         val message = GdStudioApiClient.formatPublicGatewayServerError(
             listOf(
-                IOException("GD Studio API 请求失败：HTTP 503"),
-                IOException("GD Studio API 请求失败：HTTP 502"),
+                GdStudioApiClient.PublicEndpointFailure(
+                    "GD Studio 直连",
+                    IOException("GD Studio API 请求失败：HTTP 503"),
+                ),
+                GdStudioApiClient.PublicEndpointFailure(
+                    "Otter Music 代理",
+                    IOException("GD Studio API 请求失败：HTTP 502"),
+                ),
             ),
             linkedMapOf(
                 "types" to "search",
@@ -106,6 +138,8 @@ class GdStudioApiTest {
 
         assertTrue(message.contains("HTTP 503"))
         assertTrue(message.contains("HTTP 502"))
+        assertTrue(message.contains("GD Studio 直连：HTTP 503"))
+        assertTrue(message.contains("Otter Music 代理：HTTP 502"))
         assertTrue(message.contains("操作=search"))
         assertTrue(message.contains("音源=netease"))
         assertTrue(message.contains("Otter Music 备用代理"))
@@ -323,7 +357,10 @@ class GdStudioApiTest {
             "name" to "private search keyword",
         )
         val outer = IOException(
-            GdStudioApiClient.formatPublicGatewayServerError(inner, params),
+            GdStudioApiClient.formatPublicGatewayServerError(
+                listOf(GdStudioApiClient.PublicEndpointFailure("GD Studio 直连", inner)),
+                params,
+            ),
             inner,
         )
 
