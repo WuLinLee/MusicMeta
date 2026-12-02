@@ -224,16 +224,18 @@ internal object GdStudioApiClient {
     private fun currentPublicApiOutageError(params: Map<String, String>): IOException? {
         val outage = publicApiOutage ?: return null
         val now = System.nanoTime() / 1_000_000L
-        val remainingMillis = outage.retryAtElapsedMs - now
-        if (remainingMillis <= 0L) return null
+        if (outage.retryAtElapsedMs - now <= 0L) return null
+        return IOException(formatPublicApiOutageCooldownError(params, outage.endpointSummary))
+    }
 
-        val remainingSeconds = (remainingMillis + 999L) / 1000L
+    internal fun formatPublicApiOutageCooldownError(
+        params: Map<String, String>,
+        endpointSummary: String,
+    ): String {
         val operation = params["types"]?.takeIf { it.isNotBlank() } ?: "request"
         val source = params["source"]?.takeIf { it.isNotBlank() } ?: "default"
-        return IOException(
-            "GD Studio 公开接口失败：近期直连与 Otter 代理均未成功（${outage.endpointSummary}）；" +
-                "已暂缓重复请求，约 ${remainingSeconds} 秒后自动重试；操作=$operation；音源=$source",
-        )
+        return "GD Studio 公开接口失败：近期直连与 Otter 代理均未成功（$endpointSummary）；" +
+            "已暂缓重复请求，冷却结束后自动重试；操作=$operation；音源=$source"
     }
 
     internal fun shouldTryOtterProxy(error: IOException): Boolean =
