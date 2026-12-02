@@ -66,6 +66,26 @@ class MusicSourceConfigTest {
     }
 
     @Test
+    fun selectedBackendAndPlatformRemainExplicitForDiagnostics() {
+        assertEquals(
+            MusicSourceConfig.BACKEND_GD_STUDIO,
+            MusicSourceConfig.normalizeBackend(MusicSourceConfig.BACKEND_GD_STUDIO),
+        )
+        assertEquals(
+            MusicSourceConfig.BACKEND_FLAC_SITE,
+            MusicSourceConfig.normalizeBackend(MusicSourceConfig.BACKEND_FLAC_SITE),
+        )
+        assertEquals(
+            "kuwo",
+            MusicSourceConfig.platformForBackend(MusicSourceConfig.BACKEND_FLAC_SITE, "kuwo"),
+        )
+        assertEquals(
+            "netease",
+            MusicSourceConfig.platformForBackend(MusicSourceConfig.BACKEND_GD_STUDIO, "netease"),
+        )
+    }
+
+    @Test
     fun gdStudioHttpErrorShowsSanitizedServerReason() {
         val message = formatGdStudioHttpErrorMessage(
             400,

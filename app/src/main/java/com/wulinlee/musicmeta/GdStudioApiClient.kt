@@ -9,6 +9,7 @@ import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
+import javax.net.ssl.SSLHandshakeException
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -265,9 +266,21 @@ internal object GdStudioApiClient {
         Regex("""HTTP 5\d{2}""", RegexOption.IGNORE_CASE)
             .containsMatchIn(error.message.orEmpty())
 
-    /** Add safe per-endpoint results and operation/source context; never include the search keyword. */
+    /** Describe HTTP and transport failures without copying untrusted exception messages. */
     internal fun describePublicEndpointFailure(error: IOException): String {
-        val causes = generateSequence<Throwable>(error) { it.cause }.take(8).toList()
+        val causes = mutableListOf<Throwable>()
+        val pending = java.util.ArrayDeque<Throwable>()
+        val seen = java.util.Collections.newSetFromMap(
+            java.util.IdentityHashMap<Throwable, Boolean>(),
+        )
+        pending.addLast(error)
+        while (pending.isNotEmpty() && causes.size < 12) {
+            val current = pending.removeFirst()
+            if (!seen.add(current)) continue
+            causes += current
+            current.cause?.let { pending.addLast(it) }
+            current.suppressed.forEach { pending.addLast(it) }
+        }
         val status = causes.asSequence()
             .mapNotNull { cause ->
                 Regex("""HTTP\s+(\d{3})""", RegexOption.IGNORE_CASE)
@@ -278,21 +291,43 @@ internal object GdStudioApiClient {
             .firstOrNull()
         if (status != null) return "HTTP $status"
 
+        // Messages are inspected only to classify a known failure. They are never emitted,
+        // because OkHttp exception text can include request URLs, hosts or query parameters.
+        val safeHints = causes.mapNotNull { it.message }
+            .joinToString(" ")
+            .lowercase(Locale.ROOT)
         return when {
-            causes.any { it is SocketTimeoutException } -> "网络超时"
-            causes.any { it is UnknownHostException } -> "DNS 解析失败"
-            causes.any { it is ConnectException } -> "连接失败"
-            causes.any { it is SSLException } -> "TLS 连接失败"
-            causes.any { it is SocketException } -> "网络连接中断"
-            causes.any { it is InterruptedIOException } -> "请求中断或超时"
+            causes.any { it is SocketTimeoutException } -> "超时(SocketTimeoutException)"
+            causes.any { it is UnknownHostException } -> "无法解析域名(UnknownHostException)"
+            causes.any { it is SSLHandshakeException } -> "SSL 握手失败(SSLHandshakeException)"
+            causes.any { it is SSLException } -> "SSL/TLS 连接失败(SSLException)"
+            causes.any { it is SocketException } &&
+                (safeHints.contains("connection reset") ||
+                    safeHints.contains("reset by peer") ||
+                    safeHints.contains("econnreset")) ->
+                "连接重置(SocketException)"
+            causes.any { it is SocketException } && safeHints.contains("broken pipe") ->
+                "连接已中断(SocketException)"
+            causes.any { it is SocketException } -> "网络连接中断(SocketException)"
+            causes.any { it is ConnectException } && safeHints.contains("refused") ->
+                "连接被拒绝(ConnectException)"
+            causes.any { it is ConnectException } -> "连接失败(ConnectException)"
+            causes.any { it is InterruptedIOException } -> "请求中断(InterruptedIOException)"
             error.message.orEmpty().contains("GD Studio 公开 API 返回错误") ->
                 "API 返回业务错误（详情已隐藏）"
             error.message.orEmpty().contains("返回了网页") -> "返回了网页而非 API 数据"
             error.message.orEmpty().contains("返回空内容") -> "API 返回空内容"
+            safeHints.contains("unexpected end of stream") ->
+                "连接提前关闭(IOException)"
+            safeHints.contains("timeout") -> "超时(IOException)"
+            safeHints.contains("connection reset") || safeHints.contains("reset by peer") ->
+                "连接重置(IOException)"
             else -> {
-                val causeType = causes.firstOrNull { it !is IOException }?.javaClass?.simpleName
-                    ?: error.javaClass.simpleName
-                "请求失败（$causeType）"
+                val specificCause = causes.firstOrNull {
+                    it !== error && it.javaClass != IOException::class.java
+                } ?: error
+                val causeType = specificCause.javaClass.simpleName.ifBlank { "IOException" }
+                "网络 I/O 错误($causeType)"
             }
         }
     }

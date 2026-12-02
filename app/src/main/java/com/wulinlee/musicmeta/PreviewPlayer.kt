@@ -37,6 +37,52 @@ internal fun interface PreviewPlayerFactory {
     fun create(): PreviewPlayer
 }
 
+/** Human-readable mapping for Android MediaPlayer's public error constants. */
+internal fun describeMediaPlayerWhat(what: Int): String = when (what) {
+    1 -> "未知播放错误"
+    100 -> "媒体服务异常"
+    else -> "未识别播放错误"
+}
+
+/** Human-readable mapping for Android MediaPlayer's common extra error constants. */
+internal fun describeMediaPlayerExtra(extra: Int): String = when (extra) {
+    0 -> "无额外错误信息"
+    -1004 -> "网络 I/O 错误"
+    -1007 -> "音频格式或数据异常"
+    -1010 -> "不支持的音频格式"
+    -110 -> "连接超时"
+    Int.MIN_VALUE -> "底层流读取失败，链接可能已失效或被拦截"
+    else -> "未识别的底层错误"
+}
+
+/**
+ * Stable diagnostic for the in-app preview player.
+ *
+ * It deliberately accepts only source context and numeric MediaPlayer codes. Song metadata,
+ * playback URLs and request headers can therefore never enter the copied error summary.
+ */
+internal fun formatPreviewPlayerError(
+    what: Int,
+    extra: Int,
+    isLocalFile: Boolean,
+    backend: String,
+    platform: String,
+): String {
+    val sourceType = if (isLocalFile) "本地文件" else "在线试听流"
+    val service = if (isLocalFile) {
+        "本地文件"
+    } else {
+        when (MusicSourceConfig.normalizeBackend(backend)) {
+            MusicSourceConfig.BACKEND_FLAC_SITE -> "flac.music.hi.cn"
+            else -> "GD Studio"
+        }
+    }
+    val platformLabel = if (isLocalFile) "本地" else MusicSourceConfig.labelForPlatform(platform)
+    return "MediaPlayer 播放失败：what=$what（${describeMediaPlayerWhat(what)}）；" +
+        "extra=$extra（${describeMediaPlayerExtra(extra)}）；" +
+        "来源类型=$sourceType；音源服务=$service；平台=$platformLabel"
+}
+
 /** Production adapter; the underlying engine remains Android MediaPlayer in Phase 1A. */
 internal class AndroidPreviewPlayerFactory : PreviewPlayerFactory {
     override fun create(): PreviewPlayer = AndroidPreviewPlayer(MediaPlayer())

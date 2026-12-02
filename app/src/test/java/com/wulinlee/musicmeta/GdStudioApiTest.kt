@@ -1,11 +1,17 @@
 package com.wulinlee.musicmeta
 
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -62,6 +68,77 @@ class GdStudioApiTest {
         }
         assertEquals(expected, attempted)
         assertFalse(attempted.any { it.first in GdStudioApiClient.API_HOSTS })
+    }
+
+    @Test
+    fun publicGatewayRequestsAreNotStoppedByTheFormerLocalFortyFiveRequestCap() {
+        var attempted = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                attempted++
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"code":0,"data":[]}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val request = Request.Builder()
+            .url(
+                GdStudioApiClient.buildPublicApiUrl(
+                    linkedMapOf("types" to "search", "source" to "netease", "name" to "test"),
+                ),
+            )
+            .build()
+
+        repeat(50) {
+            assertEquals(
+                """{"code":0,"data":[]}""",
+                GdStudioApiSupport.getText(client, request, ttlMillis = 0L),
+            )
+        }
+        assertEquals(50, attempted)
+    }
+
+    @Test
+    fun proxyNetworkErrorsHaveSpecificSafeDescriptionsWithoutLeakingRequestDetails() {
+        val privateUrl = "https://private.example/path?token=hidden"
+        assertEquals(
+            "超时(SocketTimeoutException)",
+            GdStudioApiClient.describePublicEndpointFailure(SocketTimeoutException(privateUrl)),
+        )
+        assertEquals(
+            "无法解析域名(UnknownHostException)",
+            GdStudioApiClient.describePublicEndpointFailure(UnknownHostException(privateUrl)),
+        )
+        assertEquals(
+            "SSL 握手失败(SSLHandshakeException)",
+            GdStudioApiClient.describePublicEndpointFailure(SSLHandshakeException(privateUrl)),
+        )
+        assertEquals(
+            "连接重置(SocketException)",
+            GdStudioApiClient.describePublicEndpointFailure(SocketException("Connection reset by peer: $privateUrl")),
+        )
+        assertEquals(
+            "连接被拒绝(ConnectException)",
+            GdStudioApiClient.describePublicEndpointFailure(ConnectException("Connection refused: $privateUrl")),
+        )
+
+        val message = GdStudioApiClient.formatPublicGatewayServerError(
+            listOf(
+                GdStudioApiClient.PublicEndpointFailure(
+                    "Otter代理",
+                    SocketTimeoutException(privateUrl),
+                ),
+            ),
+            linkedMapOf("types" to "url", "source" to "netease", "id" to "private-track-id"),
+        )
+        assertTrue(message.contains("Otter代理= 超时(SocketTimeoutException)"))
+        assertFalse(message.contains("private.example"))
+        assertFalse(message.contains("token=hidden"))
+        assertFalse(message.contains("private-track-id"))
     }
 
     @Test

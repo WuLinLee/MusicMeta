@@ -1409,8 +1409,15 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         }
                         isPreviewPlaying = false
                         isPreviewLoading = false
-                        status = "试听失败，音源可能不支持在线播放。"
-                        captureError("试听音源", IOException("MediaPlayer error $what/$extra"))
+                        val errorMessage = formatPreviewPlayerError(
+                            what = what,
+                            extra = extra,
+                            isLocalFile = song.platform == "local",
+                            backend = sourceProvider,
+                            platform = flacPlatform,
+                        )
+                        status = "试听失败：" + errorMessage
+                        captureError("试听音源", IOException(errorMessage))
                         runCatching { failed.release() }
                         if (previewPlayer.value === failed) previewPlayer.value = null
                         true
