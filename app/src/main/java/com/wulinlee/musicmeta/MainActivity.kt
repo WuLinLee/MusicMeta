@@ -1957,15 +1957,19 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                     ) {
                                         return@launch
                                     }
-                                    if (matches.isEmpty()) {
-                                        status = "《${targetTrack.title}》没有找到可用音源，保留当前试听。"
+                                    val match = bestFlacTrackMatch(targetTrack, matches)
+                                    if (match == null) {
+                                        status = when {
+                                            matches.isEmpty() -> "《${targetTrack.title}》没有找到可用音源，保留当前试听。"
+                                            else -> "找到多个《${targetTrack.title}》候选版本，但无法可靠确认唯一匹配项，保留当前试听。请先核对歌曲版本。"
+                                        }
                                     } else {
                                         selectedTrack = targetTrack
                                         previewCurrentTrack = targetTrack
                                         previewCurrentPlaylistId = playlistIdAtRequest
                                         manualSourceSearchActive = false
-                                        status = "正在播放《${targetTrack.title}》的第一个匹配音源。"
-                                        playPreview(matches.first())
+                                        status = "正在播放《${targetTrack.title}》的匹配版本（${match.basis.label}）。"
+                                        playPreview(match.song)
                                         // Restore the playlist context after playPreview updates UI state.
                                         previewCurrentTrack = targetTrack
                                         previewCurrentPlaylistId = playlistIdAtRequest
