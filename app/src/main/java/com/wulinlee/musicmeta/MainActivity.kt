@@ -118,6 +118,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wulinlee.musicmeta.ui.theme.MusicMetaTheme
+import com.wulinlee.musicmeta.ui.navigation.MusicMetaNavigation
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Hairline
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
@@ -307,7 +308,9 @@ class MainActivity : ComponentActivity() {
         ).get(DownloadViewModel::class.java)
         setContent {
             MusicMetaTheme {
-                MusicMetaApp(localMusicViewModel, playlistViewModel, musicSearchViewModel, downloadViewModel, previewPlayerFactory)
+                MusicMetaNavigation {
+                    MusicMetaApp(localMusicViewModel, playlistViewModel, musicSearchViewModel, downloadViewModel, previewPlayerFactory)
+                }
             }
         }
     }
