@@ -140,7 +140,7 @@
 | `refactor/phase-1b-playlist-header-boundary` | PR #51 开放；实现提交 `951fe31` | 抽离歌单摘要卡片 UI；歌单状态仍由 MusicMetaApp 持有 | 保留；PR #51 以 PR #50 为 base |
 | `refactor/phase-1b-playlist-track-row` | PR #52 开放；实现提交 `40c4ad7` | 抽离歌单曲目行 UI；筛选、分页、选中状态和行为回调仍由 MusicMetaApp 持有 | 保留；PR #52 以 PR #51 为 base |
 | `refactor/phase-1b-playlist-list-content` | PR #53 开放；base 为 PR #52 精确 HEAD `4a52dca` | 提取歌单 LazyList 列表内容；分页推导、筛选、选中状态和内联音源面板仍由 MusicMetaApp 持有 | 保留；PR #53 以 PR #52 为 base |
-| `refactor/phase-1b-inline-source-results` | PR #54 待创建；base 为 PR #53 当前 HEAD `8c21f3b` | 提取内联搜源候选面板和空歌单卡片；搜索 / 下载业务状态仍由 MusicMetaApp 持有 | 保留；PR #54 以 PR #53 为 base |
+| `refactor/phase-1b-inline-source-results` | PR #54 开放；base 为 PR #53 当前 HEAD `8c21f3b` | 提取内联搜源候选面板和空歌单卡片；搜索 / 下载业务状态仍由 MusicMetaApp 持有 | 保留；PR #54 以 PR #53 为 base |
 
 ### E. 已合并历史分支的清理建议
 
