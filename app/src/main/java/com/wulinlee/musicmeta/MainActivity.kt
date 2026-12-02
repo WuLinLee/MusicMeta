@@ -121,6 +121,7 @@ import com.wulinlee.musicmeta.ui.theme.MusicMetaTheme
 import com.wulinlee.musicmeta.ui.navigation.MusicMetaNavigation
 import com.wulinlee.musicmeta.ui.screens.local.localMusicContent
 import com.wulinlee.musicmeta.ui.screens.playlist.InlineSourceResultsContent
+import com.wulinlee.musicmeta.ui.screens.playlist.playlistInputSections
 import com.wulinlee.musicmeta.ui.screens.playlist.playlistEmptyStateContent
 import com.wulinlee.musicmeta.ui.screens.playlist.playlistTrackListContent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
@@ -2773,171 +2774,28 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             contentPadding = PaddingValues(start = 18.dp, top = 12.dp, end = 18.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item(key = "intro") {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            if (inputMode == "local") "LOCAL MUSIC" else "PLAYLIST",
-                            color = Accent,
-                            fontSize = 11.sp,
-                            letterSpacing = 2.sp,
-                            fontWeight = FontWeight.SemiBold,
+            playlistInputSections(
+                inputMode = inputMode,
+                busy = busy,
+                isSyncing = isSyncing,
+                manualSearchQuery = manualSearchQuery,
+                onManualSearchQueryChange = { manualSearchQuery = it },
+                playlistInput = playlistInput,
+                onPlaylistInputChange = setPlaylistInput,
+                onInputModeChange = switchInputMode,
+                onInteractionHelpClick = { showInteractionHelp = true },
+                onOpenProject = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/WuLinLee/MusicMeta"))
                         )
-                        IconButton(
-                            onClick = { showInteractionHelp = true },
-                            modifier = Modifier.size(22.dp).semantics { contentDescription = "交互与使用指南" },
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.lucide_circle_help),
-                                contentDescription = null,
-                                tint = Accent,
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
+                    }.onFailure {
+                        status = "无法打开 GitHub 项目主页，请检查浏览器是否可用。"
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            if (inputMode == "local") "管理本地音乐" else "把喜欢的歌，存进音乐库",
-                            modifier = Modifier.weight(1f),
-                            color = Ink,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        IconButton(
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/WuLinLee/MusicMeta"))
-                                    )
-                                }.onFailure {
-                                    status = "无法打开 GitHub 项目主页，请检查浏览器是否可用。"
-                                }
-                            },
-                            modifier = Modifier.size(32.dp).semantics { contentDescription = "打开 GitHub 项目主页" },
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.github_logo),
-                                contentDescription = "GitHub 项目主页",
-                                modifier = Modifier.size(23.dp),
-                            )
-                        }
-                    }
-                    Text(
-                        if (inputMode == "local") "扫描已授权文件夹 · 使用同一悬浮播放器播放" else "公开歌单免登录 · 保留所选音质与格式 · 封面歌词写入文件",
-                        color = SubInk,
-                        fontSize = 12.sp,
-                    )
-                }
-            }
-
-            item(key = "playlist-input") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(15.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            FilterChip(
-                                selected = inputMode == "playlist",
-                                onClick = { switchInputMode("playlist") },
-                                enabled = !busy,
-                                label = { Text("公开歌单", fontSize = 12.sp) },
-                            )
-                            FilterChip(
-                                selected = inputMode == "liked",
-                                onClick = { switchInputMode("liked") },
-                                enabled = !busy,
-                                label = { Text("红心歌单", fontSize = 12.sp) },
-                            )
-                            FilterChip(
-                                selected = inputMode == "search",
-                                onClick = { switchInputMode("search") },
-                                enabled = !busy,
-                                label = { Text("直接搜歌", fontSize = 12.sp) },
-                            )
-                            FilterChip(
-                                selected = inputMode == "local",
-                                onClick = { switchInputMode("local") },
-                                enabled = !busy,
-                                label = { Text("本地", fontSize = 12.sp) },
-                            )
-                        }
-                        if (inputMode == "search") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                OutlinedTextField(
-                                    value = manualSearchQuery,
-                                    onValueChange = { manualSearchQuery = it },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true,
-                                    label = { Text("直接搜歌") },
-                                    placeholder = { Text("输入歌名或歌手") },
-                                    shape = RoundedCornerShape(13.dp),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Search),
-                                    keyboardActions = KeyboardActions(onSearch = { searchSourceKeyword() }),
-                                    enabled = !busy,
-                                )
-                                OutlinedButton(
-                                    onClick = { searchSourceKeyword() },
-                                    enabled = !busy && manualSearchQuery.isNotBlank(),
-                                    shape = RoundedCornerShape(13.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                                ) {
-                                    Text("搜索", fontSize = 12.sp)
-                                }
-                            }
-                        } else if (inputMode != "local") {
-                            OutlinedTextField(
-                                value = playlistInput,
-                                onValueChange = setPlaylistInput,
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text(if (inputMode == "liked") "网易云用户 ID" else "网易云歌单链接或 ID") },
-                                placeholder = { Text(if (inputMode == "liked") "输入你的网易云个人主页 ID" else "粘贴分享链接，或输入纯数字 ID") },
-                                shape = RoundedCornerShape(15.dp),
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Uri,
-                                    imeAction = ImeAction.Done,
-                                ),
-                                keyboardActions = KeyboardActions(onDone = { syncPlaylist() }),
-                                enabled = !busy,
-                            )
-                            Button(
-                                onClick = syncPlaylist,
-                                enabled = !busy && playlistInput.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
-                                shape = RoundedCornerShape(15.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                            ) {
-                                if (isSyncing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(17.dp),
-                                        color = Color.White,
-                                        strokeWidth = 2.dp,
-                                    )
-                                    Spacer(Modifier.size(9.dp))
-                                    Text("正在同步")
-                                } else {
-                                    Text(if (inputMode == "liked") "同步我的红心歌单" else "同步公开歌单", fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+                },
+                onSearchSourceKeyword = searchSourceKeyword,
+                onSyncPlaylist = syncPlaylist,
+            )
 
             if (manualSourceSearchActive) {
                 item(key = "direct-source-results") {
