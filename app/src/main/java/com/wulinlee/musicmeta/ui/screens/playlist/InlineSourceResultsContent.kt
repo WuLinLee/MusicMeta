@@ -36,7 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.lazy.item
 import com.wulinlee.musicmeta.CopyGlyph
 import com.wulinlee.musicmeta.FlacSiteSong
 import com.wulinlee.musicmeta.MusicSourceConfig
