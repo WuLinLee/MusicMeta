@@ -173,7 +173,9 @@ internal object GdStudioApiSupport {
         val key = "${request.method}:$cacheUrl:$formKey"
         if (ttlMillis > 0L) cached(key)?.let { return it }
 
-        if (request.url.encodedPath.endsWith("/api.php")) {
+        val isOtterMusicProxy = request.url.host == GdStudioApiClient.OTTER_PROXY_HOST &&
+            request.url.encodedPath == "/music-api"
+        if (request.url.encodedPath.endsWith("/api.php") || isOtterMusicProxy) {
             GdStudioApiRequestBudget.reserve()
         }
         val body = client.newCall(request).execute().use { response ->
