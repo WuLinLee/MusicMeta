@@ -1,5 +1,4 @@
 package com.wulinlee.musicmeta
-
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.BroadcastReceiver
@@ -160,77 +159,7 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.ceil
 
-internal const val PREVIOUS_DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP = 15.04f
-internal const val DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP = 17.28f
-internal const val MIN_FLOATING_LYRICS_FONT_SIZE_SP = DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP / 2f
-internal const val MAX_FLOATING_LYRICS_FONT_SIZE_SP = DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP * 2f
-internal const val FLOATING_LYRICS_PANEL_HEIGHT_DP = 70
-internal const val FLOATING_LYRICS_PANEL_VERTICAL_PADDING_DP = 2
-internal const val FLOATING_LYRICS_PROGRESS_HEIGHT_DP = 18
-
-/**
- * Keep the default lyric card compact. Increase its height only when the selected font
- * needs more room for two lines, while leaving the progress area independent.
- */
-internal fun floatingLyricsPanelHeightDp(
-    fontSizeSp: Float = DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP,
-): Int {
-    val safeFontSize = fontSizeSp.coerceIn(
-        MIN_FLOATING_LYRICS_FONT_SIZE_SP,
-        MAX_FLOATING_LYRICS_FONT_SIZE_SP,
-    )
-    val requiredTextHeightDp = safeFontSize * 1.12f * 2f
-    val requiredPanelHeightDp = ceil(
-        requiredTextHeightDp +
-            2 * FLOATING_LYRICS_PANEL_VERTICAL_PADDING_DP +
-            FLOATING_LYRICS_PROGRESS_HEIGHT_DP,
-    ).toInt()
-    return maxOf(FLOATING_LYRICS_PANEL_HEIGHT_DP, requiredPanelHeightDp)
-}
-
-internal fun floatingLyricsTextAreaHeightDp(
-    fontSizeSp: Float = DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP,
-): Float =
-    floatingLyricsPanelHeightDp(fontSizeSp) -
-        2 * FLOATING_LYRICS_PANEL_VERTICAL_PADDING_DP -
-        FLOATING_LYRICS_PROGRESS_HEIGHT_DP.toFloat()
-
-internal fun floatingLyricsFontSizeAfterDefaultMigration(
-    storedSize: Float?,
-    migrationComplete: Boolean,
-): Float {
-    val shouldAdoptLargerDefault = !migrationComplete &&
-        (storedSize == null || storedSize == PREVIOUS_DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP)
-    return (if (shouldAdoptLargerDefault) DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP
-    else storedSize ?: DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP)
-        .coerceIn(MIN_FLOATING_LYRICS_FONT_SIZE_SP, MAX_FLOATING_LYRICS_FONT_SIZE_SP)
-}
-
-internal fun localTrackIndexForOverlayUri(
-    orderedTrackUris: List<String>,
-    targetUri: String,
-): Int = orderedTrackUris.indexOfFirst { it == targetUri }
-
-internal fun floatingLyricsFontSizeFromSlider(progress: Float): Float =
-    (DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP * 4.0.pow(progress.coerceIn(0f, 1f).toDouble() - 0.5)).toFloat()
-        .coerceIn(MIN_FLOATING_LYRICS_FONT_SIZE_SP, MAX_FLOATING_LYRICS_FONT_SIZE_SP)
-
-internal fun floatingLyricsFontSliderPosition(sizeSp: Float): Float =
-    (0.5 + ln(
-        sizeSp.coerceIn(MIN_FLOATING_LYRICS_FONT_SIZE_SP, MAX_FLOATING_LYRICS_FONT_SIZE_SP).toDouble() /
-            DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP.toDouble(),
-    ) / ln(4.0)).toFloat().coerceIn(0f, 1f)
-
 private const val FLAC_SITE_HOME = "https://flac.music.hi.cn/"
-
-internal data class OverlayOpenRequest(
-    val requestId: Long,
-    val mode: String,
-    val trackId: String,
-    val playlistId: Long,
-    val title: String,
-    val artist: String,
-)
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
