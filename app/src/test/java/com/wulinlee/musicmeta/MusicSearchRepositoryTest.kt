@@ -40,6 +40,7 @@ class MusicSearchRepositoryTest {
                 backend: String,
                 fallbackKeyword: String?,
                 forceRefresh: Boolean,
+                allowSecondaryKeyword: Boolean,
             ): List<FlacSiteSong> {
                 receivedKeyword = keyword
                 receivedPlatform = platform
@@ -87,6 +88,7 @@ class MusicSearchRepositoryTest {
                 backend: String,
                 fallbackKeyword: String?,
                 forceRefresh: Boolean,
+                allowSecondaryKeyword: Boolean,
             ): List<FlacSiteSong> {
                 try {
                     awaitCancellation()

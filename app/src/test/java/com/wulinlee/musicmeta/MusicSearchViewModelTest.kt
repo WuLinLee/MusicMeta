@@ -33,6 +33,7 @@ class MusicSearchViewModelTest {
                         backend: String,
                         fallbackKeyword: String?,
                         forceRefresh: Boolean,
+                        allowSecondaryKeyword: Boolean,
                     ): List<FlacSiteSong> {
                         received = MusicSearchRequest(
                             keyword, platform, backend, cookie, userAgent, fallbackKeyword, forceRefresh,
@@ -65,8 +66,7 @@ class MusicSearchViewModelTest {
                 ),
                 received,
             )
-            assertEquals(true, receivedAllowSecondaryKeyword),
-            )
+            assertEquals(true, receivedAllowSecondaryKeyword)
             assertFalse(viewModel.state.value.isSearching)
         } finally {
             Dispatchers.resetMain()
@@ -88,6 +88,7 @@ class MusicSearchViewModelTest {
                         backend: String,
                         fallbackKeyword: String?,
                         forceRefresh: Boolean,
+                        allowSecondaryKeyword: Boolean,
                     ): List<FlacSiteSong> {
                         if (keyword == "old") {
                             try {
@@ -166,6 +167,7 @@ class MusicSearchViewModelTest {
                         backend: String,
                         fallbackKeyword: String?,
                         forceRefresh: Boolean,
+                        allowSecondaryKeyword: Boolean,
                     ): List<FlacSiteSong> {
                         try {
                             awaitCancellation()
