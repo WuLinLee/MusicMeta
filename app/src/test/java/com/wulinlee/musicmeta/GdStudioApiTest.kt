@@ -56,6 +56,63 @@ class GdStudioApiTest {
     }
 
     @Test
+    fun otterMusicProxyUsesTheSameUnsignedGetParameters() {
+        val url = GdStudioApiClient.buildOtterProxyApiUrl(
+            linkedMapOf(
+                "types" to "search",
+                "source" to "netease",
+                "name" to "涙が ほお&x",
+                "count" to "20",
+                "pages" to "1",
+            ),
+        )
+
+        assertEquals("https", url.scheme)
+        assertEquals("otter-music.pages.dev", url.host)
+        assertEquals("/music-api", url.encodedPath)
+        assertEquals("search", url.queryParameter("types"))
+        assertEquals("netease", url.queryParameter("source"))
+        assertEquals("涙が ほお&x", url.queryParameter("name"))
+        assertEquals("20", url.queryParameter("count"))
+        assertEquals("1", url.queryParameter("pages"))
+        assertEquals(null, url.queryParameter("s"))
+    }
+
+    @Test
+    fun transportErrorsUseOtterFallbackButRateLimitsAndApiBusinessErrorsDoNot() {
+        assertTrue(GdStudioApiClient.shouldTryOtterProxy(IOException("HTTP 503")))
+        assertTrue(GdStudioApiClient.shouldTryOtterProxy(IOException("连接超时")))
+        assertFalse(GdStudioApiClient.shouldTryOtterProxy(IOException("HTTP 429 Too Many Requests")))
+        assertFalse(
+            GdStudioApiClient.shouldTryOtterProxy(
+                IOException("GD Studio 公开 API 返回错误：source temporarily unavailable"),
+            ),
+        )
+    }
+
+    @Test
+    fun dualGatewayOutageReportsBothStatusesWithoutSearchKeyword() {
+        val message = GdStudioApiClient.formatPublicGatewayServerError(
+            listOf(
+                IOException("GD Studio API 请求失败：HTTP 503"),
+                IOException("GD Studio API 请求失败：HTTP 502"),
+            ),
+            linkedMapOf(
+                "types" to "search",
+                "source" to "netease",
+                "name" to "private search keyword",
+            ),
+        )
+
+        assertTrue(message.contains("HTTP 503"))
+        assertTrue(message.contains("HTTP 502"))
+        assertTrue(message.contains("操作=search"))
+        assertTrue(message.contains("音源=netease"))
+        assertTrue(message.contains("Otter Music 备用代理"))
+        assertFalse(message.contains("private search keyword"))
+    }
+
+    @Test
     fun publicApiGatewayDetailIsRecognizedAsBusinessError() {
         assertEquals(
             "source temporarily unavailable",
