@@ -5,6 +5,15 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import java.net.URI
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 /**
  * Narrow platform boundary for the existing preview player.
@@ -68,6 +77,7 @@ internal fun formatPreviewPlayerError(
     isLocalFile: Boolean,
     backend: String,
     platform: String,
+    probeResult: PreviewAudioProbeResult? = null,
 ): String {
     val sourceType = if (isLocalFile) "本地文件" else "在线试听流"
     val service = if (isLocalFile) {
@@ -81,7 +91,122 @@ internal fun formatPreviewPlayerError(
     val platformLabel = if (isLocalFile) "本地" else MusicSourceConfig.labelForPlatform(platform)
     return "MediaPlayer 播放失败：what=$what（${describeMediaPlayerWhat(what)}）；" +
         "extra=$extra（${describeMediaPlayerExtra(extra)}）；" +
-        "来源类型=$sourceType；音源服务=$service；平台=$platformLabel"
+        "来源类型=$sourceType；音源服务=$service；平台=$platformLabel" +
+        (probeResult?.let { "；音频流探测=${it.safeSummary()}" } ?: "")
+}
+
+
+internal const val PREVIEW_AUDIO_FORMAT = "mp3"
+internal const val PREVIEW_AUDIO_BITRATE = "320"
+
+internal data class PreviewAudioProbeResult(
+    val httpStatus: Int? = null,
+    val contentType: String? = null,
+    val networkError: String? = null,
+) {
+    fun safeSummary(): String = formatPreviewAudioProbeResult(this)
+}
+
+internal val previewAudioProbeClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
+        .callTimeout(6, TimeUnit.SECONDS)
+        .build()
+}
+
+internal fun shouldProbePreviewAudioFailure(
+    what: Int,
+    extra: Int,
+    isLocalFile: Boolean,
+    retryCount: Int,
+): Boolean =
+    !isLocalFile &&
+        retryCount >= MAX_AUTOMATIC_PREVIEW_URL_RETRIES &&
+        what == 1 &&
+        extra in setOf(Int.MIN_VALUE, -1004)
+
+/**
+ * Perform a bounded HEAD probe; servers that reject HEAD get a one-byte ranged GET.
+ * The same origin-aware header filter as MediaPlayer is used, so cookies are not forwarded
+ * to a CDN host that differs from the Referer host.
+ */
+internal fun probePreviewAudioStream(
+    audioUrl: String,
+    suppliedHeaders: Map<String, String>,
+    client: OkHttpClient = previewAudioProbeClient,
+): PreviewAudioProbeResult {
+    return try {
+        val uri = Uri.parse(audioUrl)
+        val probeClient = client.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+        val safeHeaders = previewHttpRequestHeaders(uri.scheme, uri.host, suppliedHeaders)
+        if (safeHeaders.isEmpty() || uri.host.isNullOrBlank()) {
+            return PreviewAudioProbeResult(networkError = "无效试听地址")
+        }
+        fun requestBuilder(method: String): Request.Builder {
+            val builder = Request.Builder().url(audioUrl)
+            safeHeaders.forEach { (name, value) -> builder.header(name, value) }
+            return if (method == "HEAD") builder.head() else builder.get().header("Range", "bytes=0-0")
+        }
+
+        val useRangeGet = probeClient.newCall(requestBuilder("HEAD").build()).execute().use { response ->
+            if (response.code == 405 || response.code == 501) {
+                true
+            } else {
+                return PreviewAudioProbeResult(
+                    httpStatus = response.code,
+                    contentType = previewResponseContentType(response.header("Content-Type"), response.body?.contentType()?.toString()),
+                )
+            }
+        }
+        if (useRangeGet) {
+            probeClient.newCall(requestBuilder("GET").build()).execute().use { response ->
+                PreviewAudioProbeResult(
+                    httpStatus = response.code,
+                    contentType = previewResponseContentType(response.header("Content-Type"), response.body?.contentType()?.toString()),
+                )
+            }
+        } else {
+            PreviewAudioProbeResult(networkError = "探测失败")
+        }
+    } catch (error: Exception) {
+        PreviewAudioProbeResult(networkError = classifyPreviewProbeFailure(error))
+    }
+}
+
+private fun previewResponseContentType(headerValue: String?, bodyValue: String?): String? {
+    val value = (headerValue ?: bodyValue).orEmpty().substringBefore(';').trim().lowercase()
+    return value.takeIf {
+        Regex("""^[a-z0-9!#internal const val MAX_AUTOMATIC_PREVIEW_URL_RETRIES = 1^_.+-]+/[a-z0-9!#internal const val MAX_AUTOMATIC_PREVIEW_URL_RETRIES = 1^_.+-]+$""").matches(it)
+    }
+}
+
+private fun classifyPreviewProbeFailure(error: Throwable): String {
+    val causes = generateSequence(error as Throwable?) { it.cause }.take(12).toList()
+    val messages = causes.mapNotNull { it.message }.joinToString(" ").lowercase()
+    return when {
+        causes.any { it is SocketTimeoutException } || messages.contains("timeout") -> "超时"
+        causes.any { it is UnknownHostException } -> "DNS 失败"
+        causes.any { it is SSLException } -> "SSL 失败"
+        causes.any { it is ConnectException } -> "连接被拒绝"
+        causes.any { it is SocketException } || messages.contains("reset") -> "连接重置"
+        else -> "网络 I/O 错误"
+    }
+}
+
+internal fun formatPreviewAudioProbeResult(result: PreviewAudioProbeResult): String {
+    val status = result.httpStatus?.let { "HTTP $it" }
+    val mime = result.contentType?.takeIf {
+        !it.startsWith("audio/") && it != "application/octet-stream"
+    }?.let { "；Content-Type=$it" }.orEmpty()
+    val network = result.networkError?.let { "网络异常=$it" }
+    return listOfNotNull(status?.plus(mime), network).joinToString("；")
+        .ifBlank { "未取得 HTTP 响应" }
 }
 
 internal const val MAX_AUTOMATIC_PREVIEW_URL_RETRIES = 1

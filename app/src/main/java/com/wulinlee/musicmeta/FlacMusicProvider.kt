@@ -427,16 +427,35 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         val source = MusicSourceConfig.platformForBackend(selectedBackend, platform)
         val cacheKey = "$selectedBackend:$source:${keyword.trim().lowercase()}"
         if (forceRefresh) MusicSourceSearchCache.invalidate(cacheKey)
-        else MusicSourceSearchCache.get(cacheKey)?.let { return@withContext it }
+        else MusicSourceSearchCache.get(cacheKey)?.let {
+            RecentOperationTrace.record(
+                RecentOperationTrace.start(),
+                if (selectedBackend == MusicSourceConfig.BACKEND_GD_STUDIO) "GD Studio" else "hi.cn",
+                source, "search", "缓存", "HTTP 200",
+            )
+            return@withContext it
+        }
 
         val songs = if (selectedBackend == MusicSourceConfig.BACKEND_GD_STUDIO) {
             // Respect the backend and platform selected by the user. GD Studio failures must
             // remain visible instead of silently searching hi.cn or another music catalogue.
             searchGdStudioCandidates(keyword, fallbackKeyword, source, allowSecondaryKeyword)
         } else {
-            val candidates = searchFlacSite(keyword, source, cookie, userAgent)
-            if (candidates.isEmpty()) throw IOException("flac.music.hi.cn 没有搜索到歌曲。")
-            candidates
+            val traceStartedAt = RecentOperationTrace.start()
+            try {
+                val candidates = searchFlacSite(keyword, source, cookie, userAgent)
+                if (candidates.isEmpty()) throw IOException("flac.music.hi.cn 没有搜索到歌曲。")
+                RecentOperationTrace.record(traceStartedAt, "hi.cn", source, "search", "直连", "HTTP 200")
+                candidates
+            } catch (error: Exception) {
+                if (error !is CancellationException) {
+                    RecentOperationTrace.record(
+                        traceStartedAt, "hi.cn", source, "search", "直连",
+                        safeOperationFailureResult(error),
+                    )
+                }
+                throw error
+            }
         }
         if (songs.isEmpty()) throw IOException("没有搜索到歌曲。")
         MusicSourceSearchCache.put(cacheKey, songs)
@@ -464,7 +483,14 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         // one hour. Reuse them for 50 minutes to avoid repeatedly hitting getUrl for the
         // same track/quality, while leaving a safety margin before expiry.
         val cacheKey = flacSiteDownloadUrlCacheKey(song, normalizedFormat, actualBitrate)
-        FlacSiteDownloadUrlCache.get(cacheKey)?.let { return@withContext it }
+        FlacSiteDownloadUrlCache.get(cacheKey)?.let {
+            RecentOperationTrace.record(
+                RecentOperationTrace.start(), "hi.cn", song.platform, "url", "缓存", "HTTP 200",
+            )
+            return@withContext it
+        }
+        val traceStartedAt = RecentOperationTrace.start()
+        try {
         val request = baseRequest(apiUrl("getUrl"), prepareHiCnCookie(cookie, userAgent), userAgent)
             .post(
                 FormBody.Builder()
@@ -509,7 +535,17 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
             throw IOException("下载站没有返回有效的 HTTP/HTTPS 音频地址。")
         }
         FlacSiteDownloadUrlCache.put(cacheKey, direct)
+        RecentOperationTrace.record(traceStartedAt, "hi.cn", song.platform, "url", "直连", "HTTP 200")
         direct
+        } catch (error: Exception) {
+            if (error !is CancellationException) {
+                RecentOperationTrace.record(
+                    traceStartedAt, "hi.cn", song.platform, "url", "直连",
+                    safeOperationFailureResult(error),
+                )
+            }
+            throw error
+        }
     }
 
     override fun invalidateDownloadUrlForSource(
@@ -692,6 +728,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                 lyricId = song.lyricId.ifBlank { song.id },
             )
         } else {
+            val traceStartedAt = RecentOperationTrace.start()
             val request = baseRequest(apiUrl("getLyric"), prepareHiCnCookie(cookie, userAgent), userAgent)
                 .post(
                     FormBody.Builder()
@@ -702,7 +739,21 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                         .build()
                 )
                 .build()
-            runCatching { executeBody(request).trim() }.getOrDefault("")
+            try {
+                executeBody(request).trim().also { body ->
+                    RecentOperationTrace.record(
+                        traceStartedAt, "hi.cn", song.platform, "lyric", "直连",
+                        safeOperationBodyResult(body),
+                    )
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                RecentOperationTrace.record(
+                    traceStartedAt, "hi.cn", song.platform, "lyric", "直连",
+                    safeOperationFailureResult(error),
+                )
+                ""
+            }
         }
         val primary = parsePreviewLyricsPayload(primaryBody)
         if (isGdStudioSong || (primary.original.isNotBlank() && primary.translated.isNotBlank())) {

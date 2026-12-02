@@ -1,6 +1,11 @@
 package com.wulinlee.musicmeta
 
 import java.io.IOException
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -161,5 +166,139 @@ class PreviewPlayerTest {
         assertEquals(sourceSong.platform, artworkSong.platform)
         assertEquals(sourceSong, preferPlaylistTrackCover(sourceSong, ""))
     }
+
+
+    @Test
+    fun finalOnlineStreamFailureIsProbedOnlyAfterTheSingleAutomaticRetry() {
+        assertTrue(shouldProbePreviewAudioFailure(1, Int.MIN_VALUE, false, 1))
+        assertTrue(shouldProbePreviewAudioFailure(1, -1004, false, 1))
+        assertFalse(shouldProbePreviewAudioFailure(1, Int.MIN_VALUE, false, 0))
+        assertFalse(shouldProbePreviewAudioFailure(1, -1004, true, 1))
+        assertFalse(shouldProbePreviewAudioFailure(100, Int.MIN_VALUE, false, 1))
+        assertFalse(shouldProbePreviewAudioFailure(1, -1007, false, 1))
+        assertEquals("mp3", PREVIEW_AUDIO_FORMAT)
+        assertEquals("320", PREVIEW_AUDIO_BITRATE)
+    }
+
+    @Test
+    fun audioProbeUsesHeadThenOneByteRangeGetWhenHeadIsUnsupported() {
+        val methods = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                methods += request.method
+                assertEquals("MusicMeta-Probe-Test", request.header("User-Agent"))
+                assertEquals(null, request.header("Cookie"))
+                if (request.method == "HEAD") {
+                    Response.Builder()
+                        .request(request)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(405)
+                        .message("Method Not Allowed")
+                        .header("Content-Type", "text/html; charset=UTF-8")
+                        .body("".toResponseBody("text/html".toMediaType()))
+                        .build()
+                } else {
+                    assertEquals("bytes=0-0", request.header("Range"))
+                    Response.Builder()
+                        .request(request)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(206)
+                        .message("Partial Content")
+                        .header("Content-Type", "text/html; charset=UTF-8")
+                        .body("x".toResponseBody("text/html".toMediaType()))
+                        .build()
+                }
+            }
+            .build()
+
+        val result = probePreviewAudioStream(
+            audioUrl = "https://cdn.example.net/audio-path?token=never-log-this",
+            suppliedHeaders = mapOf(
+                "User-Agent" to "MusicMeta-Probe-Test",
+                "Referer" to "https://flac.music.hi.cn/",
+                "Cookie" to "private-cookie",
+            ),
+            client = client,
+        )
+
+        assertEquals(listOf("HEAD", "GET"), methods)
+        assertEquals(206, result.httpStatus)
+        assertEquals("text/html", result.contentType)
+        assertTrue(result.safeSummary().contains("HTTP 206"))
+        assertTrue(result.safeSummary().contains("text/html"))
+        assertFalse(result.safeSummary().contains("cdn.example.net"))
+        assertFalse(result.safeSummary().contains("token"))
+        assertFalse(result.safeSummary().contains("private-cookie"))
+    }
+
+    @Test
+    fun audioProbeReturnsForbiddenJsonWithoutRetryingTheProbe() {
+        var requests = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                requests++
+                val request = chain.request()
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(403)
+                    .message("Forbidden")
+                    .header("Content-Type", "application/json; charset=utf-8")
+                    .body("{}".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val probe = probePreviewAudioStream(
+            "https://cdn.example.net/audio",
+            mapOf("Referer" to "https://music.gdstudio.xyz/"),
+            client,
+        )
+        assertEquals(1, requests)
+        assertEquals(403, probe.httpStatus)
+        assertEquals("application/json", probe.contentType)
+        assertEquals("HTTP 403；Content-Type=application/json", formatPreviewAudioProbeResult(probe))
+
+        val message = formatPreviewPlayerError(
+            what = 1,
+            extra = Int.MIN_VALUE,
+            isLocalFile = false,
+            backend = MusicSourceConfig.BACKEND_GD_STUDIO,
+            platform = "netease",
+            probeResult = probe,
+        )
+        assertTrue(message.contains("HTTP 403"))
+        assertTrue(message.contains("Content-Type=application/json"))
+        assertFalse(message.contains("cdn.example.net"))
+    }
+
+    @Test
+    fun audioProbeFormatsOtherHttpStatusesWithoutIncludingAudioUrls() {
+        assertEquals(
+            "HTTP 404",
+            formatPreviewAudioProbeResult(PreviewAudioProbeResult(httpStatus = 404, contentType = "audio/mpeg")),
+        )
+        assertEquals(
+            "HTTP 503；Content-Type=text/html",
+            formatPreviewAudioProbeResult(PreviewAudioProbeResult(httpStatus = 503, contentType = "text/html")),
+        )
+    }
+
+    @Test
+    fun audioProbeNetworkFailuresAreClassifiedWithoutExceptionMessages() {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { throw java.net.SocketTimeoutException("timeout https://private.example?token=secret") }
+            .build()
+        val result = probePreviewAudioStream(
+            "https://cdn.example.net/audio",
+            emptyMap(),
+            client,
+        )
+        assertEquals("超时", result.networkError)
+        assertEquals("网络异常=超时", formatPreviewAudioProbeResult(result))
+        assertFalse(formatPreviewAudioProbeResult(result).contains("private.example"))
+        assertFalse(formatPreviewAudioProbeResult(result).contains("secret"))
+    }
+
 
 }

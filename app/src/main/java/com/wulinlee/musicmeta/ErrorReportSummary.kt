@@ -6,6 +6,8 @@ import java.net.SocketTimeoutException
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -20,6 +22,178 @@ internal data class ErrorReportSummary(
     val stageCounts: Map<String, Int>,
     val count: Int = 1,
 )
+
+
+/** A small, synchronized FIFO of safe operational events; it never stores request payloads. */
+internal data class RecentOperationEvent(
+    val time: String,
+    val service: String,
+    val platform: String,
+    val sourceType: String,
+    val operation: String,
+    val route: String,
+    val result: String,
+    val elapsedMillis: Long,
+)
+
+internal object RecentOperationTrace {
+    const val MAX_EVENTS = 12
+    private val lock = Any()
+    private val events = ArrayDeque<RecentOperationEvent>()
+
+    fun start(): Long = System.nanoTime()
+
+    fun record(
+        startedAtNanos: Long,
+        service: String,
+        platform: String,
+        operation: String,
+        route: String,
+        result: String,
+        sourceType: String = "网络请求",
+    ) {
+        val elapsed = ((System.nanoTime() - startedAtNanos) / 1_000_000L).coerceAtLeast(0L)
+        val event = RecentOperationEvent(
+            time = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date()),
+            service = sanitizeService(service),
+            platform = sanitizePlatform(platform),
+            sourceType = sanitizeSourceType(sourceType),
+            operation = sanitizeOperation(operation),
+            route = sanitizeRoute(route),
+            result = sanitizeOperationResult(result),
+            elapsedMillis = elapsed,
+        )
+        synchronized(lock) {
+            events.addLast(event)
+            while (events.size > MAX_EVENTS) events.removeFirst()
+        }
+    }
+
+    fun snapshot(): List<RecentOperationEvent> = synchronized(lock) { events.toList() }
+
+    internal fun clearForTests() {
+        synchronized(lock) { events.clear() }
+    }
+
+    private fun sanitizeService(value: String): String = when (value.trim().lowercase(Locale.ROOT)) {
+        "gd studio", "gdstudio", "gd" -> "GD Studio"
+        "flac.music.hi.cn", "hi.cn", "flac" -> "hi.cn"
+        "local", "本地文件" -> "本地"
+        else -> "未知服务"
+    }
+
+    private fun sanitizePlatform(value: String): String = when (
+        value.trim().lowercase(Locale.ROOT).removePrefix("gd:")
+    ) {
+        "netease", "wyy" -> "网易云"
+        "kuwo" -> "酷我"
+        "joox" -> "JOOX"
+        "bilibili", "bili" -> "哔哩哔哩"
+        "qq", "tencent" -> "QQ音乐"
+        "kugou" -> "酷狗"
+        "local", "本地" -> "本地"
+        else -> "其他平台"
+    }
+
+    private fun sanitizeSourceType(value: String): String = when (value.trim().lowercase(Locale.ROOT)) {
+        "本地文件", "local" -> "本地文件"
+        "在线试听流", "online", "stream" -> "在线试听流"
+        else -> "网络请求"
+    }
+
+    private fun sanitizeOperation(value: String): String = when (value.trim().lowercase(Locale.ROOT)) {
+        "search" -> "search"
+        "url" -> "url"
+        "pic" -> "pic"
+        "lyric" -> "lyric"
+        "试听", "preview", "playback" -> "试听"
+        else -> "其他操作"
+    }
+
+    private fun sanitizeRoute(value: String): String = when (value.trim().lowercase(Locale.ROOT)) {
+        "缓存", "cache" -> "缓存"
+        "直连", "direct", "h i.cn直连", "hi.cn直连" -> "直连"
+        "otter代理", "otter" -> "Otter代理"
+        "旧签名镜像", "旧签名接口", "legacy", "legacy mirror" -> "旧签名镜像"
+        "mediaplayer", "播放器" -> "MediaPlayer"
+        "http探测", "流探测", "audio probe" -> "HTTP探测"
+        "本地播放器" -> "本地播放器"
+        else -> "其他通路"
+    }
+
+    private fun sanitizeOperationResult(value: String): String {
+        val text = value.trim()
+        Regex("""(?i)\bHTTP\s+(\d{3})\b""").find(text)?.let { status ->
+            val mime = Regex("""(?i)content-type\s*=\s*([a-z0-9.+-]+/[a-z0-9.+-]+)""")
+                .find(text)?.groupValues?.getOrNull(1)?.lowercase(Locale.ROOT)
+            return "HTTP ${status.groupValues[1]}" + (mime?.let { " · $it" } ?: "")
+        }
+        Regex("""(?i)API\s*code\s*=\s*(-?\d+)""").find(text)?.let {
+            return "API code=${it.groupValues[1]}"
+        }
+        return when {
+            text.contains("自动刷新直链重试") -> "自动刷新直链重试"
+            text.contains("播放开始") || text.contains("播放已开始") -> "播放开始"
+            text.contains("播放失败") || text.contains("试听失败") -> "播放失败"
+            text.contains("HTTP探测失败") -> "HTTP探测失败"
+            text.contains("DNS", true) || text.contains("域名解析") -> "DNS 失败"
+            text.contains("SSL", true) -> "SSL 失败"
+            text.contains("timeout", true) || text.contains("超时") -> "超时"
+            text.contains("reset", true) || text.contains("重置") -> "连接重置"
+            text.contains("取消") -> "已取消"
+            text.contains("失败") || text.contains("error", true) -> "失败"
+            text.contains("成功") || text.contains("完成") -> "成功"
+            else -> "结果未知"
+        }
+    }
+}
+
+/** Classify a JSON API payload without retaining its body or business message. */
+internal fun safeOperationBodyResult(body: String): String {
+    val json = runCatching { org.json.JSONObject(body) }.getOrNull()
+    if (json != null && json.has("code")) {
+        val code = json.optInt("code", 0)
+        if (code != 0 && code != 200) return "API code=$code"
+    }
+    return "HTTP 200"
+}
+
+/** Classify a failure for the timeline without retaining the exception text. */
+internal fun safeOperationFailureResult(error: Throwable): String {
+    val causes = generateSequence(error as Throwable?) { it.cause }.take(12).toList()
+    val messages = causes.mapNotNull { it.message }.joinToString(" ")
+    Regex("""(?i)API\s*code\s*=\s*(-?\d+)""").find(messages)?.let {
+        return "API code=${it.groupValues[1]}"
+    }
+    Regex("""(?i)HTTP\s+(\d{3})""").find(messages)?.let {
+        return "HTTP ${it.groupValues[1]}"
+    }
+    return when {
+        causes.any { it is SocketTimeoutException } || messages.contains("timeout", true) || messages.contains("超时") -> "超时"
+        causes.any { it is java.net.UnknownHostException } -> "DNS 失败"
+        causes.any { it is javax.net.ssl.SSLException } -> "SSL 失败"
+        causes.any { it is java.net.SocketException } -> "连接重置"
+        isUserInitiatedCancellation(error) -> "已取消"
+        else -> "失败"
+    }
+}
+
+/** Format the newest operation trail in chronological order without exposing payload data. */
+internal fun formatRecentOperationTrace(
+    events: List<RecentOperationEvent> = RecentOperationTrace.snapshot(),
+): String = buildString {
+    appendLine("最近操作轨迹（最多 12 条，已脱敏）")
+    if (events.isEmpty()) {
+        append("（暂无操作记录）")
+    } else {
+        events.takeLast(RecentOperationTrace.MAX_EVENTS).forEach { event ->
+            appendLine(
+                "${event.time} | ${event.service}/${event.platform} | ${event.sourceType} | " +
+                    "${event.operation} | ${event.route} | ${event.result} | ${event.elapsedMillis}ms",
+            )
+        }
+    }
+}
 
 /**
  * True only for explicit coroutine cancellation or OkHttp's "Canceled" interruption.
@@ -154,6 +328,7 @@ internal fun formatErrorReportSummary(
     appVersion: String,
     device: String,
     androidVersion: String,
+    recentOperations: List<RecentOperationEvent> = RecentOperationTrace.snapshot(),
 ): String = buildString {
     appendLine("音笺 MusicMeta 错误摘要")
     appendLine("问题类型: ${entries.size}")
@@ -178,4 +353,6 @@ internal fun formatErrorReportSummary(
         }
         appendLine()
     }
+    appendLine()
+    append(formatRecentOperationTrace(recentOperations))
 }

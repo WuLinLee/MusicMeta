@@ -624,4 +624,137 @@ class GdStudioApiTest {
     }
 
 
+
+    @Test
+    fun recentOperationTraceRecordsDirectCacheAndOtterFailureWithoutSearchPayloads() {
+        RecentOperationTrace.clearForTests()
+        var successfulRequests = 0
+        val successClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                successfulRequests++
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"code":0,"data":[]}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val params = linkedMapOf(
+            "types" to "search",
+            "source" to "netease",
+            "name" to "private song name must not enter the trail",
+        )
+        repeat(2) {
+            assertEquals(
+                """{"code":0,"data":[]}""",
+                GdStudioApiClient.getText(successClient, params, ttlMillis = 60_000L),
+            )
+        }
+        assertEquals(1, successfulRequests)
+        val successEvents = RecentOperationTrace.snapshot()
+        assertTrue(successEvents.any { it.route == "直连" && it.result == "HTTP 200" })
+        assertTrue(successEvents.any { it.route == "缓存" && it.result == "HTTP 200" })
+
+        val failingClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(503)
+                    .message("Service Unavailable")
+                    .body("upstream unavailable".toResponseBody("text/plain".toMediaType()))
+                    .build()
+            }
+            .build()
+        runCatching {
+            GdStudioApiClient.getText(
+                failingClient,
+                linkedMapOf(
+                    "types" to "url",
+                    "source" to "netease",
+                    "id" to "private-track-id",
+                    "br" to "320",
+                ),
+                ttlMillis = 0L,
+            )
+        }
+
+        val report = formatRecentOperationTrace()
+        assertTrue(report.contains("Otter代理"))
+        assertTrue(report.contains("HTTP 503"))
+        assertFalse(report.contains("private song name"))
+        assertFalse(report.contains("private-track-id"))
+        assertFalse(report.contains("https://"))
+        assertFalse(report.contains("Cookie"))
+        assertFalse(report.contains("Token"))
+        RecentOperationTrace.clearForTests()
+    }
+
+    @Test
+    fun gdStudioSearchUrlPicAndLyricOperationsAreAllTraced() {
+        RecentOperationTrace.clearForTests()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"code":0,"data":[]}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val requests = listOf(
+            linkedMapOf("types" to "search", "source" to "netease", "name" to "private-keyword"),
+            linkedMapOf("types" to "url", "source" to "netease", "id" to "private-track", "br" to "320"),
+            linkedMapOf("types" to "pic", "source" to "netease", "id" to "private-pic"),
+            linkedMapOf("types" to "lyric", "source" to "netease", "id" to "private-lyric"),
+        )
+        requests.forEach { GdStudioApiClient.getText(client, it, ttlMillis = 0L) }
+
+        val events = RecentOperationTrace.snapshot()
+        assertEquals(listOf("search", "url", "pic", "lyric"), events.map { it.operation })
+        assertTrue(events.all { it.service == "GD Studio" && it.platform == "网易云" })
+        assertTrue(events.all { it.result == "HTTP 200" && it.route == "直连" })
+        val report = formatRecentOperationTrace(events)
+        assertFalse(report.contains("private-keyword"))
+        assertFalse(report.contains("private-track"))
+        assertFalse(report.contains("private-pic"))
+        assertFalse(report.contains("private-lyric"))
+        RecentOperationTrace.clearForTests()
+    }
+
+    @Test
+    fun gdStudioApiCodeFailureIsRecordedAsCodeRatherThanRawMessage() {
+        RecentOperationTrace.clearForTests()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"code":-1,"msg":"private song and token=secret"}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        runCatching {
+            GdStudioApiClient.getText(
+                client,
+                linkedMapOf("types" to "url", "source" to "netease", "id" to "private-track"),
+            )
+        }
+
+        val report = formatRecentOperationTrace()
+        assertTrue(report.contains("API code=-1"))
+        assertFalse(report.contains("private song"))
+        assertFalse(report.contains("private-track"))
+        assertFalse(report.contains("secret"))
+        RecentOperationTrace.clearForTests()
+    }
+
+
 }

@@ -80,11 +80,23 @@ internal object GdStudioApiClient {
 
         val endpointErrors = mutableListOf<PublicEndpointFailure>()
         for (endpoint in endpoints) {
+            val requestForTrace = Request.Builder().url(endpoint.url).get().build()
+            val wasCached = ttlMillis > 0L && GdStudioApiSupport.isGetResponseCached(requestForTrace)
+            val route = if (wasCached) "缓存" else endpoint.label
+            val startedAtNanos = RecentOperationTrace.start()
             try {
                 val body = executePublicRequest(client, endpoint, ttlMillis)
+                RecentOperationTrace.record(
+                    startedAtNanos, "GD Studio", params["source"].orEmpty(),
+                    params["types"].orEmpty(), route, describeGatewayBodyResult(body),
+                )
                 return body
             } catch (error: IOException) {
                 if (isRequestCancellation(error)) throw error
+                RecentOperationTrace.record(
+                    startedAtNanos, "GD Studio", params["source"].orEmpty(),
+                    params["types"].orEmpty(), route, describeGatewayTraceFailure(error),
+                )
                 endpointErrors += PublicEndpointFailure(endpoint.label, error)
                 if (!shouldTryOtterProxy(error)) {
                     if (endpointErrors.size == 1) throw error
@@ -115,11 +127,23 @@ internal object GdStudioApiClient {
 
         val errors = mutableListOf<IOException>()
         for (host in API_HOSTS) {
+            val startedAtNanos = RecentOperationTrace.start()
+            var route = "旧签名镜像"
             try {
                 val version = currentApiVersion(client, host)
                 val serverTime = serverTimePrefix(client, host)
+                val signedUrl = buildSignedUrl(host, params, serverTime, version)
+                if (ttlMillis > 0L &&
+                    GdStudioApiSupport.isGetResponseCached(Request.Builder().url(signedUrl).get().build())
+                ) {
+                    route = "缓存"
+                }
                 try {
                     val body = executeSignedRequest(client, host, params, ttlMillis, serverTime, version)
+                    RecentOperationTrace.record(
+                        startedAtNanos, "GD Studio", params["source"].orEmpty(),
+                        params["types"].orEmpty(), route, describeGatewayBodyResult(body),
+                    )
                     return body
                 } catch (error: IOException) {
                     if (!isSignatureRejection(error)) throw error
@@ -163,6 +187,10 @@ internal object GdStudioApiClient {
                     "GD Studio 请求主机 $host 失败。",
                     error,
                 )
+                RecentOperationTrace.record(
+                    startedAtNanos, "GD Studio", params["source"].orEmpty(),
+                    params["types"].orEmpty(), route, describeGatewayTraceFailure(io),
+                )
                 errors += io
             }
         }
@@ -171,6 +199,18 @@ internal object GdStudioApiClient {
         errors.filterNot { it === failure }.forEach(failure::addSuppressed)
         throw failure
     }
+
+    private fun describeGatewayBodyResult(body: String): String {
+        val json = runCatching { org.json.JSONObject(body) }.getOrNull()
+        if (json != null && json.has("code")) {
+            val code = json.optInt("code", 0)
+            if (code != 0 && code != 200) return "API code=$code"
+        }
+        return "HTTP 200"
+    }
+
+    private fun describeGatewayTraceFailure(error: IOException): String =
+        safeOperationFailureResult(error)
 
     internal fun isRequestCancellation(error: IOException): Boolean {
         if (error is SocketTimeoutException) return false
@@ -251,7 +291,10 @@ internal object GdStudioApiClient {
         // A successful HTTP response means the upstream is responding again, even when
         // its JSON body contains a normal API-level error for this particular request.
         apiPayloadError(body)?.let { detail ->
-            throw IOException("GD Studio 公开 API 返回错误：$detail")
+            val apiCode = runCatching { org.json.JSONObject(body).optInt("code", Int.MIN_VALUE) }
+                .getOrNull()?.takeUnless { it == Int.MIN_VALUE }
+            val codeLabel = apiCode?.let { "API code=$it；" }.orEmpty()
+            throw IOException(codeLabel + "GD Studio 公开 API 返回错误：$detail")
         }
         return body
     }
@@ -290,8 +333,11 @@ internal object GdStudioApiClient {
             throw IOException(context + "；" + error.message.orEmpty(), error)
         }
         apiPayloadError(body)?.let { detail ->
+            val apiCode = runCatching { org.json.JSONObject(body).optInt("code", Int.MIN_VALUE) }
+                .getOrNull()?.takeUnless { it == Int.MIN_VALUE }
             throw IOException(
-                "GD Studio 请求诊断：host=" + host +
+                (apiCode?.let { "API code=$it；" }.orEmpty()) +
+                    "GD Studio 请求诊断：host=" + host +
                     ", types=" + params["types"].orEmpty() +
                     ", source=" + params["source"].orEmpty() +
                     ", signatureVersion=" + version + "；" + detail,

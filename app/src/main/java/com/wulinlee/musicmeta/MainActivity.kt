@@ -502,7 +502,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         }
     }
     val copyErrorReport: () -> Unit = {
-        if (errorReports.isNotEmpty()) {
+        val recentOperations = RecentOperationTrace.snapshot()
+        if (errorReports.isNotEmpty() || recentOperations.isNotEmpty()) {
             val totalOccurrences = errorReports.sumOf { it.count }
             val appVersion = runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
@@ -512,12 +513,13 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                 appVersion = appVersion,
                 device = Build.MANUFACTURER + " " + Build.MODEL,
                 androidVersion = Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")",
+                recentOperations = recentOperations,
             )
             runCatching {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("MusicMeta error summary", report))
             }.onSuccess {
-                status = "已复制 ${errorReports.size} 类错误（共 ${totalOccurrences} 次）。"
+                status = "已复制 ${errorReports.size} 类错误（共 ${totalOccurrences} 次）及 ${recentOperations.size} 条操作轨迹。"
                 Toast.makeText(context, "已复制错误摘要", Toast.LENGTH_SHORT).show()
             }.onFailure { error ->
                 status = "复制失败：" + (error.message ?: "请重试")
@@ -1273,6 +1275,10 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             isPreviewLoading = true
             isPreviewLyricsLoading = true
             status = if (song.platform == "local") "正在准备播放本地歌曲《" + song.title + "》……" else "正在准备播放《" + song.title + "》的试听……"
+            val playbackTraceStartedAt = RecentOperationTrace.start()
+            var traceService = if (song.platform == "local") "本地文件" else if (song.platform.startsWith("gd:")) "GD Studio" else "hi.cn"
+            val tracePlatform = if (song.platform == "local") "local" else song.platform.removePrefix("gd:").ifBlank { flacPlatform }
+            val traceSourceType = if (song.platform == "local") "本地文件" else "在线试听流"
             previewResolveJob = scope.launch {
                 var newPlayer: PreviewPlayer? = null
                 try {
@@ -1283,8 +1289,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         withContext(Dispatchers.IO) {
                             downloadUrlRepository.resolveDownloadUrl(
                                 song = song,
-                                format = "mp3",
-                                bitrate = "320",
+                                format = PREVIEW_AUDIO_FORMAT,
+                                bitrate = PREVIEW_AUDIO_BITRATE,
                                 cookie = cookie,
                                 userAgent = fallbackUserAgent,
                             )
@@ -1293,6 +1299,9 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     if (playbackGeneration != previewPlaybackGeneration ||
                         previewSong?.let(sourceSongKey) != songKey
                     ) return@launch
+                    if (song.platform != "local") {
+                        traceService = if (usedGdStudio) "GD Studio" else "hi.cn"
+                    }
 
                     // The URL may have been resolved by the alternate provider; use the
                     // provider that actually returned the URL, not the original search row.
@@ -1328,6 +1337,10 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                 .onSuccess {
                                     isPreviewPlaying = true
                                     isPreviewLoading = false
+                                    RecentOperationTrace.record(
+                                        playbackTraceStartedAt, traceService, tracePlatform,
+                                        "试听", "MediaPlayer", "播放开始", traceSourceType,
+                                    )
                                     status = if (usedGdStudio) {
                                         "正在通过 GD Studio 试听《" + song.title + "》。"
                                     } else {
@@ -1351,6 +1364,10 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                 .onFailure { error ->
                                     isPreviewLoading = false
                                     status = "无法开始试听：" + (error.message ?: "音频暂不可用")
+                                    RecentOperationTrace.record(
+                                        playbackTraceStartedAt, traceService, tracePlatform,
+                                        "试听", "MediaPlayer", safeOperationFailureResult(error), traceSourceType,
+                                    )
                                     captureError("开始试听", error)
                                 }
                         } else {
@@ -1439,6 +1456,10 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             )
                         ) {
                             previewUrlRetryAttemptedSongKey = songKey
+                            RecentOperationTrace.record(
+                                playbackTraceStartedAt, traceService, tracePlatform,
+                                "试听", "MediaPlayer", "自动刷新直链重试", traceSourceType,
+                            )
                             isPreviewPlaying = false
                             isPreviewLoading = true
                             isPreviewLyricsLoading = false
@@ -1447,7 +1468,9 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             if (previewPlayer.value === failed) previewPlayer.value = null
                             scope.launch {
                                 try {
-                                    downloadUrlRepository.invalidateDownloadUrl(song, "mp3", "320")
+                                    downloadUrlRepository.invalidateDownloadUrl(
+                                        song, PREVIEW_AUDIO_FORMAT, PREVIEW_AUDIO_BITRATE,
+                                    )
                                     if (playbackGeneration == previewPlaybackGeneration &&
                                         previewSong?.let(sourceSongKey) == songKey
                                     ) {
@@ -1471,17 +1494,44 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         }
                         isPreviewPlaying = false
                         isPreviewLoading = false
-                        val errorMessage = formatPreviewPlayerError(
+                        runCatching { failed.release() }
+                        if (previewPlayer.value === failed) previewPlayer.value = null
+                        val shouldProbe = shouldProbePreviewAudioFailure(
                             what = what,
                             extra = extra,
                             isLocalFile = song.platform == "local",
-                            backend = sourceProvider,
-                            platform = flacPlatform,
+                            retryCount = retryCount,
                         )
-                        status = "试听失败：" + errorMessage
-                        captureError("试听音源", IOException(errorMessage))
-                        runCatching { failed.release() }
-                        if (previewPlayer.value === failed) previewPlayer.value = null
+                        scope.launch {
+                            val probeResult = if (shouldProbe) {
+                                val probeStartedAt = RecentOperationTrace.start()
+                                withContext(Dispatchers.IO) {
+                                    probePreviewAudioStream(audioUrl, headers)
+                                }.also { probe ->
+                                    RecentOperationTrace.record(
+                                        probeStartedAt, traceService, tracePlatform,
+                                        "试听", "HTTP探测", probe.safeSummary(), traceSourceType,
+                                    )
+                                }
+                            } else null
+                            if (playbackGeneration != previewPlaybackGeneration ||
+                                previewSong?.let(sourceSongKey) != songKey
+                            ) return@launch
+                            val errorMessage = formatPreviewPlayerError(
+                                what = what,
+                                extra = extra,
+                                isLocalFile = song.platform == "local",
+                                backend = sourceProvider,
+                                platform = flacPlatform,
+                                probeResult = probeResult,
+                            )
+                            status = "试听失败：" + errorMessage
+                            RecentOperationTrace.record(
+                                playbackTraceStartedAt, traceService, tracePlatform,
+                                "试听", "MediaPlayer", "播放失败", traceSourceType,
+                            )
+                            captureError("试听音源", IOException(errorMessage))
+                        }
                         true
                     }
                     if (song.platform == "local") {
@@ -1544,6 +1594,10 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     ) {
                         isPreviewLoading = false
                         isPreviewLyricsLoading = false
+                        RecentOperationTrace.record(
+                            playbackTraceStartedAt, traceService, tracePlatform,
+                            "试听", "MediaPlayer", safeOperationFailureResult(error), traceSourceType,
+                        )
                         val chainMessage = generateSequence(error as Throwable?) { it.cause }
                             .mapNotNull { it.message }
                             .joinToString(" ")
@@ -2434,12 +2488,12 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     ) {
                         IconButton(
                             onClick = copyErrorReport,
-                            enabled = errorReports.isNotEmpty(),
+                            enabled = true,
                             modifier = Modifier.padding(start = 4.dp).size(38.dp).semantics {
-                                contentDescription = "复制错误摘要（${errorReports.size}类，${errorReports.sumOf { it.count }}次）"
+                                contentDescription = "复制错误摘要和最近操作轨迹（${errorReports.size}类错误，${RecentOperationTrace.snapshot().size}条轨迹）"
                             },
                         ) {
-                            ErrorReportGlyph(enabled = errorReports.isNotEmpty())
+                            ErrorReportGlyph(enabled = true)
                         }
                         IconButton(
                             onClick = openDownloadSiteSessionPage,

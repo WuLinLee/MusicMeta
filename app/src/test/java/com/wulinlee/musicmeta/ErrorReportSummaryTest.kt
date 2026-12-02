@@ -148,4 +148,112 @@ class ErrorReportSummaryTest {
         assertFalse(entries.single().message.contains("涙がほおを流れても"))
     }
 
+
+    @Test
+    fun recentOperationTraceKeepsLastTwelveEventsInChronologicalOrderWithTimeAndDuration() {
+        RecentOperationTrace.clearForTests()
+        repeat(15) { index ->
+            RecentOperationTrace.record(
+                startedAtNanos = System.nanoTime() - index * 1_000_000L,
+                service = "GD Studio",
+                platform = "netease",
+                operation = "search",
+                route = "直连",
+                result = "HTTP ${200 + index}",
+            )
+        }
+
+        val events = RecentOperationTrace.snapshot()
+        assertEquals(12, events.size)
+        assertEquals("HTTP 203", events.first().result)
+        assertEquals("HTTP 214", events.last().result)
+        assertTrue(events.all { Regex("""^\d{2}:\d{2}:\d{2}$""").matches(it.time) })
+        assertTrue(events.all { it.elapsedMillis >= 0L })
+
+        val report = formatErrorReportSummary(
+            entries = emptyList(),
+            appVersion = "1.72-debug",
+            device = "test-device",
+            androidVersion = "14",
+            recentOperations = events,
+        )
+        assertTrue(report.contains("最近操作轨迹（最多 12 条，已脱敏）"))
+        assertTrue(report.indexOf("HTTP 203") < report.indexOf("HTTP 214"))
+        RecentOperationTrace.clearForTests()
+    }
+
+    @Test
+    fun recentOperationTraceStrictlyRedactsNamesKeywordsUrlsCookiesTokensAndSignatures() {
+        RecentOperationTrace.clearForTests()
+        val secretTitle = "私密歌名-Blue-Sky"
+        val secretArtist = "私密歌手-Artist"
+        val secretKeyword = "search-keyword-never-copy"
+        val secretUrl = "https://cdn.private.example/audio.mp3?token=private-token"
+        val secretCookie = "Cookie=private-cookie"
+        val secretSign = "sign=private-signature"
+        RecentOperationTrace.record(
+            System.nanoTime(),
+            service = "https://api.private.example/$secretTitle",
+            platform = "$secretArtist $secretKeyword",
+            operation = "search $secretKeyword",
+            route = "$secretUrl $secretCookie",
+            result = "$secretTitle $secretUrl $secretCookie $secretSign HTTP 403 $secretUrl",
+        )
+
+        val report = formatErrorReportSummary(
+            entries = emptyList(),
+            appVersion = "1.72-debug",
+            device = "test-device",
+            androidVersion = "14",
+        )
+        listOf(secretTitle, secretArtist, secretKeyword, secretUrl, "private-token", "private-cookie", "private-signature")
+            .forEach { assertFalse("Leaked value: $it", report.contains(it)) }
+        assertTrue(report.contains("未知服务"))
+        assertTrue(report.contains("其他平台"))
+        assertTrue(report.contains("其他操作"))
+        assertTrue(report.contains("其他通路"))
+        RecentOperationTrace.clearForTests()
+    }
+
+    @Test
+    fun recentPreviewTraceLabelsOnlineStreamAndLocalFileExplicitly() {
+        RecentOperationTrace.clearForTests()
+        val startedAt = RecentOperationTrace.start()
+        RecentOperationTrace.record(
+            startedAt, "GD Studio", "netease", "试听", "MediaPlayer", "播放开始",
+            sourceType = "在线试听流",
+        )
+        RecentOperationTrace.record(
+            startedAt, "本地文件", "local", "试听", "MediaPlayer", "播放开始",
+            sourceType = "本地文件",
+        )
+
+        val report = formatRecentOperationTrace()
+        assertTrue(report.contains("在线试听流"))
+        assertTrue(report.contains("本地文件"))
+        RecentOperationTrace.clearForTests()
+    }
+
+    @Test
+    fun safeOperationBodyResultRecognizesApiErrorsInsideHttp200Responses() {
+        assertEquals("API code=-1", safeOperationBodyResult("""{"code":-1,"msg":"private title"}"""))
+        assertEquals("HTTP 200", safeOperationBodyResult("LRC content"))
+    }
+
+    @Test
+    fun safeOperationFailureResultKeepsOnlyHttpOrApiCodeClassification() {
+        val http = safeOperationFailureResult(
+            IOException("request https://secret.example/audio?token=private HTTP 503; title=private-song"),
+        )
+        val api = safeOperationFailureResult(
+            IOException("API code=-1; keyword=private-keyword; Cookie=private-cookie"),
+        )
+
+        assertEquals("HTTP 503", http)
+        assertEquals("API code=-1", api)
+        assertFalse(http.contains("secret.example"))
+        assertFalse(api.contains("private-cookie"))
+    }
+
+
 }

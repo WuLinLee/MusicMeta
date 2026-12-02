@@ -142,8 +142,7 @@ internal object GdStudioApiSupport {
         cache.remove("${request.method}:$cacheUrl:$formKey")
     }
 
-    /** Low-level HTTP/cache primitive. Build signed API calls with GdStudioApiClient. */
-    fun getText(client: OkHttpClient, request: Request, ttlMillis: Long = 0L): String {
+    private fun cacheKey(request: Request): String {
         val cacheUrl = request.url.newBuilder().removeAllQueryParameters("s").build().toString()
         val formBody = request.body as? okhttp3.FormBody
         val formKey = formBody?.let { form ->
@@ -155,7 +154,15 @@ internal object GdStudioApiSupport {
         }.orEmpty()
         // POST parameters live in the body, not the URL. Include them in the cache key so
         // different search terms / track IDs can never receive each other's cached response.
-        val key = "${request.method}:$cacheUrl:$formKey"
+        return "${request.method}:$cacheUrl:$formKey"
+    }
+
+    /** Used only to label an operation as a cache hit; never exposes the cache key. */
+    fun isGetResponseCached(request: Request): Boolean = cached(cacheKey(request)) != null
+
+    /** Low-level HTTP/cache primitive. Build signed API calls with GdStudioApiClient. */
+    fun getText(client: OkHttpClient, request: Request, ttlMillis: Long = 0L): String {
+        val key = cacheKey(request)
         if (ttlMillis > 0L) cached(key)?.let { return it }
 
         val body = client.newCall(request).execute().use { response ->
