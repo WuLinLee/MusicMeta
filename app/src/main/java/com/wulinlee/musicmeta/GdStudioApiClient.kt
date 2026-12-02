@@ -44,8 +44,8 @@ internal object GdStudioApiClient {
     /**
      * Try GD Studio's public API first. Several active clients use this unsigned endpoint,
      * which avoids the short-lived player.js signature that currently rejects the legacy host.
-     * If the public gateway is unavailable or rejects the request, stay within GD Studio and
-     * try the signed website endpoints; never silently switch the user's selected provider.
+     * If direct access fails, try Otter Music's shared GET proxy before the signed website
+     * endpoints; never silently switch the user's selected provider.
      */
     fun getText(
         client: OkHttpClient,
