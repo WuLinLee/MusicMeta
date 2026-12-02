@@ -214,8 +214,8 @@ class GdStudioApiTest {
             IOException("request failed", java.net.UnknownHostException("private.internal.host")),
         )
 
-        assertEquals("网络超时", timeout)
-        assertEquals("DNS 解析失败", dns)
+        assertEquals("超时(SocketTimeoutException)", timeout)
+        assertEquals("无法解析域名(UnknownHostException)", dns)
         assertFalse(dns.contains("private.internal.host"))
     }
 
