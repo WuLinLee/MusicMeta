@@ -676,6 +676,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     val playPreviewRef = remember { mutableStateOf<(FlacSiteSong) -> Unit>({}) }
     var previewPlaybackGeneration by remember { mutableStateOf(0L) }
     var previewUrlRetryAttemptedSongKey by remember { mutableStateOf<String?>(null) }
+    var previewResolveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var adjacentPreviewSearchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     LaunchedEffect(folderPreferences) {
@@ -1175,6 +1176,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     val stopPreview: () -> Unit = {
         previewPlaybackGeneration += 1L
         previewUrlRetryAttemptedSongKey = null
+        previewResolveJob?.cancel()
+        previewResolveJob = null
         if (adjacentPreviewSearchJob?.isActive == true) musicSearchViewModel.clearResults()
         adjacentPreviewSearchJob?.cancel()
         adjacentPreviewSearchJob = null
@@ -1237,6 +1240,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                 }
             }
         } else if (!isPreviewLoading) {
+            previewResolveJob?.cancel()
+            previewResolveJob = null
             queuedNextPreview = null
             queuedNextTrack = null
             queuedNextPlaylistId = null
@@ -1266,7 +1271,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             isPreviewLoading = true
             isPreviewLyricsLoading = true
             status = if (song.platform == "local") "正在准备播放本地歌曲《" + song.title + "》……" else "正在准备播放《" + song.title + "》的试听……"
-            scope.launch {
+            previewResolveJob = scope.launch {
                 var newPlayer: PreviewPlayer? = null
                 try {
                     val cookie = if (song.platform == "local") null else readFlacSiteCookieHeader()
@@ -1520,6 +1525,10 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             isPreviewLyricsLoading = false
                         }
                     }
+                } catch (error: CancellationException) {
+                    runCatching { newPlayer?.release() }
+                    if (previewPlayer.value === newPlayer) previewPlayer.value = null
+                    throw error
                 } catch (error: Exception) {
                     runCatching { newPlayer?.release() }
                     if (previewPlayer.value === newPlayer) previewPlayer.value = null

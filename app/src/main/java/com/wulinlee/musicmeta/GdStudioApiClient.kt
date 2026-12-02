@@ -13,6 +13,7 @@ import javax.net.ssl.SSLHandshakeException
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import kotlinx.coroutines.CancellationException
 
 /**
  * GD Studio API adapter.
@@ -153,6 +154,11 @@ internal object GdStudioApiClient {
                     }
                 }
             } catch (error: Exception) {
+                if (error is CancellationException ||
+                    (error is IOException && isRequestCancellation(error))
+                ) {
+                    throw error
+                }
                 val io = if (error is IOException) error else IOException(
                     "GD Studio 请求主机 $host 失败。",
                     error,
