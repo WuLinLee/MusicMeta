@@ -2,6 +2,7 @@ package com.wulinlee.musicmeta
 
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -9,8 +10,9 @@ import okhttp3.Request
 /**
  * GD Studio API adapter.
  *
- * Prefer the public music-api.gdstudio.xyz endpoint used by several maintained clients.
- * Keep the signed music.gdstudio.* web endpoint as an in-provider fallback for outages.
+ * Prefer the public music-api.gdstudio.xyz endpoint used by maintained clients.
+ * Use Otter Music's public Cloudflare proxy if direct access fails, then retain the
+ * signed music.gdstudio.* web endpoints as a last in-provider fallback.
  */
 internal object GdStudioApiClient {
     const val API_VERSION = "2026.11.22"
@@ -198,7 +200,10 @@ internal object GdStudioApiClient {
             .header("Accept", "application/json, text/javascript, */*; q=0.01")
             .get()
             .build()
-        val body = GdStudioApiSupport.getText(client, request, ttlMillis).trim()
+        val gatewayClient = client.newBuilder()
+            .callTimeout(10, TimeUnit.SECONDS)
+            .build()
+        val body = GdStudioApiSupport.getText(gatewayClient, request, ttlMillis).trim()
         apiPayloadError(body)?.let { detail ->
             throw IOException("GD Studio 公开 API 返回错误：$detail")
         }
