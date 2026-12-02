@@ -1,8 +1,14 @@
 package com.wulinlee.musicmeta
 
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,8 +34,14 @@ internal object GdStudioApiClient {
     private const val VERSION_CACHE_TTL_MILLIS = 10 * 60 * 1000L
     private val versionCache = mutableMapOf<String, VersionEntry>()
     private data class PublicApiEndpoint(
+        val label: String,
         val url: HttpUrl,
         val referer: String,
+    )
+
+    internal data class PublicEndpointFailure(
+        val label: String,
+        val error: IOException,
     )
 
     private val versionPattern = Regex(
@@ -52,31 +64,37 @@ internal object GdStudioApiClient {
         // try Otter's proxy immediately. Do not retain failure state or cool either endpoint down.
         val endpoints = listOf(
             PublicApiEndpoint(
+                label = "GD Studio 直连",
                 url = buildPublicApiUrl(params),
                 referer = "https://music.gdstudio.xyz/",
             ),
             PublicApiEndpoint(
+                label = "Otter Music 代理",
                 url = buildOtterProxyApiUrl(params),
                 referer = "https://otter-music.pages.dev/",
             ),
         )
 
-        val endpointErrors = mutableListOf<IOException>()
+        val endpointErrors = mutableListOf<PublicEndpointFailure>()
         for (endpoint in endpoints) {
             try {
                 return executePublicRequest(client, endpoint, ttlMillis)
             } catch (error: IOException) {
+                endpointErrors += PublicEndpointFailure(endpoint.label, error)
                 if (!shouldTryOtterProxy(error)) throw error
-                endpointErrors += error
             }
         }
 
         // Do not multiply a confirmed 5xx outage by calling the legacy signed hosts:
         // those endpoints have already returned 401/timeouts on the target device.
-        val temporaryServerError = endpointErrors.firstOrNull(::isTemporaryServerError)
+        val temporaryServerError = endpointErrors.firstOrNull { isTemporaryServerError(it.error) }
         if (temporaryServerError != null) {
-            val failure = IOException(formatPublicGatewayServerError(endpointErrors, params), temporaryServerError)
-            endpointErrors.filterNot { it === temporaryServerError }.forEach(failure::addSuppressed)
+            val failure = IOException(
+                formatPublicGatewayServerError(endpointErrors, params),
+                temporaryServerError.error,
+            )
+            endpointErrors.filterNot { it === temporaryServerError }
+                .forEach { failure.addSuppressed(it.error) }
             throw failure
         }
 
@@ -232,27 +250,47 @@ internal object GdStudioApiClient {
         Regex("""HTTP 5\d{2}""", RegexOption.IGNORE_CASE)
             .containsMatchIn(error.message.orEmpty())
 
-    /** Add non-sensitive operation/source context; never include the search keyword. */
-    internal fun formatPublicGatewayServerError(
-        error: IOException,
-        params: Map<String, String>,
-    ): String = formatPublicGatewayServerError(listOf(error), params)
+    /** Add safe per-endpoint results and operation/source context; never include the search keyword. */
+    internal fun describePublicEndpointFailure(error: IOException): String {
+        val causes = generateSequence<Throwable>(error) { it.cause }.take(8).toList()
+        val status = causes.asSequence()
+            .mapNotNull { cause ->
+                Regex("""HTTP\s+(\d{3})""", RegexOption.IGNORE_CASE)
+                    .find(cause.message.orEmpty())
+                    ?.groupValues
+                    ?.getOrNull(1)
+            }
+            .firstOrNull()
+        if (status != null) return "HTTP $status"
+
+        return when {
+            causes.any { it is SocketTimeoutException } -> "网络超时"
+            causes.any { it is UnknownHostException } -> "DNS 解析失败"
+            causes.any { it is ConnectException } -> "连接失败"
+            causes.any { it is SSLException } -> "TLS 连接失败"
+            causes.any { it is SocketException } -> "网络连接中断"
+            causes.any { it is InterruptedIOException } -> "请求中断或超时"
+            error.message.orEmpty().contains("返回了网页") -> "返回了网页而非 API 数据"
+            error.message.orEmpty().contains("返回空内容") -> "API 返回空内容"
+            else -> {
+                val causeType = causes.firstOrNull { it !is IOException }?.javaClass?.simpleName
+                    ?: error.javaClass.simpleName
+                "请求失败（$causeType）"
+            }
+        }
+    }
 
     internal fun formatPublicGatewayServerError(
-        errors: List<IOException>,
+        failures: List<PublicEndpointFailure>,
         params: Map<String, String>,
     ): String {
         val operation = params["types"]?.takeIf { it.isNotBlank() } ?: "request"
         val source = params["source"]?.takeIf { it.isNotBlank() } ?: "default"
-        val statuses = errors.flatMap { error ->
-            Regex("""HTTP 5\d{2}""", RegexOption.IGNORE_CASE)
-                .findAll(error.message.orEmpty())
-                .map { it.value.uppercase(Locale.US) }
-                .toList()
-        }.distinct()
-        val status = statuses.joinToString(" / ").ifBlank { "5xx" }
-        return "GD Studio 公开接口暂时不可用（$status；操作=$operation；音源=$source）；" +
-            "已尝试直连接口和 Otter Music 备用代理，请稍后再试。"
+        val endpointResults = failures.joinToString("；") { failure ->
+            "${failure.label}：${describePublicEndpointFailure(failure.error)}"
+        }.ifBlank { "公开接口均未返回有效结果" }
+        return "GD Studio 公开接口暂时不可用（$endpointResults；操作=$operation；音源=$source）；" +
+            "已按顺序尝试直连接口和 Otter Music 备用代理。"
     }
 
     private fun isRateLimitError(error: IOException): Boolean {
