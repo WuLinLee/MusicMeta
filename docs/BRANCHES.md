@@ -132,7 +132,7 @@
 |---|---|---|---|
 | `main` | 集成分支，head `4140fea6` | 当前主线；PR #47 尚未合入 | 保留 |
 | `fix/music-source-search-resilience` | PR #47 开放；当前 head `4e9ba39e` | Phase 1A 最后修复；head 后续只增加了分支 CI 触发配置 | 保持开放，不合并、不关闭，待单独验收 |
-| `refactor/phase-1b-theme-foundation` | PR #48 开放；当前 head `3615c276` | 从 PR #47 精确基线开始的 Material 3 主题基础 | 作为下一阶段工作分支；PR #48 以 PR #47 为 base |
+| `refactor/phase-1b-theme-foundation` | PR #48 开放；主题提取实施提交 `7755b59` | 从 PR #47 精确基线开始的 Material 3 主题基础 | 作为下一阶段工作分支；PR #48 以 PR #47 为 base |
 | `backup/phase-1a-source-f85621e` | 源码快照 | 精确指向 1.72-debug 构建提交 `f85621e`；完整 Git tree SHA 与构建提交一致 | 只读保留，不在其上继续开发 |
 | `backup/phase-1a-final` | Release `v1.73` | 独立正式发布快照，head `34efc5bb`，tag `v1.73` 指向同一提交 | 只读保留，不在其上继续开发 |
 
