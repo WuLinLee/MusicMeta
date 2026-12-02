@@ -6,9 +6,9 @@ concurrency:
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'fix/**', 'refactor/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'fix/**', 'refactor/**']
   workflow_dispatch:
     inputs:
       release_type:
