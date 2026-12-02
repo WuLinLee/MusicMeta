@@ -126,9 +126,9 @@ internal fun LazyListScope.localMusicContent(
 
     items(pageTracks, key = { "local-" + it.uri }) { track ->
         val isActuallyPlaying = previewSong?.platform == "local" &&
-            previewSong.id == track.uri.toString() && isPreviewPlaying
+            previewSong?.id == track.uri.toString() && isPreviewPlaying
         val isLocalHighlight = highlightedTrackUri == track.uri.toString() ||
-            (previewSong?.platform == "local" && previewSong.id == track.uri.toString())
+            (previewSong?.platform == "local" && previewSong?.id == track.uri.toString())
         val rowShape = RoundedCornerShape(18.dp)
 
         Card(
