@@ -301,6 +301,10 @@ internal object GdStudioApiClient {
             causes.any { it is UnknownHostException } -> "无法解析域名(UnknownHostException)"
             causes.any { it is SSLHandshakeException } -> "SSL 握手失败(SSLHandshakeException)"
             causes.any { it is SSLException } -> "SSL/TLS 连接失败(SSLException)"
+            // ConnectException subclasses SocketException, so classify it first.
+            causes.any { it is ConnectException } && safeHints.contains("refused") ->
+                "连接被拒绝(ConnectException)"
+            causes.any { it is ConnectException } -> "连接失败(ConnectException)"
             causes.any { it is SocketException } &&
                 (safeHints.contains("connection reset") ||
                     safeHints.contains("reset by peer") ||
@@ -309,9 +313,6 @@ internal object GdStudioApiClient {
             causes.any { it is SocketException } && safeHints.contains("broken pipe") ->
                 "连接已中断(SocketException)"
             causes.any { it is SocketException } -> "网络连接中断(SocketException)"
-            causes.any { it is ConnectException } && safeHints.contains("refused") ->
-                "连接被拒绝(ConnectException)"
-            causes.any { it is ConnectException } -> "连接失败(ConnectException)"
             causes.any { it is InterruptedIOException } -> "请求中断(InterruptedIOException)"
             error.message.orEmpty().contains("GD Studio 公开 API 返回错误") ->
                 "API 返回业务错误（详情已隐藏）"
