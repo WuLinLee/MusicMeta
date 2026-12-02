@@ -229,6 +229,26 @@ class MusicSourceConfigTest {
     }
 
     @Test
+    fun flacApiErrorKeepsAllServerDetailsButRedactsCredentialsAndUrls() {
+        val message = formatFlacSiteApiError(
+            -1,
+            "msg=upstream denied; message=retry later; error=token=secret-token; " +
+                "detail=Cookie=secret-cookie https://private.example/path?token=url-secret",
+            "搜索",
+            "平台=wyy，会话Cookie=不完整",
+        ).orEmpty()
+        assertTrue(message.contains("upstream denied"))
+        assertTrue(message.contains("retry later"))
+        assertTrue(message.contains("Cookie=[敏感值已隐藏]"))
+        assertTrue(message.contains("平台=wyy"))
+        assertTrue(message.contains("会话Cookie=不完整"))
+        assertFalse(message.contains("secret-token"))
+        assertFalse(message.contains("secret-cookie"))
+        assertFalse(message.contains("url-secret"))
+        assertFalse(message.contains("https://private.example"))
+    }
+
+    @Test
     fun flacSiteSongNotFoundErrorGivesRecoverySteps() {
         val message = formatFlacSiteApiError(
             -1,
@@ -423,6 +443,10 @@ class MusicSourceConfigTest {
             gdStudioSearchKeywords("ray (超かぐや姫！ Version) Aimer", "ray (超かぐや姫！ Version)"),
         )
         assertEquals(listOf("Same title"), gdStudioSearchKeywords("Same title", "Same title"))
+        assertEquals(
+            listOf("Artist Song"),
+            gdStudioSearchKeywords("Artist Song", "Song", allowSecondaryKeyword = false),
+        )
         assertTrue(isGdStudioNoCandidatesError(java.io.IOException(formatGdStudioNoCandidatesMessage())))
     }
 

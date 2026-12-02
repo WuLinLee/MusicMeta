@@ -1,6 +1,11 @@
 package com.wulinlee.musicmeta
 
 import java.io.IOException
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -10,38 +15,80 @@ import org.junit.Test
 
 class GdStudioApiTest {
     @Test
-    fun publicGatewayOutageCooldownUsesBoundedExponentialBackoff() {
-        assertEquals(30_000L, GdStudioApiClient.publicApiOutageCooldownMillis(0))
-        assertEquals(30_000L, GdStudioApiClient.publicApiOutageCooldownMillis(1))
-        assertEquals(60_000L, GdStudioApiClient.publicApiOutageCooldownMillis(2))
-        assertEquals(120_000L, GdStudioApiClient.publicApiOutageCooldownMillis(3))
-        assertEquals(240_000L, GdStudioApiClient.publicApiOutageCooldownMillis(4))
-        assertEquals(300_000L, GdStudioApiClient.publicApiOutageCooldownMillis(5))
-        assertEquals(300_000L, GdStudioApiClient.publicApiOutageCooldownMillis(12))
+    fun consecutivePublicGateway503sRetryDirectAndOtterForEveryOperationWithoutSignedFallback() {
+        val attempted = mutableListOf<Pair<String, String>>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                attempted += request.url.host to request.url.encodedPath
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(503)
+                    .message("Service Unavailable")
+                    .body("""{"msg":"upstream temporarily unavailable"}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val operations = listOf("search", "search", "url", "pic", "lyric")
+        operations.forEach { operation ->
+            val error = runCatching {
+                GdStudioApiClient.getText(
+                    client,
+                    linkedMapOf(
+                        "types" to operation,
+                        "source" to "netease",
+                        "name" to "private search keyword",
+                        "id" to "private-track-id",
+                    ),
+                    ttlMillis = 0L,
+                )
+            }.exceptionOrNull()
+            assertTrue("Expected a 503 IOException for $operation, got $error", error is IOException)
+            val diagnostic = error?.message.orEmpty()
+            assertTrue(diagnostic.contains("直连= HTTP 503"))
+            assertTrue(diagnostic.contains("Otter代理= HTTP 503"))
+            assertTrue(diagnostic.contains("操作=$operation"))
+            assertTrue(diagnostic.contains("音源=netease"))
+            assertFalse(diagnostic.contains("private search keyword"))
+            assertFalse(diagnostic.contains("private-track-id"))
+            assertFalse(diagnostic.contains("冷却"))
+        }
+        val expected = operations.flatMap {
+            listOf(
+                GdStudioApiClient.PUBLIC_API_HOST to "/api.php",
+                GdStudioApiClient.OTTER_PROXY_HOST to "/music-api",
+            )
+        }
+        assertEquals(expected, attempted)
+        assertFalse(attempted.any { it.first in GdStudioApiClient.API_HOSTS })
     }
 
     @Test
-    fun outageCooldownErrorIsStableAndDoesNotExposeSearchTerms() {
-        val params = linkedMapOf(
-            "types" to "search",
-            "source" to "netease",
-            "name" to "private search keyword",
-        )
-        val first = GdStudioApiClient.formatPublicApiOutageCooldownError(
-            params,
-            "直连= HTTP 503；Otter代理= HTTP 503",
-        )
-        val second = GdStudioApiClient.formatPublicApiOutageCooldownError(
-            params,
-            "直连= HTTP 503；Otter代理= HTTP 503",
-        )
-
-        assertEquals(first, second)
-        assertTrue(first.contains("操作=search"))
-        assertTrue(first.contains("音源=netease"))
-        assertTrue(first.contains("冷却结束后自动重试"))
-        assertFalse(first.contains("private search keyword"))
-        assertFalse(first.contains("秒后"))
+    fun http429DoesNotAttemptOtterProxy() {
+        val attemptedHosts = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                attemptedHosts += request.url.host
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(429)
+                    .message("Too Many Requests")
+                    .body("""{"msg":"rate limited"}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val error = runCatching {
+            GdStudioApiClient.getText(
+                client,
+                linkedMapOf("types" to "search", "source" to "netease", "name" to "test"),
+                ttlMillis = 0L,
+            )
+        }.exceptionOrNull()
+        assertTrue(error is IOException)
+        assertEquals(listOf(GdStudioApiClient.PUBLIC_API_HOST), attemptedHosts)
     }
 
     @Test
@@ -54,7 +101,7 @@ class GdStudioApiTest {
 
 
     @Test
-    fun publicGatewayOutageErrorIncludesOnlySafeOperationAndSourceContext() {
+    fun publicGatewayFailureIncludesOnlySafeOperationAndSourceContext() {
         val message = GdStudioApiClient.formatPublicGatewayServerError(
             listOf(
                 GdStudioApiClient.PublicEndpointFailure(

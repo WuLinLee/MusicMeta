@@ -651,7 +651,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     var previewSong by remember { mutableStateOf<FlacSiteSong?>(null) }
     var previewCurrentTrack by remember { mutableStateOf<MusicTrack?>(null) }
     var previewCurrentPlaylistId by remember { mutableStateOf<Long?>(null) }
-    var previewNavigationHandler by remember { mutableStateOf<((Int) -> Unit)?>(null) }
+    var previewNavigationHandler by remember { mutableStateOf<((Int, Boolean) -> Unit)?>(null) }
     var previewQueue by remember { mutableStateOf<List<FlacSiteSong>>(emptyList()) }
     var queuedNextPreview by remember { mutableStateOf<FlacSiteSong?>(null) }
     var queuedNextTrack by remember { mutableStateOf<MusicTrack?>(null) }
@@ -1394,7 +1394,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             } else {
                                 "《" + song.title + "》播放结束，正在切换下一首。"
                             }
-                            previewNavigationHandler?.invoke(1)
+                            previewNavigationHandler?.invoke(1, true)
                         } else {
                             status = "播放结束：《" + song.title + "》。"
                         }
@@ -1549,8 +1549,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         }
                     }.onFailure { status = "暂停播放失败：" + (it.message ?: "请重试") }
                 }
-                FloatingMiniPlayerService.COMMAND_PREVIOUS -> previewNavigationHandler?.invoke(-1)
-                FloatingMiniPlayerService.COMMAND_NEXT -> previewNavigationHandler?.invoke(1)
+                FloatingMiniPlayerService.COMMAND_PREVIOUS -> previewNavigationHandler?.invoke(-1, false)
+                FloatingMiniPlayerService.COMMAND_NEXT -> previewNavigationHandler?.invoke(1, false)
                 FloatingMiniPlayerService.COMMAND_TOGGLE_DETAILS -> showPreviewDetails = !showPreviewDetails
                 FloatingMiniPlayerService.COMMAND_TOGGLE_TRANSLATION -> showTranslatedPreviewLyric = !showTranslatedPreviewLyric
                 FloatingMiniPlayerService.COMMAND_TOGGLE_PLAYBACK_MODE -> cyclePlaybackMode()
@@ -1729,7 +1729,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         fallbackMiniPlayerDismissedForSession = false
     }
     val playAdjacentPreview: (Int) -> Unit = { direction ->
-        previewNavigationHandler?.invoke(direction)
+        previewNavigationHandler?.invoke(direction, false)
     }
 
     LaunchedEffect(previewSong, isPreviewPlaying) {
@@ -1828,7 +1828,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             it.artists.contains(previewFilterTextForNavigation.trim(), ignoreCase = true) ||
             it.album.contains(previewFilterTextForNavigation.trim(), ignoreCase = true)
     }
-    val navigatePlaylistPreview: (Int) -> Unit = remember(
+    val navigatePlaylistPreview: (Int, Boolean) -> Unit = remember(
         previewKnownTracksForNavigation,
         previewFilteredTracksForNavigation,
         previewPlaylistForNavigation?.id,
@@ -1846,7 +1846,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         isDownloading,
         isPreviewLoading,
     ) {
-        { direction ->
+        { direction, automaticAdvance ->
             if (isSearchingFlac || isResolvingUrl || isDownloading || isPreviewLoading) {
                 status = "正在准备当前试听，请稍候。"
             } else {
@@ -1954,6 +1954,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                             cookie = cookie,
                                             userAgent = fallbackUserAgent,
                                             fallbackKeyword = targetTrack.title,
+                                            allowSecondaryKeyword = !automaticAdvance,
                                         ),
                                     ).await()
                                     if (previewCurrentTrack?.id != expectedTrackId ||
@@ -2047,7 +2048,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         }
     }
 
-    val navigatePreview: (Int) -> Unit = { direction ->
+    val navigatePreviewAction: (Int, Boolean) -> Unit = { direction, automaticAdvance ->
         val activeSong = previewSong
         when {
             isSearchingFlac || isResolvingUrl || isDownloading || isPreviewLoading -> {
@@ -2071,7 +2072,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             }
             previewCurrentTrack != null && previewCurrentPlaylistId != null &&
                 (likedPlaylist?.id == previewCurrentPlaylistId || publicPlaylist?.id == previewCurrentPlaylistId) ->
-                navigatePlaylistPreview(direction)
+                navigatePlaylistPreview(direction, automaticAdvance)
             else -> {
                 val queue = previewQueue
                 val currentIndex = queue.indexOfFirst { sourceSongKey(it) == sourceSongKey(activeSong) }
@@ -2087,8 +2088,11 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             }
         }
     }
+    val navigatePreview: (Int) -> Unit = { direction ->
+        navigatePreviewAction(direction, false)
+    }
     SideEffect {
-        previewNavigationHandler = navigatePreview
+        previewNavigationHandler = navigatePreviewAction
     }
     val filteredLocalMusicTracks = sortLocalMusicItems(
         items = localMusicTracks.filter {

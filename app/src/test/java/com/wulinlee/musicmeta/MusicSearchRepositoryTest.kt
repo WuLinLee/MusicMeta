@@ -18,6 +18,7 @@ class MusicSearchRepositoryTest {
         var receivedBackend: String? = null
         var receivedFallbackKeyword: String? = null
         var receivedForceRefresh: Boolean? = null
+        var receivedAllowSecondaryKeyword: Boolean? = null
         val expected = listOf(
             FlacSiteSong(
                 id = "track-123",
@@ -47,6 +48,7 @@ class MusicSearchRepositoryTest {
                 receivedBackend = backend
                 receivedFallbackKeyword = fallbackKeyword
                 receivedForceRefresh = forceRefresh
+                receivedAllowSecondaryKeyword = allowSecondaryKeyword
                 return expected
             }
         }
@@ -59,6 +61,7 @@ class MusicSearchRepositoryTest {
             backend = MusicSourceConfig.BACKEND_GD_STUDIO,
             fallbackKeyword = "测试歌曲",
             forceRefresh = true,
+            allowSecondaryKeyword = false,
         )
 
         assertSame(expected, result)
@@ -69,6 +72,7 @@ class MusicSearchRepositoryTest {
         assertEquals(MusicSourceConfig.BACKEND_GD_STUDIO, receivedBackend)
         assertEquals("测试歌曲", receivedFallbackKeyword)
         assertEquals(true, receivedForceRefresh)
+        assertEquals(false, receivedAllowSecondaryKeyword)
     }
 
     @Test

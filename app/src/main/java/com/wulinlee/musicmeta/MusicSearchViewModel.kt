@@ -20,6 +20,7 @@ internal data class MusicSearchRequest(
     val userAgent: String,
     val fallbackKeyword: String? = null,
     val forceRefresh: Boolean = false,
+    val allowSecondaryKeyword: Boolean = true,
 )
 
 internal data class MusicSearchUiState(
@@ -56,6 +57,7 @@ internal class MusicSearchViewModel(
                     backend = request.backend,
                     fallbackKeyword = request.fallbackKeyword,
                     forceRefresh = request.forceRefresh,
+                    allowSecondaryKeyword = request.allowSecondaryKeyword,
                 ).take(MAX_RESULTS)
                 if (generation == requestGeneration) {
                     _state.update { it.copy(results = results) }

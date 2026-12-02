@@ -186,12 +186,16 @@ internal object FlacSiteDownloadUrlCache {
 private fun sanitizeFlacSiteApiDetail(detail: String): String =
     detail
         .replace(Regex("""(?i)https?://\S+"""), "[网址已隐藏]")
-        .replace(Regex("""(?i)(cookie|authorization|token|sign|signature)\s*[:=]\s*[^\s,;]+""")) {
+        .replace(Regex("""(?i)\b(set-cookie|cookie)\s*[:=]\s*[^,;；\r\n]+""")) {
             it.groupValues[1] + "=[敏感值已隐藏]"
         }
+        .replace(Regex("""(?i)\b(authorization|token|api[_-]?key|sign|signature)\s*[:=]\s*[^\s,;；]+""")) {
+            it.groupValues[1] + "=[敏感值已隐藏]"
+        }
+        .replace(Regex("""<[^>]*>"""), " ")
         .replace(Regex("""[\r\n\t]+"""), " ")
         .trim()
-        .take(160)
+        .take(320)
 
 internal fun formatFlacSiteApiError(
     code: Int,
@@ -204,11 +208,13 @@ internal fun formatFlacSiteApiError(
         val extra = diagnosticContext?.trim()?.takeIf { it.isNotBlank() }?.let { "，$it" }.orEmpty()
         return "下载站接口业务错误（HTTP 2xx，API code=$code，操作=$operation$extra）：$message"
     }
+    // Preserve available server details while redacting request URLs and credentials.
+    val safeDetail = sanitizeFlacSiteApiDetail(detail)
     // Prefer the precise per-track error over the generic "-1" wrapper. Otherwise users are
     // incorrectly sent to the verification WebView for songs the endpoint simply cannot resolve.
     if (code == -1 && (
-            detail.contains("Song not found", ignoreCase = true) ||
-                detail.contains("invalid response", ignoreCase = true)
+            safeDetail.contains("Song not found", ignoreCase = true) ||
+                safeDetail.contains("invalid response", ignoreCase = true)
         )
     ) {
         return withContext(if (operation.contains("下载地址")) {
@@ -217,16 +223,16 @@ internal fun formatFlacSiteApiError(
             "下载站暂时无法处理这次$operation；该平台或候选可能暂不可用，请稍后重试。"
         })
     }
-    if (code == 468 || detail.contains("验证") || detail.contains("challenge", ignoreCase = true)) {
+    if (code == 468 || safeDetail.contains("验证") || safeDetail.contains("challenge", ignoreCase = true)) {
         return withContext("下载站要求网页访问验证。请先在下方网站页面完成验证，再重新搜索。")
     }
-    if (code == -1 && detail.contains("接口请求失败")) {
-        val serverDetail = sanitizeFlacSiteApiDetail(detail).ifBlank { "接口请求失败" }
+    if (code == -1 && safeDetail.contains("接口请求失败")) {
+        val serverDetail = safeDetail.ifBlank { "接口请求失败" }
         return withContext(
             "$serverDetail。服务器没有提供明确的拦截原因；可能是下载站接口或所选音源暂时不可用，请稍后重试。",
         )
     }
-    val message = detail.ifBlank { "请稍后重试" }
+    val message = safeDetail.ifBlank { "请稍后重试" }
     return withContext("下载站接口返回错误 $code：$message")
 }
 
@@ -251,10 +257,15 @@ internal fun isFlacRetryableResolutionError(error: Throwable): Boolean {
 }
 
 
-internal fun gdStudioSearchKeywords(keyword: String, fallbackKeyword: String?): List<String> {
+internal fun gdStudioSearchKeywords(
+    keyword: String,
+    fallbackKeyword: String?,
+    allowSecondaryKeyword: Boolean = true,
+): List<String> {
     val primary = keyword.trim()
     val fallback = fallbackKeyword?.trim().orEmpty()
-    return listOf(primary, fallback)
+    val candidates = if (allowSecondaryKeyword) listOf(primary, fallback) else listOf(primary)
+    return candidates
         .filter { it.isNotBlank() }
         .distinctBy { value -> value.lowercase().filter { it.isLetterOrDigit() } }
 }
@@ -383,9 +394,10 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         keyword: String,
         fallbackKeyword: String?,
         source: String,
+        allowSecondaryKeyword: Boolean,
     ): List<FlacSiteSong> {
         var candidates: List<FlacSiteSong> = emptyList()
-        for (searchKeyword in gdStudioSearchKeywords(keyword, fallbackKeyword)) {
+        for (searchKeyword in gdStudioSearchKeywords(keyword, fallbackKeyword, allowSecondaryKeyword)) {
             candidates = searchGdStudio(searchKeyword, source)
             if (candidates.isNotEmpty()) break
         }
@@ -401,6 +413,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         backend: String,
         fallbackKeyword: String?,
         forceRefresh: Boolean,
+        allowSecondaryKeyword: Boolean,
     ): List<FlacSiteSong> = withContext(Dispatchers.IO) {
         if (keyword.isBlank()) throw IOException("请输入要搜索的歌名或歌手。")
         val selectedBackend = MusicSourceConfig.normalizeBackend(backend)
@@ -414,7 +427,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         val songs = if (selectedBackend == MusicSourceConfig.BACKEND_GD_STUDIO) {
             // Respect the backend and platform selected by the user. GD Studio failures must
             // remain visible instead of silently searching hi.cn or another music catalogue.
-            searchGdStudioCandidates(keyword, fallbackKeyword, source)
+            searchGdStudioCandidates(keyword, fallbackKeyword, source, allowSecondaryKeyword)
         } else {
             val candidates = searchFlacSite(keyword, source, cookie, userAgent)
             if (candidates.isEmpty()) throw IOException("flac.music.hi.cn 没有搜索到歌曲。")
@@ -469,7 +482,11 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                 throw IOException("下载站没有返回有效的下载地址；可能需要先在网页中完成访问验证。", e)
             }
             try {
-                checkApiCode(root, "下载地址解析")
+                checkApiCode(
+                    root,
+                    "下载地址解析",
+                    "平台=${song.platform}，会话Cookie=${flacSiteSessionCookieState(cookie)}",
+                )
             } catch (error: IOException) {
                 throw IOException(
                     "hi.cn getUrl 请求诊断：platform=${song.platform}, songid=${song.id}, " +

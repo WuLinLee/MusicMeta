@@ -16,6 +16,7 @@ interface MusicSearchDataSource {
         backend: String = MusicSourceConfig.BACKEND_FLAC_SITE,
         fallbackKeyword: String? = null,
         forceRefresh: Boolean = false,
+        allowSecondaryKeyword: Boolean = true,
     ): List<FlacSiteSong>
 }
 
@@ -36,6 +37,7 @@ internal class MusicSearchRepository(
         backend: String = MusicSourceConfig.BACKEND_FLAC_SITE,
         fallbackKeyword: String? = null,
         forceRefresh: Boolean = false,
+        allowSecondaryKeyword: Boolean = true,
     ): List<FlacSiteSong> = withTimeout(requestTimeoutMillis) {
         dataSource.search(
             keyword = keyword,
@@ -45,6 +47,7 @@ internal class MusicSearchRepository(
             backend = backend,
             fallbackKeyword = fallbackKeyword,
             forceRefresh = forceRefresh,
+            allowSecondaryKeyword = allowSecondaryKeyword,
         )
     }
 

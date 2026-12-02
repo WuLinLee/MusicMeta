@@ -20,6 +20,7 @@ class MusicSearchViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
             var received: MusicSearchRequest? = null
+            var receivedAllowSecondaryKeyword: Boolean? = null
             // The matcher must see the complete GD Studio first page (20 rows), not only eight.
             val candidates = (1..24).map { index -> song(index.toString()) }
             val viewModel = MusicSearchViewModel(
@@ -35,7 +36,9 @@ class MusicSearchViewModelTest {
                     ): List<FlacSiteSong> {
                         received = MusicSearchRequest(
                             keyword, platform, backend, cookie, userAgent, fallbackKeyword, forceRefresh,
+                            allowSecondaryKeyword,
                         )
+                        receivedAllowSecondaryKeyword = allowSecondaryKeyword
                         return candidates
                     }
                 }),
@@ -58,9 +61,11 @@ class MusicSearchViewModelTest {
             assertEquals(
                 MusicSearchRequest(
                     "测试歌手 测试歌曲", "netease", MusicSourceConfig.BACKEND_GD_STUDIO,
-                    "verification=example", "MusicMeta-Test-Agent", "测试歌曲", true,
+                    "verification=example", "MusicMeta-Test-Agent", "测试歌曲", true, true,
                 ),
                 received,
+            )
+            assertEquals(true, receivedAllowSecondaryKeyword),
             )
             assertFalse(viewModel.state.value.isSearching)
         } finally {
@@ -103,6 +108,43 @@ class MusicSearchViewModelTest {
             assertTrue(oldRequestCancelled)
             assertEquals(listOf("new"), newResults.map { it.title })
             assertEquals(listOf("new"), viewModel.state.value.results.map { it.title })
+            assertFalse(viewModel.state.value.isSearching)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun automaticAdvanceSearchForwardsDisabledSecondaryKeywordAndDoesNotRetryProviderFailure() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            var calls = 0
+            var receivedSecondarySearchFlag: Boolean? = null
+            val failure = IOException("GD Studio 公开接口失败：直连= HTTP 503；Otter代理= HTTP 503；操作=search；音源=netease")
+            val viewModel = MusicSearchViewModel(
+                MusicSearchRepository(object : MusicSearchDataSource {
+                    override suspend fun search(
+                        keyword: String,
+                        platform: String,
+                        cookie: String?,
+                        userAgent: String,
+                        backend: String,
+                        fallbackKeyword: String?,
+                        forceRefresh: Boolean,
+                        allowSecondaryKeyword: Boolean,
+                    ): List<FlacSiteSong> {
+                        calls++
+                        receivedSecondarySearchFlag = allowSecondaryKeyword
+                        throw failure
+                    }
+                }),
+            )
+            val thrown = runCatching {
+                viewModel.search(request("automatic next").copy(allowSecondaryKeyword = false)).await()
+            }.exceptionOrNull()
+            assertTrue(thrown is IOException)
+            assertEquals(1, calls)
+            assertEquals(false, receivedSecondarySearchFlag)
             assertFalse(viewModel.state.value.isSearching)
         } finally {
             Dispatchers.resetMain()
@@ -161,6 +203,7 @@ class MusicSearchViewModelTest {
                         backend: String,
                         fallbackKeyword: String?,
                         forceRefresh: Boolean,
+                        allowSecondaryKeyword: Boolean,
                     ): List<FlacSiteSong> = throw failure
                 }),
             )
