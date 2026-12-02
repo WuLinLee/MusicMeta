@@ -2,9 +2,9 @@
 
 > **快照日期：** 2026-12-02  
 > **快照基准：** `main` — `4140fea6c3bd48ee277e7597713d7b74131789f6`（PR #46 合并后；PR #47 仍开放，PR #48 是堆叠在 PR #47 上的 Phase 1B 主题基础）  
-> **快照分支数：** 54 个分支引用，包含 `main`；其中 53 个非 main 分支。  
-> **当前分类：** 44 个与已合并 PR head 对齐的历史分支、2 个开放 PR 分支（PR #47 / #48）、1 个已关闭但未合并的 PR 分支（PR #11）、4 个无 PR 的旧实验分支、2 个 Phase 1A 源码 / 发布快照。另有 `main`。  
-> **快照时点：** 以 2026-12-02 查询到的 GitHub 远程分支和 PR 状态为准；包含 PR #45 / #46 历史分支、PR #47 / #48 活动分支，以及两个 Phase 1A 备份快照。
+> **快照分支数：** 55 个分支引用，包含 `main`；其中 53 个非 main 分支。  
+> **当前分类：** 44 个与已合并 PR head 对齐的历史分支、3 个开放 PR 分支（PR #47 / #48 / #49）、1 个已关闭但未合并的 PR 分支（PR #11）、4 个无 PR 的旧实验分支、2 个 Phase 1A 源码 / 发布快照。另有 `main`。  
+> **快照时点：** 以 2026-12-02 查询到的 GitHub 远程分支和 PR 状态为准；包含 PR #45 / #46 历史分支、PR #47 / #48 / #49 活动分支，以及两个 Phase 1A 备份快照。
 > 本文件是时间点快照，不会自动随 GitHub 分支变化；新增、合并、关闭或清理分支后应更新它。
 
 ## 先记住这几条
@@ -126,15 +126,17 @@
 | `refactor/phase-1a-preview-player-boundary` | 旧播放器隔离分支，未创建 PR；相对 main 已分叉（4 个独有提交、2 个 main 侧提交未包含），还携带旧版 PR #41 下载代码差异。正确播放器接口已从该分支重新提取到 PR #42 并合并 | 保留作审计记录；严禁整支合并，实际有效播放器改动以 PR #42 为准 |
 
 
-### D. 当前活动分支与 Phase 1A 快照（5 个）
+### D. 当前活动分支与 Phase 1A 快照（6 个）
 
 | 分支 | PR / 标记 | 当前用途 | 处理 |
 |---|---|---|---|
 | `main` | 集成分支，head `4140fea6` | 当前主线；PR #47 尚未合入 | 保留 |
 | `fix/music-source-search-resilience` | PR #47 开放；当前 head `4e9ba39e` | Phase 1A 最后修复；head 后续只增加了分支 CI 触发配置 | 保持开放，不合并、不关闭，待单独验收 |
-| `refactor/phase-1b-theme-foundation` | PR #48 开放；主题提取实施提交 `7755b59` | 从 PR #47 精确基线开始的 Material 3 主题基础 | 作为下一阶段工作分支；PR #48 以 PR #47 为 base |
+| `refactor/phase-1b-theme-foundation` | PR #48 开放；当前 head `5d2e925` | Material 3 主题基础已完成并通过 PR CI | 保留；PR #48 以 PR #47 为 base |
 | `backup/phase-1a-source-f85621e` | 源码快照 | 精确指向 1.72-debug 构建提交 `f85621e`；完整 Git tree SHA 与构建提交一致 | 只读保留，不在其上继续开发 |
 | `backup/phase-1a-final` | Release `v1.73` | 独立正式发布快照，head `34efc5bb`，tag `v1.73` 指向同一提交 | 只读保留，不在其上继续开发 |
+
+| `refactor/phase-1b-navigation-skeleton` | PR #49 开放；当前 head `32e312d` | Navigation Compose 单路由骨架；完整旧界面仍是唯一 destination | 保留；PR #49 以 PR #48 为 base |
 
 ### E. 已合并历史分支的清理建议
 
