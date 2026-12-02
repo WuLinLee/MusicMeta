@@ -21,6 +21,30 @@ class GdStudioApiTest {
     }
 
     @Test
+    fun outageCooldownErrorIsStableAndDoesNotExposeSearchTerms() {
+        val params = linkedMapOf(
+            "types" to "search",
+            "source" to "netease",
+            "name" to "private search keyword",
+        )
+        val first = GdStudioApiClient.formatPublicApiOutageCooldownError(
+            params,
+            "直连= HTTP 503；Otter代理= HTTP 503",
+        )
+        val second = GdStudioApiClient.formatPublicApiOutageCooldownError(
+            params,
+            "直连= HTTP 503；Otter代理= HTTP 503",
+        )
+
+        assertEquals(first, second)
+        assertTrue(first.contains("操作=search"))
+        assertTrue(first.contains("音源=netease"))
+        assertTrue(first.contains("冷却结束后自动重试"))
+        assertFalse(first.contains("private search keyword"))
+        assertFalse(first.contains("秒后"))
+    }
+
+    @Test
     fun publicGatewayServerErrorsSkipKnownUnstableSignedFallbacks() {
         assertTrue(GdStudioApiClient.isTemporaryServerError(IOException("GD Studio API 请求失败：HTTP 503")))
         assertTrue(GdStudioApiClient.isTemporaryServerError(IOException("HTTP 502")))
