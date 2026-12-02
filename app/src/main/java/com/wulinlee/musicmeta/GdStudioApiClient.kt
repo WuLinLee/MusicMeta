@@ -64,12 +64,12 @@ internal object GdStudioApiClient {
         // try Otter's proxy immediately. Do not retain failure state or cool either endpoint down.
         val endpoints = listOf(
             PublicApiEndpoint(
-                label = "GD Studio 直连",
+                label = "直连",
                 url = buildPublicApiUrl(params),
                 referer = "https://music.gdstudio.xyz/",
             ),
             PublicApiEndpoint(
-                label = "Otter Music 代理",
+                label = "Otter代理",
                 url = buildOtterProxyApiUrl(params),
                 referer = "https://otter-music.pages.dev/",
             ),
@@ -298,10 +298,9 @@ internal object GdStudioApiClient {
         val operation = params["types"]?.takeIf { it.isNotBlank() } ?: "request"
         val source = params["source"]?.takeIf { it.isNotBlank() } ?: "default"
         val endpointResults = failures.joinToString("；") { failure ->
-            "${failure.label}：${describePublicEndpointFailure(failure.error)}"
-        }.ifBlank { "公开接口均未返回有效结果" }
-        return "GD Studio 公开接口请求失败（$endpointResults；操作=$operation；音源=$source）；" +
-            "已按顺序尝试直连接口和 Otter Music 备用代理。"
+            "${failure.label}= ${describePublicEndpointFailure(failure.error)}"
+        }.ifBlank { "端点结果未知" }
+        return "GD Studio 公开接口失败：$endpointResults；操作=$operation；音源=$source"
     }
 
     private fun isRateLimitError(error: IOException): Boolean {
