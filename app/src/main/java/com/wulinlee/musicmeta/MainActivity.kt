@@ -1013,9 +1013,13 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     ).await()
                     val match = bestFlacTrackMatch(track, matches)
                     if (match == null) {
+                        if (matches.isNotEmpty()) {
+                            selectedTrack = track
+                            manualSourceSearchActive = false
+                        }
                         status = when {
                             matches.isEmpty() -> "没有找到《${track.title}》的可用音源，未加入下一首。"
-                            else -> "找到 ${matches.size} 个候选版本，但无法可靠确认《${track.title}》对应的唯一版本，未加入下一首。请先核对候选歌曲。"
+                            else -> "找到 ${matches.size} 个候选版本，但无法可靠确认《${track.title}》对应的唯一版本，未加入下一首。请在下方候选列表中手动选择。"
                         }
                     } else {
                         manualSourceSearchActive = false
@@ -1959,9 +1963,13 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                     }
                                     val match = bestFlacTrackMatch(targetTrack, matches)
                                     if (match == null) {
+                                        if (matches.isNotEmpty()) {
+                                            selectedTrack = targetTrack
+                                            manualSourceSearchActive = false
+                                        }
                                         status = when {
                                             matches.isEmpty() -> "《${targetTrack.title}》没有找到可用音源，保留当前试听。"
-                                            else -> "找到多个《${targetTrack.title}》候选版本，但无法可靠确认唯一匹配项，保留当前试听。请先核对歌曲版本。"
+                                            else -> "找到多个《${targetTrack.title}》候选版本，但无法可靠确认唯一匹配项，保留当前试听。请在下方候选列表中手动选择。"
                                         }
                                     } else {
                                         selectedTrack = targetTrack
