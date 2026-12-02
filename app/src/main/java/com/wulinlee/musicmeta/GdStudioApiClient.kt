@@ -15,7 +15,9 @@ import okhttp3.Request
 internal object GdStudioApiClient {
     const val API_VERSION = "2026.11.22"
     const val PUBLIC_API_HOST = "music-api.gdstudio.xyz"
+    const val OTTER_PROXY_HOST = "otter-music.pages.dev"
     const val PRIMARY_HOST = "music.gdstudio.xyz"
+    private const val ENDPOINT_FAILURE_COOLDOWN_MILLIS = 5 * 60 * 1000L
     internal val API_HOSTS = listOf(PRIMARY_HOST, "music.gdstudio.org")
     internal const val DEFAULT_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
@@ -24,6 +26,14 @@ internal object GdStudioApiClient {
 
     private const val VERSION_CACHE_TTL_MILLIS = 10 * 60 * 1000L
     private val versionCache = mutableMapOf<String, VersionEntry>()
+    private val endpointFailureUntil = mutableMapOf<String, Long>()
+
+    private data class PublicApiEndpoint(
+        val id: String,
+        val url: HttpUrl,
+        val referer: String,
+    )
+
     private val versionPattern = Regex(
         """\bversion\s*[:=]\s*["']?(20\d{2}\.\d{1,2}\.\d{1,2})""",
         RegexOption.IGNORE_CASE,
@@ -40,18 +50,39 @@ internal object GdStudioApiClient {
         params: Map<String, String>,
         ttlMillis: Long = 0L,
     ): String {
-        var publicError: IOException? = null
-        try {
-            return executePublicRequest(client, params, ttlMillis)
-        } catch (error: IOException) {
-            // Do not multiply a public API rate limit or a confirmed gateway outage by
-            // retrying the same service through legacy signed hosts. Those hosts have
-            // already returned 401/timeouts on device and only add delay to a 5xx failure.
-            if (isRateLimitError(error)) throw error
-            if (isTemporaryServerError(error)) {
-                throw IOException(formatPublicGatewayServerError(error, params), error)
+        val endpoints = listOf(
+            PublicApiEndpoint(
+                id = "gdstudio",
+                url = buildPublicApiUrl(params),
+                referer = "https://music.gdstudio.xyz/",
+            ),
+            PublicApiEndpoint(
+                id = "otter-proxy",
+                url = buildOtterProxyApiUrl(params),
+                referer = "https://otter-music.pages.dev/",
+            ),
+        )
+
+        val endpointErrors = mutableListOf<IOException>()
+        for (endpoint in orderPublicEndpoints(endpoints)) {
+            try {
+                val body = executePublicRequest(client, endpoint, ttlMillis)
+                markPublicEndpointSuccess(endpoint.id)
+                return body
+            } catch (error: IOException) {
+                if (!shouldTryOtterProxy(error)) throw error
+                markPublicEndpointFailure(endpoint.id)
+                endpointErrors += error
             }
-            publicError = error
+        }
+
+        // Do not multiply a confirmed 5xx outage by calling the legacy signed hosts:
+        // those endpoints have already returned 401/timeouts on the target device.
+        val temporaryServerError = endpointErrors.firstOrNull(::isTemporaryServerError)
+        if (temporaryServerError != null) {
+            val failure = IOException(formatPublicGatewayServerError(endpointErrors, params), temporaryServerError)
+            endpointErrors.filterNot { it === temporaryServerError }.forEach(failure::addSuppressed)
+            throw failure
         }
 
         val errors = mutableListOf<IOException>()
@@ -102,10 +133,33 @@ internal object GdStudioApiClient {
             }
         }
         val failure = errors.lastOrNull() ?: IOException("GD Studio API 当前不可用。")
-        publicError?.let(failure::addSuppressed)
+        endpointErrors.forEach(failure::addSuppressed)
         errors.filterNot { it === failure }.forEach(failure::addSuppressed)
         throw failure
     }
+
+    @Synchronized
+    private fun orderPublicEndpoints(endpoints: List<PublicApiEndpoint>): List<PublicApiEndpoint> {
+        val now = System.nanoTime() / 1_000_000L
+        endpointFailureUntil.entries.removeAll { it.value <= now }
+        // Like Otter Music, keep healthy endpoints first and cool failed endpoints down for 5 minutes.
+        return endpoints.sortedBy { (endpointFailureUntil[it.id] ?: 0L) > now }
+    }
+
+    @Synchronized
+    private fun markPublicEndpointFailure(id: String) {
+        endpointFailureUntil[id] =
+            System.nanoTime() / 1_000_000L + ENDPOINT_FAILURE_COOLDOWN_MILLIS
+    }
+
+    @Synchronized
+    private fun markPublicEndpointSuccess(id: String) {
+        endpointFailureUntil.remove(id)
+    }
+
+    internal fun shouldTryOtterProxy(error: IOException): Boolean =
+        !isRateLimitError(error) &&
+            !error.message.orEmpty().contains("GD Studio 公开 API 返回错误", ignoreCase = true)
 
     internal fun buildPublicApiUrl(params: Map<String, String>): HttpUrl =
         HttpUrl.Builder()
@@ -119,15 +173,28 @@ internal object GdStudioApiClient {
             }
             .build()
 
+    /** Otter Music's public Cloudflare Pages fallback, which forwards the same GET query to GD Studio. */
+    internal fun buildOtterProxyApiUrl(params: Map<String, String>): HttpUrl =
+        HttpUrl.Builder()
+            .scheme("https")
+            .host(OTTER_PROXY_HOST)
+            .addPathSegment("music-api")
+            .apply {
+                params.forEach { (key, value) ->
+                    if (key != "s") addQueryParameter(key, value)
+                }
+            }
+            .build()
+
     private fun executePublicRequest(
         client: OkHttpClient,
-        params: Map<String, String>,
+        endpoint: PublicApiEndpoint,
         ttlMillis: Long,
     ): String {
         val request = Request.Builder()
-            .url(buildPublicApiUrl(params))
+            .url(endpoint.url)
             .header("User-Agent", DEFAULT_USER_AGENT)
-            .header("Referer", "https://music.gdstudio.xyz/")
+            .header("Referer", endpoint.referer)
             .header("Accept", "application/json, text/javascript, */*; q=0.01")
             .get()
             .build()
@@ -190,16 +257,24 @@ internal object GdStudioApiClient {
     internal fun formatPublicGatewayServerError(
         error: IOException,
         params: Map<String, String>,
+    ): String = formatPublicGatewayServerError(listOf(error), params)
+
+    internal fun formatPublicGatewayServerError(
+        errors: List<IOException>,
+        params: Map<String, String>,
     ): String {
         val operation = params["types"]?.takeIf { it.isNotBlank() } ?: "request"
         val source = params["source"]?.takeIf { it.isNotBlank() } ?: "default"
-        return "GD Studio 公开接口暂时不可用（${extractHttpStatus(error)}；操作=$operation；音源=$source）；" +
-            "已停止无效的备用接口重试，请稍后再试。"
+        val statuses = errors.flatMap { error ->
+            Regex("""HTTP 5\\d{2}""", RegexOption.IGNORE_CASE)
+                .findAll(error.message.orEmpty())
+                .map { it.value.uppercase(Locale.US) }
+                .toList()
+        }.distinct()
+        val status = statuses.joinToString(" / ").ifBlank { "5xx" }
+        return "GD Studio 接口暂时不可用（$status；操作=$operation；音源=$source）；" +
+            "已尝试直连接口和 Otter Music 备用代理，请稍后再试。"
     }
-
-    private fun extractHttpStatus(error: IOException): String =
-        Regex("""HTTP 5\d{2}""", RegexOption.IGNORE_CASE)
-            .find(error.message.orEmpty())?.value ?: "5xx"
 
     private fun isRateLimitError(error: IOException): Boolean {
         val message = buildString {
