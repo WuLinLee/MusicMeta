@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
@@ -61,6 +62,7 @@ import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SoftAccent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SubInk
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SurfaceColor
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MainScreenTopBar(
     errorReportContentDescription: String,
