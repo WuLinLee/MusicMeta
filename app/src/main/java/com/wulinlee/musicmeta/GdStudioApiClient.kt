@@ -81,7 +81,16 @@ internal object GdStudioApiClient {
                 return executePublicRequest(client, endpoint, ttlMillis)
             } catch (error: IOException) {
                 endpointErrors += PublicEndpointFailure(endpoint.label, error)
-                if (!shouldTryOtterProxy(error)) throw error
+                if (!shouldTryOtterProxy(error)) {
+                    if (endpointErrors.size == 1) throw error
+                    val failure = IOException(
+                        formatPublicGatewayServerError(endpointErrors, params),
+                        error,
+                    )
+                    endpointErrors.filterNot { it.error === error }
+                        .forEach { failure.addSuppressed(it.error) }
+                    throw failure
+                }
             }
         }
 
@@ -270,6 +279,8 @@ internal object GdStudioApiClient {
             causes.any { it is SSLException } -> "TLS 连接失败"
             causes.any { it is SocketException } -> "网络连接中断"
             causes.any { it is InterruptedIOException } -> "请求中断或超时"
+            error.message.orEmpty().contains("GD Studio 公开 API 返回错误") ->
+                "API 返回业务错误（详情已隐藏）"
             error.message.orEmpty().contains("返回了网页") -> "返回了网页而非 API 数据"
             error.message.orEmpty().contains("返回空内容") -> "API 返回空内容"
             else -> {
@@ -289,7 +300,7 @@ internal object GdStudioApiClient {
         val endpointResults = failures.joinToString("；") { failure ->
             "${failure.label}：${describePublicEndpointFailure(failure.error)}"
         }.ifBlank { "公开接口均未返回有效结果" }
-        return "GD Studio 公开接口暂时不可用（$endpointResults；操作=$operation；音源=$source）；" +
+        return "GD Studio 公开接口请求失败（$endpointResults；操作=$operation；音源=$source）；" +
             "已按顺序尝试直连接口和 Otter Music 备用代理。"
     }
 
