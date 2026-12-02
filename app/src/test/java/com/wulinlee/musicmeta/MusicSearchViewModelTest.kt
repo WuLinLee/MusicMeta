@@ -16,11 +16,12 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class MusicSearchViewModelTest {
     @Test
-    fun searchForwardsSelectedProviderArgumentsAndCapsVisibleResultsAtEight() = runTest {
+    fun searchForwardsSelectedProviderArgumentsAndCapsVisibleResultsAtTwenty() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
             var received: MusicSearchRequest? = null
-            val candidates = (1..12).map { index -> song(index.toString()) }
+            // The matcher must see the complete GD Studio first page (20 rows), not only eight.
+            val candidates = (1..24).map { index -> song(index.toString()) }
             val viewModel = MusicSearchViewModel(
                 MusicSearchRepository(object : MusicSearchDataSource {
                     override suspend fun search(
@@ -52,8 +53,8 @@ class MusicSearchViewModelTest {
                 ),
             ).await()
 
-            assertEquals(candidates.take(8), result)
-            assertEquals(candidates.take(8), viewModel.state.value.results)
+            assertEquals(candidates.take(20), result)
+            assertEquals(candidates.take(20), viewModel.state.value.results)
             assertEquals(
                 MusicSearchRequest(
                     "测试歌手 测试歌曲", "netease", MusicSourceConfig.BACKEND_GD_STUDIO,
