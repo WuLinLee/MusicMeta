@@ -281,6 +281,9 @@ internal object GdStudioApiClient {
             .callTimeout(10, TimeUnit.SECONDS)
             .build()
         val body = GdStudioApiSupport.getText(gatewayClient, request, ttlMillis).trim()
+        // A successful HTTP response means the upstream is responding again, even when
+        // its JSON body contains a normal API-level error for this particular request.
+        clearPublicApiOutage()
         apiPayloadError(body)?.let { detail ->
             throw IOException("GD Studio 公开 API 返回错误：$detail")
         }
