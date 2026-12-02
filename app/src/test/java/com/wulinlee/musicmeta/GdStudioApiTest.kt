@@ -110,6 +110,16 @@ class GdStudioApiTest {
         assertTrue(message.contains("音源=netease"))
         assertTrue(message.contains("Otter Music 备用代理"))
         assertFalse(message.contains("private search keyword"))
+
+        val summary = addErrorReportSummary(
+            emptyList(),
+            "搜索音源",
+            IOException(message, IOException("HTTP 503")),
+        ).single().message
+        assertTrue(summary.contains("HTTP 503"))
+        assertTrue(summary.contains("HTTP 502"))
+        assertTrue(summary.contains("操作=search"))
+        assertTrue(summary.contains("Otter Music 备用代理"))
     }
 
     @Test
