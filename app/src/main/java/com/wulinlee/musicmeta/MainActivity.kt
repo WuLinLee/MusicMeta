@@ -120,6 +120,7 @@ import androidx.compose.ui.unit.sp
 import com.wulinlee.musicmeta.ui.theme.MusicMetaTheme
 import com.wulinlee.musicmeta.ui.navigation.MusicMetaNavigation
 import com.wulinlee.musicmeta.ui.screens.local.localMusicContent
+import com.wulinlee.musicmeta.ui.screens.playlist.playlistHeaderContent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Hairline
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
@@ -3030,56 +3031,13 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             } else {
             val currentPlaylist = playlist
             if (currentPlaylist != null) {
-                item(key = "playlist-card") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(15.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            AsyncImage(
-                                model = currentPlaylist.coverUrl.takeIf { it.isNotBlank() },
-                                contentDescription = "歌单封面",
-                                modifier = Modifier
-                                    .size(92.dp)
-                                    .clip(RoundedCornerShape(17.dp))
-                                    .background(SoftAccent),
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    "网易云歌单",
-                                    color = Accent,
-                                    fontSize = 11.sp,
-                                    letterSpacing = 1.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    currentPlaylist.name,
-                                    color = Ink,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 17.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    currentPlaylist.creator.ifBlank { "未知创建者" },
-                                    color = SubInk,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text("已载入 " + currentPlaylist.tracks.size + " / " + currentPlaylist.totalTrackCount + " 首", color = SubInk, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
+                playlistHeaderContent(
+                    coverUrl = currentPlaylist.coverUrl,
+                    name = currentPlaylist.name,
+                    creator = currentPlaylist.creator,
+                    loadedTrackCount = currentPlaylist.tracks.size,
+                    totalTrackCount = currentPlaylist.totalTrackCount,
+                )
                 item(key = "track-filter") {
                     OutlinedTextField(
                         value = filterText,

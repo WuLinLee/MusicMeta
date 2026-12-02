@@ -109,7 +109,7 @@
 
 
 
-**当前进度（2026-12-02）：** Phase 1B 第一步（主题基础，PR #48）与第二步（单路由 Navigation Compose 骨架，PR #49）均已通过 GitHub Actions。PR #49 使用 Navigation Compose 2.9.8，保持 AGP 8.7.3 / compileSdk 35；`MusicMetaApp` 仍是唯一 `main` destination，未拆状态、未增加 Tab，且关闭了转场动画。第三步从低风险边界开始：把本地曲库的 LazyList 内容移到 `ui/screens/local/LocalMusicContent.kt`，原来的过滤、分页、扫描、排序、播放和队列状态仍由 `MusicMetaApp` 持有，通过参数与回调传入。**这不是新导航路由**；待状态归属和返回恢复方案明确后，再把本地模式变为独立 destination，避免导航时丢失旧 `remember` 状态。PR #50 基于仍开放的 PR #49 堆叠，CI 与真机回归分别验收。
+**当前进度（2026-12-03）：** Phase 1B 第一步主题基础（PR #48）、第二步单路由 Navigation Compose 骨架（PR #49）均已通过 GitHub Actions。PR #50 将本地曲库 LazyList 内容抽离到 `ui/screens/local/LocalMusicContent.kt`，最终 head `406a199` 的单元测试、Debug/Release 构建、签名和 APK 检查/上传全部通过；真机回归仍未验证。接下来继续以低风险方式抽离歌单 UI：PR #51 将歌单摘要卡片移至 `ui/screens/playlist/PlaylistHeaderContent.kt`，仅接收显示值，歌单状态、分页、筛选、音源选择、播放与下载回调仍由 `MusicMetaApp` 持有。**这仍不是独立导航路由**；待共享状态生命周期与返回恢复方案明确后，再拆实际 destination，避免销毁原有 `remember` 状态。
 
 ### Phase 1C — 主界面体验重构
 
