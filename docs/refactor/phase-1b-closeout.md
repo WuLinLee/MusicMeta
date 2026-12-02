@@ -78,7 +78,19 @@ PR #58 的应用变更是把当前主页面实现移动到独立 destination 文
 - [ ] 重复错误合并、取消错误过滤、最近操作轨迹数量上限和敏感信息脱敏均正常。
 - [ ] 进程重启后错误摘要与进程内操作轨迹重置符合状态审计记录。
 
-## 4. 合并与 Phase 1C 的门槛
+
+## 5.1 Destination move static equivalence
+
+The latest PR #58 destination source was compared against the PR #57 baseline:
+- The complete `MusicMetaApp` implementation body matches the baseline byte-for-byte after the intentional composable rename to `MainScreenDestination`.
+- The application fallback mini-player block matches the baseline byte-for-byte.
+- `MusicMetaNavigation` still declares exactly one `composable` route (`main`).
+- The follow-up commit `f517d9a` removes duplicate shared declarations that were initially copied from the Activity preamble; the shared declarations remain once in `MainActivity.kt`, while the destination keeps only the file-local FLAC site URL constant it needs.
+- PR #59's current comparison against PR #58 contains only `docs/BRANCHES.md`, `docs/refactor/README.md` and this closeout document. It no longer changes `MainScreenDestination.kt`.
+
+These are source-level comparisons, not a substitute for a successful Android build or device regression.
+
+## 5. 合并与 Phase 1C 的门槛
 
 - 所有 PR #47–#59 保持 Open、未合并；不删除任何分支，不 retarget 早期 PR，不发布正式 Release。
 - 真机清单由使用者实际测试并记录；本仓库 CI 不替代真机验收。
