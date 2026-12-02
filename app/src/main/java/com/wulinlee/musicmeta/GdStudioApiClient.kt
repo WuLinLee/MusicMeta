@@ -266,7 +266,7 @@ internal object GdStudioApiClient {
         val operation = params["types"]?.takeIf { it.isNotBlank() } ?: "request"
         val source = params["source"]?.takeIf { it.isNotBlank() } ?: "default"
         val statuses = errors.flatMap { error ->
-            Regex("""HTTP 5\\d{2}""", RegexOption.IGNORE_CASE)
+            Regex("""HTTP 5\d{2}""", RegexOption.IGNORE_CASE)
                 .findAll(error.message.orEmpty())
                 .map { it.value.uppercase(Locale.US) }
                 .toList()
