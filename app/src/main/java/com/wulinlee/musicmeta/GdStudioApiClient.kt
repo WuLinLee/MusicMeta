@@ -19,7 +19,6 @@ internal object GdStudioApiClient {
     const val PUBLIC_API_HOST = "music-api.gdstudio.xyz"
     const val OTTER_PROXY_HOST = "otter-music.pages.dev"
     const val PRIMARY_HOST = "music.gdstudio.xyz"
-    private const val ENDPOINT_FAILURE_COOLDOWN_MILLIS = 5 * 60 * 1000L
     internal val API_HOSTS = listOf(PRIMARY_HOST, "music.gdstudio.org")
     internal const val DEFAULT_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
@@ -28,10 +27,7 @@ internal object GdStudioApiClient {
 
     private const val VERSION_CACHE_TTL_MILLIS = 10 * 60 * 1000L
     private val versionCache = mutableMapOf<String, VersionEntry>()
-    private val endpointFailureUntil = mutableMapOf<String, Long>()
-
     private data class PublicApiEndpoint(
-        val id: String,
         val url: HttpUrl,
         val referer: String,
     )
@@ -52,28 +48,25 @@ internal object GdStudioApiClient {
         params: Map<String, String>,
         ttlMillis: Long = 0L,
     ): String {
+        // Always retry the direct endpoint first on every new operation; if it fails,
+        // try Otter's proxy immediately. Do not retain failure state or cool either endpoint down.
         val endpoints = listOf(
             PublicApiEndpoint(
-                id = "gdstudio",
                 url = buildPublicApiUrl(params),
                 referer = "https://music.gdstudio.xyz/",
             ),
             PublicApiEndpoint(
-                id = "otter-proxy",
                 url = buildOtterProxyApiUrl(params),
                 referer = "https://otter-music.pages.dev/",
             ),
         )
 
         val endpointErrors = mutableListOf<IOException>()
-        for (endpoint in orderPublicEndpoints(endpoints)) {
+        for (endpoint in endpoints) {
             try {
-                val body = executePublicRequest(client, endpoint, ttlMillis)
-                markPublicEndpointSuccess(endpoint.id)
-                return body
+                return executePublicRequest(client, endpoint, ttlMillis)
             } catch (error: IOException) {
                 if (!shouldTryOtterProxy(error)) throw error
-                markPublicEndpointFailure(endpoint.id)
                 endpointErrors += error
             }
         }
@@ -138,25 +131,6 @@ internal object GdStudioApiClient {
         endpointErrors.forEach(failure::addSuppressed)
         errors.filterNot { it === failure }.forEach(failure::addSuppressed)
         throw failure
-    }
-
-    @Synchronized
-    private fun orderPublicEndpoints(endpoints: List<PublicApiEndpoint>): List<PublicApiEndpoint> {
-        val now = System.nanoTime() / 1_000_000L
-        endpointFailureUntil.entries.removeAll { it.value <= now }
-        // Like Otter Music, keep healthy endpoints first and cool failed endpoints down for 5 minutes.
-        return endpoints.sortedBy { (endpointFailureUntil[it.id] ?: 0L) > now }
-    }
-
-    @Synchronized
-    private fun markPublicEndpointFailure(id: String) {
-        endpointFailureUntil[id] =
-            System.nanoTime() / 1_000_000L + ENDPOINT_FAILURE_COOLDOWN_MILLIS
-    }
-
-    @Synchronized
-    private fun markPublicEndpointSuccess(id: String) {
-        endpointFailureUntil.remove(id)
     }
 
     internal fun shouldTryOtterProxy(error: IOException): Boolean =
