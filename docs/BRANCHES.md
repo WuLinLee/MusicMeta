@@ -1,10 +1,10 @@
 # 分支分类与维护清单
 
-> **快照日期：** 2026-12-01  
-> **快照基准：** `main` — `85668ef63d477443b3eaee5308fe1341261de72f`（PR #44 合并后；PR #43 / #44 均仅更新文档，应用代码基准仍为 `ac9eb6d`）  
-> **快照分支数：** 48 个分支引用，包含 `main`；其中 47 个非 main 分支。  
-> **当前分类：** 42 个与已合并 PR head 对齐的历史分支、0 个开放 PR 分支、1 个已关闭但未合并的 PR 分支、4 个旧实验分支。PR #11（GD Studio 签名提案）已复核并关闭；PR #41–#44 均已合并。  
-> **快照时点：** 以 PR #11 关闭后、创建后续跟进分支之前的远程引用为准；48 个引用不包含随后创建的 `docs/close-outdated-pr11-proposal`（PR #45）和 `test/gdstudio-host-specific-signature`（PR #46）。  
+> **快照日期：** 2026-12-02  
+> **快照基准：** `main` — `4140fea6c3bd48ee277e7597713d7b74131789f6`（PR #46 合并后；PR #47 仍开放，PR #48 是堆叠在 PR #47 上的 Phase 1B 主题基础）  
+> **快照分支数：** 54 个分支引用，包含 `main`；其中 53 个非 main 分支。  
+> **当前分类：** 44 个与已合并 PR head 对齐的历史分支、2 个开放 PR 分支（PR #47 / #48）、1 个已关闭但未合并的 PR 分支（PR #11）、4 个无 PR 的旧实验分支、2 个 Phase 1A 源码 / 发布快照。另有 `main`。  
+> **快照时点：** 以 2026-12-02 查询到的 GitHub 远程分支和 PR 状态为准；包含 PR #45 / #46 历史分支、PR #47 / #48 活动分支，以及两个 Phase 1A 备份快照。
 > 本文件是时间点快照，不会自动随 GitHub 分支变化；新增、合并、关闭或清理分支后应更新它。
 
 ## 先记住这几条
@@ -40,7 +40,7 @@
 
 ## 当前分支总览
 
-### A. 已合并 PR 的历史分支（42 个当前 head）
+### A. 已合并 PR 的历史分支（44 个当前 head）
 
 这些分支的对应 PR 已合并。代码应以 main 为准，分支只供追溯 PR 原始实现和审核记录。
 
@@ -94,6 +94,8 @@
 | `docs/refresh-branch-inventory` | #36 | PR #35 合并后刷新分支快照；当前分支 head 就是 PR #36 已合并的原始 head `6d06097563b318bec7756136df27f2879b85e611`，对应 squash merge commit `7c75826687602d81b01ab738da37bd69ab049e2b` |
 | `docs/phase-1a-acceptance-and-branch-refresh` | #43 | README 架构源码地图、Phase 1A 状态和 PR #41 / #42 后的分支快照；squash merge commit `159464d8b946e4987c08258deaaba319ed1d033e` |
 | `docs/post-pr43-branch-snapshot` | #44 | 清理三个已确认过期 / 重复分支，更新 PR #43 合并后的分支清单；squash merge commit `85668ef63d477443b3eaee5308fe1341261de72f` |
+| `docs/close-outdated-pr11-proposal` | #45 | 记录 PR #11 审查结论并说明不合并原因 |
+| `test/gdstudio-host-specific-signature` | #46 | 为 GD Studio 镜像 host 特定签名增加回归测试 |
 
 #### Phase 1A ViewModel / Coordinator / 播放器边界
 
@@ -122,6 +124,23 @@
 | `preview/system-lyrics-description` | 系统媒体卡片歌词描述 / 元数据回退实验；已分叉（8 个独有提交、219 个 main 侧提交未包含），涉及 MediaPlaybackService、Manifest、测试和发布配置 | 保留作实验档案；禁止整支合并，只能在确认需求后提取独立改动 |
 | `refactor/phase-1a-playlist-repository` | 早期歌单 Repository 替代实现；相对当前 main 已分叉（11 个独有提交、30 个 main 侧提交未包含），涉及 MainActivity、PlaylistRepository、Provider 和文档 | 与 #13 已合入实现不是同一个 PR 分支。先审查独有差异，不应因名字相似就删除或合并 |
 | `refactor/phase-1a-preview-player-boundary` | 旧播放器隔离分支，未创建 PR；相对 main 已分叉（4 个独有提交、2 个 main 侧提交未包含），还携带旧版 PR #41 下载代码差异。正确播放器接口已从该分支重新提取到 PR #42 并合并 | 保留作审计记录；严禁整支合并，实际有效播放器改动以 PR #42 为准 |
+
+
+### D. 当前活动分支与 Phase 1A 快照（5 个）
+
+| 分支 | PR / 标记 | 当前用途 | 处理 |
+|---|---|---|---|
+| `main` | 集成分支，head `4140fea6` | 当前主线；PR #47 尚未合入 | 保留 |
+| `fix/music-source-search-resilience` | PR #47 开放；当前 head `4e9ba39e` | Phase 1A 最后修复；head 后续只增加了分支 CI 触发配置 | 保持开放，不合并、不关闭，待单独验收 |
+| `refactor/phase-1b-theme-foundation` | PR #48 开放；当前 head `3615c276` | 从 PR #47 精确基线开始的 Material 3 主题基础 | 作为下一阶段工作分支；PR #48 以 PR #47 为 base |
+| `backup/phase-1a-source-f85621e` | 源码快照 | 精确指向 1.72-debug 构建提交 `f85621e`；完整 Git tree SHA 与构建提交一致 | 只读保留，不在其上继续开发 |
+| `backup/phase-1a-final` | Release `v1.73` | 独立正式发布快照，head `34efc5bb`，tag `v1.73` 指向同一提交 | 只读保留，不在其上继续开发 |
+
+### E. 已合并历史分支的清理建议
+
+当前 44 个已合并 PR head 分支均有对应 PR 审计记录；删除远程分支不会删除 PR、review 或 diff。它们是后续清理候选，不应重新合并。四个无 PR 的旧实验、PR #11 审计分支、两个 Phase 1A 备份和当前活动分支不属于这批清理对象。
+
+本次检查使用的 GitHub API 连接未提供删除远程 branch ref 的操作，因此这里只更新清单和分类，不声称已删除任何分支。可在 GitHub Branches 页面逐一删除这 44 个已合并 head，或开启仓库的自动删除已合并 PR 分支设置。
 
 ## 本轮已清理的分支引用（3 个）
 
