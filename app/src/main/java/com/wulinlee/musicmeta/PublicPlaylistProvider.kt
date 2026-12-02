@@ -12,6 +12,21 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
+ * Reconstruct a playlist page in its original NetEase trackIds order.
+ *
+ * Song-detail batch responses may arrive in a different order. Index by source ID, then replay
+ * the ordered ID list; duplicates in a playlist remain duplicates and missing detail rows do
+ * not shift the metadata onto a neighbouring song.
+ */
+internal fun orderPlaylistTracksByIds(
+    orderedIds: List<Long>,
+    trackDetails: List<MusicTrack>,
+): List<MusicTrack> {
+    val byId = trackDetails.associateBy { it.id }
+    return orderedIds.mapNotNull { id -> byId[id] }
+}
+
+/**
  * Public playlist resolver using NetEase's public read-only playlist/detail and batch song/detail endpoints.
  * GD Studio's published API documentation does not specify a playlist endpoint, so this adapter does not call one.
  */
@@ -197,9 +212,13 @@ class PublicPlaylistProvider : PlaylistDataSource {
             if (previewPage.isEmpty()) throw error
             previewPage
         }
-        val tracks = enrichMissingCovers(
-            (fetched + previewTracks.filter { it.id in pageIds }).distinctBy { it.id }
+        // Batch detail endpoints are not required to preserve request order. Restore the
+        // playlist's authoritative trackIds order before exposing the page to the UI/player.
+        val orderedPageTracks = orderPlaylistTracksByIds(
+            pageIds,
+            (fetched + previewTracks.filter { it.id in pageIds }).distinctBy { it.id },
         )
+        val tracks = enrichMissingCovers(orderedPageTracks)
         if (tracks.isEmpty()) {
             throw IOException("网易云没有返回这一批歌曲的详情，请稍后重试。")
         }
