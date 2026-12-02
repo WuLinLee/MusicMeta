@@ -29,7 +29,7 @@ private fun selectReportCause(error: Throwable): Throwable {
     // Keep actionable gateway context (endpoint outcomes + operation + source) instead of
     // selecting only the lower-level HTTP cause and discarding the API adapter's diagnostics.
     // Accept the previous wording as well so older wrapped errors remain recognizable.
-    chain.firstOrNull {
+    chain.lastOrNull {
         val message = it.message.orEmpty()
         (message.contains("GD Studio 公开接口暂时不可用") ||
             message.contains("GD Studio 公开接口失败")) &&
