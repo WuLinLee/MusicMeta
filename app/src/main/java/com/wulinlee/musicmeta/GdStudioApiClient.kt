@@ -155,7 +155,7 @@ internal object GdStudioApiClient {
             }
         }
         val failure = errors.lastOrNull() ?: IOException("GD Studio API 当前不可用。")
-        endpointErrors.forEach(failure::addSuppressed)
+        endpointErrors.forEach { failure.addSuppressed(it.error) }
         errors.filterNot { it === failure }.forEach(failure::addSuppressed)
         throw failure
     }
