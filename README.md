@@ -2,16 +2,17 @@
 
 MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 Android 应用：读取可公开访问的网易云歌单，搜索并核对音源，下载音频，并尽可能补齐封面、歌词和音频标签。
 
-> **当前 main 源码版本：1.72** · `versionCode = 76`  
+> **main 集成分支源码：1.72** · `versionCode = 76`（PR #47 尚未合并）  
+> **Phase 1A 最终独立备份：1.73** · `versionCode = 77` · 分支：`backup/phase-1a-final`  
+> 最新正式发布：[v1.73 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.73) · 发布日期：2026-12-02  
 > 应用 ID：`com.wulinlee.musicmeta` · 最低 Android：10（API 29）· `compileSdk/targetSdk = 35`  
-> 当前正式版：[v1.72 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.72) · 发布日期：2026-10-29  
 > Phase 0 原始行为基线（重构前）：[`911fedab8d`](https://github.com/WuLinLee/MusicMeta/commit/911fedab8d4e3e858179ce618c467c0e8176ea29)
 
-- **正式版 APK：** [MusicMeta-v1.72.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.72/MusicMeta-v1.72.apk)
-- **APK SHA-256：** `3e589f7073845e12f51fef5a213cd7f50fc274a3028048b570b8364ff23f1f27`
-- **APK 大小：** 22,101,075 bytes（约 21.1 MiB）
-- **对应成功构建：** [GitHub Actions run 40865645405](https://github.com/WuLinLee/MusicMeta/actions/runs/40865645405)
+- **最新正式 APK：** [MusicMeta-v1.73.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.73/MusicMeta-v1.73.apk)
+- **此前正式版：** [MusicMeta-v1.72.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.72/MusicMeta-v1.72.apk) · SHA-256：`3e589f7073845e12f51fef5a213cd7f50fc274a3028048b570b8364ff23f1f27`
+- **v1.72 历史构建：** [GitHub Actions run 40865645405](https://github.com/WuLinLee/MusicMeta/actions/runs/40865645405)
 - **所有正式版本：** [GitHub Releases](https://github.com/WuLinLee/MusicMeta/releases)
+- **签名注意：** 当前 Release 工作流未配置固定签名密钥，会使用临时密钥；v1.73 APK 不保证可覆盖安装 v1.72，安装前请备份数据。
 - **技术栈：** Kotlin、Jetpack Compose、Material 3、Coroutines、OkHttp、Coil、jaudiotagger。
 
 ### 当前实现边界

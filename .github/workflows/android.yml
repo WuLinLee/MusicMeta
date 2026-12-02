@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [main]
+    branches: [main, backup/phase-1a-final]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -142,7 +142,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish preview or explicitly requested formal release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/backup/phase-1a-final' && github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:'))
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_RELEASE_TYPE: ${{ github.event_name == 'workflow_dispatch' && inputs.release_type || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:') && 'formal') || 'preview' }}
@@ -156,7 +156,7 @@ jobs:
               exit 1
             fi
             TAG="v$VERSION"
-            sed 's/预览版/正式版/g' RELEASE_NOTES.md > "$RUNNER_TEMP/formal-release-notes.md"
+            sed '1s/预览版/正式版/' RELEASE_NOTES.md > "$RUNNER_TEMP/formal-release-notes.md"
             if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               if [[ "$REFRESH_EXISTING_RELEASE" != "true" ]]; then
                 echo "Release $TAG already exists; refusing to replace it without an explicit 'release: refresh v...' commit." >&2

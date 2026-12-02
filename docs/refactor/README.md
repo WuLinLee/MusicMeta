@@ -79,6 +79,8 @@
 
 **Phase 1A 实施状态：代码职责拆分切片已完成并合入 main；PR CI 与合并后 main push CI 均已通过，完整验收仍待真实设备回归。**
 
+**Phase 1A 最终快照（2026-12-02）：** 在保留 main / PR #47 独立审查状态的前提下，将经最新 CI 验证并由用户在 Xiaomi 22041216C / Android 14 复测可试听的源码固定到 `backup/phase-1a-final`，并从该分支发布 v1.73（`versionCode = 77`）。这是源码备份与可追溯 Release，不代表 PR #47 已合并。
+
 ### Phase 1B — Material 3 设计系统与导航骨架
 
 - 将当前写在 `MainActivity` / Composable 文件中的颜色和样式集中为 `ui/theme`。
