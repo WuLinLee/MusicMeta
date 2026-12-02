@@ -1239,7 +1239,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     status = "试听控制失败：" + (error.message ?: "请重试")
                 }
             }
-        } else if (!isPreviewLoading) {
+        } else if (!isPreviewLoading || previewSong?.let(sourceSongKey) != songKey) {
             previewResolveJob?.cancel()
             previewResolveJob = null
             queuedNextPreview = null
@@ -1528,6 +1528,11 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                 } catch (error: CancellationException) {
                     runCatching { newPlayer?.release() }
                     if (previewPlayer.value === newPlayer) previewPlayer.value = null
+                    if (playbackGeneration == previewPlaybackGeneration &&
+                        previewSong?.let(sourceSongKey) == songKey
+                    ) {
+                        isPreviewLoading = false
+                    }
                     throw error
                 } catch (error: Exception) {
                     runCatching { newPlayer?.release() }
@@ -1919,10 +1924,13 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     ) {
         { direction, automaticAdvance ->
             if (isResolvingUrl || isDownloading ||
-                ((isSearchingFlac || isPreviewLoading) && adjacentPreviewSearchJob?.isActive != true)
+                (isSearchingFlac && adjacentPreviewSearchJob?.isActive != true)
             ) {
                 status = "正在准备当前试听，请稍候。"
             } else {
+                // Stop a still-running URL resolution before looking up the next playlist row.
+                previewResolveJob?.cancel()
+                previewResolveJob = null
                 val currentTrack = previewCurrentTrack
                 val currentPlaylist = previewPlaylistForNavigation
                 val activePlaylistId = previewCurrentPlaylistId
@@ -2128,7 +2136,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         val activeSong = previewSong
         when {
             isResolvingUrl || isDownloading ||
-                ((isSearchingFlac || isPreviewLoading) && adjacentPreviewSearchJob?.isActive != true) -> {
+                (isSearchingFlac && adjacentPreviewSearchJob?.isActive != true) -> {
                 status = "正在准备当前歌曲，请稍候。"
             }
             activeSong == null -> status = "当前没有正在播放的歌曲。"
