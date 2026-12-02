@@ -139,7 +139,7 @@ internal fun probePreviewAudioStream(
     client: OkHttpClient = previewAudioProbeClient,
 ): PreviewAudioProbeResult {
     return try {
-        val uri = Uri.parse(audioUrl)
+        val uri = URI(audioUrl)
         val probeClient = client.newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
