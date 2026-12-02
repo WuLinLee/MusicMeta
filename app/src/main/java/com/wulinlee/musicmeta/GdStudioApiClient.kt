@@ -33,6 +33,20 @@ internal object GdStudioApiClient {
 
     private const val VERSION_CACHE_TTL_MILLIS = 10 * 60 * 1000L
     private val versionCache = mutableMapOf<String, VersionEntry>()
+
+    // A paired 5xx failure means both public routes have failed against the same GD Studio
+    // upstream. Briefly stop repeating identical network calls, then probe again automatically.
+    private const val PUBLIC_API_OUTAGE_BASE_COOLDOWN_MILLIS = 30 * 1000L
+    private const val PUBLIC_API_OUTAGE_MAX_COOLDOWN_MILLIS = 5 * 60 * 1000L
+    private const val PUBLIC_API_OUTAGE_RESET_WINDOW_MILLIS = 10 * 60 * 1000L
+    private data class PublicApiOutage(
+        val consecutiveFailures: Int,
+        val retryAtElapsedMs: Long,
+        val lastFailureAtElapsedMs: Long,
+        val endpointSummary: String,
+    )
+    @Volatile
+    private var publicApiOutage: PublicApiOutage? = null
     private data class PublicApiEndpoint(
         val label: String,
         val url: HttpUrl,
@@ -60,8 +74,10 @@ internal object GdStudioApiClient {
         params: Map<String, String>,
         ttlMillis: Long = 0L,
     ): String {
-        // Always retry the direct endpoint first on every new operation; if it fails,
-        // try Otter's proxy immediately. Do not retain failure state or cool either endpoint down.
+        currentPublicApiOutageError(params)?.let { throw it }
+
+        // Always try the direct endpoint first outside a confirmed outage window. If it fails,
+        // try Otter's proxy immediately; the proxy is only a different route to the same upstream.
         val endpoints = listOf(
             PublicApiEndpoint(
                 label = "直连",
@@ -78,7 +94,9 @@ internal object GdStudioApiClient {
         val endpointErrors = mutableListOf<PublicEndpointFailure>()
         for (endpoint in endpoints) {
             try {
-                return executePublicRequest(client, endpoint, ttlMillis)
+                val body = executePublicRequest(client, endpoint, ttlMillis)
+                clearPublicApiOutage()
+                return body
             } catch (error: IOException) {
                 endpointErrors += PublicEndpointFailure(endpoint.label, error)
                 if (!shouldTryOtterProxy(error)) {
@@ -98,6 +116,9 @@ internal object GdStudioApiClient {
         // those endpoints have already returned 401/timeouts on the target device.
         val temporaryServerError = endpointErrors.firstOrNull { isTemporaryServerError(it.error) }
         if (temporaryServerError != null) {
+            // Only this completed two-route failure path activates the circuit breaker.
+            // The next operation will retry automatically after the bounded cooldown.
+            recordPublicApiOutage(endpointErrors)
             val failure = IOException(
                 formatPublicGatewayServerError(endpointErrors, params),
                 temporaryServerError.error,
@@ -114,6 +135,7 @@ internal object GdStudioApiClient {
                 val serverTime = serverTimePrefix(client, host)
                 try {
                     val body = executeSignedRequest(client, host, params, ttlMillis, serverTime, version)
+                    clearPublicApiOutage()
                     return body
                 } catch (error: IOException) {
                     if (!isSignatureRejection(error)) throw error
@@ -138,9 +160,11 @@ internal object GdStudioApiClient {
                     }
 
                     try {
-                        return executeSignedRequest(
+                        val body = executeSignedRequest(
                             client, host, params, ttlMillis, refreshedTime, refreshedVersion,
                         )
+                        clearPublicApiOutage()
+                        return body
                     } catch (retryError: IOException) {
                         retryError.addSuppressed(error)
                         throw retryError
@@ -158,6 +182,58 @@ internal object GdStudioApiClient {
         endpointErrors.forEach { failure.addSuppressed(it.error) }
         errors.filterNot { it === failure }.forEach(failure::addSuppressed)
         throw failure
+    }
+
+    internal fun publicApiOutageCooldownMillis(consecutiveFailures: Int): Long {
+        val exponent = (consecutiveFailures.coerceAtLeast(1) - 1).coerceAtMost(4)
+        val multiplier = 1L shl exponent
+        return minOf(
+            PUBLIC_API_OUTAGE_BASE_COOLDOWN_MILLIS * multiplier,
+            PUBLIC_API_OUTAGE_MAX_COOLDOWN_MILLIS,
+        )
+    }
+
+    @Synchronized
+    private fun recordPublicApiOutage(failures: List<PublicEndpointFailure>) {
+        val now = System.nanoTime() / 1_000_000L
+        val previous = publicApiOutage
+        val failureCount = if (
+            previous != null &&
+            now - previous.lastFailureAtElapsedMs <= PUBLIC_API_OUTAGE_RESET_WINDOW_MILLIS
+        ) {
+            previous.consecutiveFailures + 1
+        } else {
+            1
+        }
+        val endpointSummary = failures.joinToString("；") { failure ->
+            "${failure.label}= ${describePublicEndpointFailure(failure.error)}"
+        }
+        publicApiOutage = PublicApiOutage(
+            consecutiveFailures = failureCount,
+            retryAtElapsedMs = now + publicApiOutageCooldownMillis(failureCount),
+            lastFailureAtElapsedMs = now,
+            endpointSummary = endpointSummary,
+        )
+    }
+
+    @Synchronized
+    private fun clearPublicApiOutage() {
+        publicApiOutage = null
+    }
+
+    private fun currentPublicApiOutageError(params: Map<String, String>): IOException? {
+        val outage = publicApiOutage ?: return null
+        val now = System.nanoTime() / 1_000_000L
+        val remainingMillis = outage.retryAtElapsedMs - now
+        if (remainingMillis <= 0L) return null
+
+        val remainingSeconds = (remainingMillis + 999L) / 1000L
+        val operation = params["types"]?.takeIf { it.isNotBlank() } ?: "request"
+        val source = params["source"]?.takeIf { it.isNotBlank() } ?: "default"
+        return IOException(
+            "GD Studio 公开接口失败：近期直连与 Otter 代理均未成功（${outage.endpointSummary}）；" +
+                "已暂缓重复请求，约 ${remainingSeconds} 秒后自动重试；操作=$operation；音源=$source",
+        )
     }
 
     internal fun shouldTryOtterProxy(error: IOException): Boolean =
