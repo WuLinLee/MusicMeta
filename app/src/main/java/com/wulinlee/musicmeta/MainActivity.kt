@@ -497,7 +497,9 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     var status by remember { mutableStateOf("输入公开歌单 ID 或链接开始。无需登录网易云账号。") }
     var errorReports by remember { mutableStateOf<List<ErrorReportSummary>>(emptyList()) }
     val captureError: (String, Throwable) -> Unit = { stage, error ->
-        errorReports = addErrorReportSummary(errorReports, stage, error)
+        if (!isUserInitiatedCancellation(error)) {
+            errorReports = addErrorReportSummary(errorReports, stage, error)
+        }
     }
     val copyErrorReport: () -> Unit = {
         if (errorReports.isNotEmpty()) {
@@ -673,6 +675,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     val previewPlayer = remember { mutableStateOf<PreviewPlayer?>(null) }
     val playPreviewRef = remember { mutableStateOf<(FlacSiteSong) -> Unit>({}) }
     var previewPlaybackGeneration by remember { mutableStateOf(0L) }
+    var previewUrlRetryAttemptedSongKey by remember { mutableStateOf<String?>(null) }
+    var adjacentPreviewSearchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     LaunchedEffect(folderPreferences) {
         try {
@@ -1170,6 +1174,10 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     val sourceSongKey: (FlacSiteSong) -> String = { song -> song.platform + ":" + song.id }
     val stopPreview: () -> Unit = {
         previewPlaybackGeneration += 1L
+        previewUrlRetryAttemptedSongKey = null
+        if (adjacentPreviewSearchJob?.isActive == true) musicSearchViewModel.clearResults()
+        adjacentPreviewSearchJob?.cancel()
+        adjacentPreviewSearchJob = null
         val player = previewPlayer.value
         if (player != null) {
             runCatching { player.stop() }
@@ -1198,7 +1206,11 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     }
     val playPreview: (FlacSiteSong) -> Unit = { song ->
         val songKey = sourceSongKey(song)
+        if (previewUrlRetryAttemptedSongKey != songKey) {
+            previewUrlRetryAttemptedSongKey = null
+        }
         val recentPlaylistTrack = selectedTrack
+        val artworkSong = preferPlaylistTrackCover(song, recentPlaylistTrack?.coverUrl)
         val recentPlaylist = playlist.takeIf { recentPlaylistTrack != null }
         val recentPlaylistMode = inputMode
         val recentPlaylistPosition = if (recentPlaylist != null && recentPlaylistTrack != null) {
@@ -1243,7 +1255,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                 previewQueue.any { sourceSongKey(it) == songKey } -> previewQueue
                 else -> listOf(song)
             }
-            previewCoverUrl = song.coverUrl
+            previewCoverUrl = artworkSong.coverUrl
             previewLyrics = ""
             previewTranslatedLyrics = ""
             showTranslatedPreviewLyric = floatingLyricsTranslatedByDefault
@@ -1407,6 +1419,49 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                             runCatching { failed.release() }
                             return@setOnErrorListener true
                         }
+                        val retryCount = if (previewUrlRetryAttemptedSongKey == songKey) {
+                            MAX_AUTOMATIC_PREVIEW_URL_RETRIES
+                        } else {
+                            0
+                        }
+                        if (shouldRetryOnlineStreamWithFreshUrl(
+                                what = what,
+                                extra = extra,
+                                isLocalFile = song.platform == "local",
+                                retryCount = retryCount,
+                            )
+                        ) {
+                            previewUrlRetryAttemptedSongKey = songKey
+                            isPreviewPlaying = false
+                            isPreviewLoading = true
+                            isPreviewLyricsLoading = false
+                            status = "试听流读取失败，正在刷新直链并自动重试一次……"
+                            runCatching { failed.release() }
+                            if (previewPlayer.value === failed) previewPlayer.value = null
+                            scope.launch {
+                                try {
+                                    downloadUrlRepository.invalidateDownloadUrl(song, "mp3", "320")
+                                    if (playbackGeneration == previewPlaybackGeneration &&
+                                        previewSong?.let(sourceSongKey) == songKey
+                                    ) {
+                                        isPreviewLoading = false
+                                        playPreviewRef.value(song)
+                                    }
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    if (playbackGeneration == previewPlaybackGeneration &&
+                                        previewSong?.let(sourceSongKey) == songKey
+                                    ) {
+                                        isPreviewLoading = false
+                                        status = "刷新试听直链失败：" +
+                                            (error.message?.takeIf { it.isNotBlank() } ?: "请稍后重试")
+                                        captureError("刷新试听直链", error)
+                                    }
+                                }
+                            }
+                            return@setOnErrorListener true
+                        }
                         isPreviewPlaying = false
                         isPreviewLoading = false
                         val errorMessage = formatPreviewPlayerError(
@@ -1431,7 +1486,7 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     player.prepareAsync()
 
                     if (song.platform != "local") scope.launch {
-                        val cover = withContext(Dispatchers.IO) { resolveSourceCoverUrl(song) }
+                        val cover = withContext(Dispatchers.IO) { resolveSourceCoverUrl(artworkSong) }
                         if (playbackGeneration == previewPlaybackGeneration &&
                             previewSong?.let(sourceSongKey) == songKey && cover.isNotBlank()
                         ) {
@@ -1854,7 +1909,9 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
         isPreviewLoading,
     ) {
         { direction, automaticAdvance ->
-            if (isSearchingFlac || isResolvingUrl || isDownloading || isPreviewLoading) {
+            if (isResolvingUrl || isDownloading ||
+                ((isSearchingFlac || isPreviewLoading) && adjacentPreviewSearchJob?.isActive != true)
+            ) {
                 status = "正在准备当前试听，请稍候。"
             } else {
                 val currentTrack = previewCurrentTrack
@@ -1948,8 +2005,11 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                     .firstOrNull()
                         }
                         val searchAndPlay = { targetTrack: MusicTrack ->
-                            status = "正在为《${targetTrack.title}》查找第一个匹配音源……"
-                            scope.launch {
+                            adjacentPreviewSearchJob?.cancel()
+                            musicSearchViewModel.clearResults()
+                            status = "正在为《${targetTrack.title}》查找匹配音源……"
+                            adjacentPreviewSearchJob = scope.launch {
+                                delay(250)
                                 try {
                                     val cookie = readFlacSiteCookieHeader()
                                     val matches = musicSearchViewModel.search(
@@ -2058,7 +2118,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     val navigatePreviewAction: (Int, Boolean) -> Unit = { direction, automaticAdvance ->
         val activeSong = previewSong
         when {
-            isSearchingFlac || isResolvingUrl || isDownloading || isPreviewLoading -> {
+            isResolvingUrl || isDownloading ||
+                ((isSearchingFlac || isPreviewLoading) && adjacentPreviewSearchJob?.isActive != true) -> {
                 status = "正在准备当前歌曲，请稍候。"
             }
             activeSong == null -> status = "当前没有正在播放的歌曲。"

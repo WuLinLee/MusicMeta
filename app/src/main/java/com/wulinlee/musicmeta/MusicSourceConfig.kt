@@ -101,7 +101,7 @@ internal fun isGdStudioApiErrorBody(body: String): Boolean = runCatching {
 /** Shared expiring GET-response cache for GD Studio API calls. */
 internal object GdStudioApiSupport {
     const val SEARCH_TTL_MILLIS = 5 * 60 * 1000L
-    const val DOWNLOAD_URL_TTL_MILLIS = 15 * 1000L
+    const val DOWNLOAD_URL_TTL_MILLIS = 2 * 1000L
     const val COVER_URL_TTL_MILLIS = 12 * 60 * 60 * 1000L
     const val LYRIC_TTL_MILLIS = 12 * 60 * 60 * 1000L
 
@@ -125,6 +125,21 @@ internal object GdStudioApiSupport {
         if (ttlMillis > 0L && body.isNotBlank()) {
             cache[key] = Entry(body, System.nanoTime() / 1_000_000L + ttlMillis)
         }
+    }
+
+    /** Clear one exact GET response, including the normalized cache key without its signature. */
+    @Synchronized
+    fun removeCachedGetResponse(request: Request) {
+        val cacheUrl = request.url.newBuilder().removeAllQueryParameters("s").build().toString()
+        val formBody = request.body as? okhttp3.FormBody
+        val formKey = formBody?.let { form ->
+            (0 until form.size)
+                .filter { form.encodedName(it) != "s" }
+                .joinToString("&") { index ->
+                    "${form.encodedName(index)}=${form.encodedValue(index)}"
+                }
+        }.orEmpty()
+        cache.remove("${request.method}:$cacheUrl:$formKey")
     }
 
     /** Low-level HTTP/cache primitive. Build signed API calls with GdStudioApiClient. */

@@ -533,4 +533,95 @@ class GdStudioApiTest {
         assertFalse(summary.contains("private search keyword"))
     }
 
+
+    @Test
+    fun userCanceledOkHttpRequestIsNotRetriedThroughOtterButRealTimeoutIs() {
+        val attemptedHosts = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                attemptedHosts += chain.request().url.host
+                throw java.io.InterruptedIOException("Canceled")
+            }
+            .build()
+        val error = runCatching {
+            GdStudioApiClient.getText(
+                client,
+                linkedMapOf("types" to "search", "source" to "netease", "name" to "cancel-test"),
+            )
+        }.exceptionOrNull()
+
+        assertTrue(error is java.io.InterruptedIOException)
+        assertEquals(listOf(GdStudioApiClient.PUBLIC_API_HOST), attemptedHosts)
+        assertTrue(GdStudioApiClient.isRequestCancellation(error as IOException))
+        assertFalse(GdStudioApiClient.shouldTryOtterProxy(IOException("Canceled")))
+        assertFalse(GdStudioApiClient.isRequestCancellation(SocketTimeoutException("timeout")))
+        assertTrue(GdStudioApiClient.shouldTryOtterProxy(SocketTimeoutException("timeout")))
+        assertEquals(
+            "超时(SocketTimeoutException)",
+            GdStudioApiClient.describePublicEndpointFailure(SocketTimeoutException("timeout")),
+        )
+    }
+
+    @Test
+    fun userCancellationDoesNotEnterErrorSummaryButSocketTimeoutDoes() {
+        var entries = emptyList<ErrorReportSummary>()
+        entries = addErrorReportSummary(
+            entries,
+            "解析试听音源",
+            kotlinx.coroutines.CancellationException("用户切歌，取消上一首"),
+        )
+        entries = addErrorReportSummary(
+            entries,
+            "解析试听音源",
+            java.io.InterruptedIOException("Canceled"),
+        )
+        assertTrue(entries.isEmpty())
+
+        entries = addErrorReportSummary(
+            entries,
+            "解析试听音源",
+            SocketTimeoutException("timeout"),
+        )
+        assertEquals(1, entries.size)
+        assertEquals("SocketTimeoutException", entries.single().exceptionType)
+        assertFalse(isUserInitiatedCancellation(SocketTimeoutException("timeout")))
+        assertTrue(isUserInitiatedCancellation(java.io.InterruptedIOException("canceled")))
+    }
+
+    @Test
+    fun typesUrlCacheIsBriefAndCanBeClearedForOneTrack() {
+        assertTrue(GdStudioApiSupport.DOWNLOAD_URL_TTL_MILLIS in 1L..5_000L)
+        var requests = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                requests++
+                val request = chain.request()
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("https://cdn.example/audio-$requests.mp3".toResponseBody("text/plain".toMediaType()))
+                    .build()
+            }
+            .build()
+        val params = linkedMapOf(
+            "types" to "url",
+            "source" to "netease",
+            "id" to "cache-clear-track",
+            "br" to "320",
+        )
+
+        val first = GdStudioApiClient.getText(client, params, GdStudioApiSupport.DOWNLOAD_URL_TTL_MILLIS)
+        val cached = GdStudioApiClient.getText(client, params, GdStudioApiSupport.DOWNLOAD_URL_TTL_MILLIS)
+        assertEquals(first, cached)
+        assertEquals(1, requests)
+
+        GdStudioApiClient.clearDownloadUrlCache("netease", "cache-clear-track", "320")
+        val refreshed = GdStudioApiClient.getText(client, params, GdStudioApiSupport.DOWNLOAD_URL_TTL_MILLIS)
+        assertNotEquals(first, refreshed)
+        assertEquals(2, requests)
+    }
+
+
 }

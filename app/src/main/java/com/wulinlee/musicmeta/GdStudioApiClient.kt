@@ -83,6 +83,7 @@ internal object GdStudioApiClient {
                 val body = executePublicRequest(client, endpoint, ttlMillis)
                 return body
             } catch (error: IOException) {
+                if (isRequestCancellation(error)) throw error
                 endpointErrors += PublicEndpointFailure(endpoint.label, error)
                 if (!shouldTryOtterProxy(error)) {
                     if (endpointErrors.size == 1) throw error
@@ -165,9 +166,40 @@ internal object GdStudioApiClient {
         throw failure
     }
 
+    internal fun isRequestCancellation(error: IOException): Boolean {
+        if (error is SocketTimeoutException) return false
+        return isUserInitiatedCancellation(error) ||
+            Thread.currentThread().isInterrupted
+    }
+
     internal fun shouldTryOtterProxy(error: IOException): Boolean =
-        !isRateLimitError(error) &&
+        !isRequestCancellation(error) &&
+            !isRateLimitError(error) &&
             !error.message.orEmpty().contains("GD Studio 公开 API 返回错误", ignoreCase = true)
+
+    /** Remove all cached route variants of one exact GD Studio audio URL lookup. */
+    internal fun clearDownloadUrlCache(source: String, id: String, bitrate: String) {
+        val params = linkedMapOf(
+            "types" to "url",
+            "source" to source,
+            "id" to id,
+            "br" to bitrate,
+        )
+        val urls = buildList {
+            add(buildPublicApiUrl(params))
+            add(buildOtterProxyApiUrl(params))
+            API_HOSTS.forEach { host ->
+                add(apiUrl(host).newBuilder().apply {
+                    params.forEach { (key, value) -> addQueryParameter(key, value) }
+                }.build())
+            }
+        }
+        urls.forEach { url ->
+            GdStudioApiSupport.removeCachedGetResponse(
+                Request.Builder().url(url).get().build(),
+            )
+        }
+    }
 
     internal fun buildPublicApiUrl(params: Map<String, String>): HttpUrl =
         HttpUrl.Builder()
@@ -298,6 +330,7 @@ internal object GdStudioApiClient {
             .lowercase(Locale.ROOT)
         return when {
             causes.any { it is SocketTimeoutException } -> "超时(SocketTimeoutException)"
+            isUserInitiatedCancellation(error) -> "请求已取消(InterruptedIOException)"
             causes.any { it is UnknownHostException } -> "无法解析域名(UnknownHostException)"
             causes.any { it is SSLHandshakeException } -> "SSL 握手失败(SSLHandshakeException)"
             causes.any { it is SSLException } -> "SSL/TLS 连接失败(SSLException)"

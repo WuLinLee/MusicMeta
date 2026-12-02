@@ -12,6 +12,13 @@ interface DownloadUrlDataSource {
         cookie: String?,
         userAgent: String,
     ): Pair<String, Boolean>
+
+    /** Forget a potentially expired preview URL so the next resolution asks the same provider again. */
+    fun invalidateDownloadUrlForSource(
+        song: FlacSiteSong,
+        format: String,
+        bitrate: String,
+    ) = Unit
 }
 
 /**
@@ -36,4 +43,8 @@ internal class DownloadUrlRepository(
         cookie = cookie,
         userAgent = userAgent,
     )
+
+    fun invalidateDownloadUrl(song: FlacSiteSong, format: String, bitrate: String) {
+        dataSource.invalidateDownloadUrlForSource(song, format, bitrate)
+    }
 }

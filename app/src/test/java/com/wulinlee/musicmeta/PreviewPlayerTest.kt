@@ -101,4 +101,65 @@ class PreviewPlayerTest {
         assertFalse(entries.single().message.contains("song-title"))
         assertFalse(entries.single().message.contains("https://"))
     }
+
+    @Test
+    fun onlineStreamNetworkReadFailureRefreshesUrlOnlyOnceAndNeverForLocalFiles() {
+        assertTrue(shouldRetryOnlineStreamWithFreshUrl(1, Int.MIN_VALUE, false, 0))
+        assertTrue(shouldRetryOnlineStreamWithFreshUrl(1, -1004, false, 0))
+        assertFalse(shouldRetryOnlineStreamWithFreshUrl(1, Int.MIN_VALUE, false, 1))
+        assertFalse(shouldRetryOnlineStreamWithFreshUrl(1, -1004, true, 0))
+        assertFalse(shouldRetryOnlineStreamWithFreshUrl(100, Int.MIN_VALUE, false, 0))
+        assertFalse(shouldRetryOnlineStreamWithFreshUrl(1, -1007, false, 0))
+    }
+
+    @Test
+    fun remotePreviewHeadersAlwaysHaveUserAgentAndDoNotLeakCookiesAcrossHosts() {
+        val crossHost = previewHttpRequestHeaders(
+            scheme = "https",
+            host = "cdn.example.net",
+            suppliedHeaders = mapOf(
+                "User-Agent" to "MusicMeta-Test/1.72",
+                "Referer" to "https://flac.music.hi.cn/",
+                "Cookie" to "session=private-cookie",
+            ),
+        )
+        assertEquals("MusicMeta-Test/1.72", crossHost["User-Agent"])
+        assertTrue(crossHost["Accept"].orEmpty().startsWith("audio/"))
+        assertEquals("https://flac.music.hi.cn/", crossHost["Referer"])
+        assertFalse(crossHost.containsKey("Cookie"))
+
+        val sameHost = previewHttpRequestHeaders(
+            scheme = "https",
+            host = "flac.music.hi.cn",
+            suppliedHeaders = mapOf(
+                "Referer" to "https://flac.music.hi.cn/",
+                "Cookie" to "session=private-cookie",
+            ),
+        )
+        assertEquals(DEFAULT_PREVIEW_STREAM_USER_AGENT, sameHost["User-Agent"])
+        assertEquals("session=private-cookie", sameHost["Cookie"])
+        assertTrue(previewHttpRequestHeaders("content", null, emptyMap()).isEmpty())
+    }
+
+    @Test
+    fun netEasePlaylistCoverIsReusedBeforeResolvingSourcePicId() {
+        val sourceSong = FlacSiteSong(
+            id = "gd-song-id",
+            platform = "gd:netease",
+            title = "示例歌曲",
+            artist = "示例歌手",
+            album = "示例专辑",
+            sign = "",
+            time = "",
+            coverUrl = "",
+            coverId = "pic-id",
+        )
+        val playlistCover = "https://music.163.com/cover/playlist-track.jpg"
+        val artworkSong = preferPlaylistTrackCover(sourceSong, playlistCover)
+        assertEquals(playlistCover, artworkSong.coverUrl)
+        assertEquals(sourceSong.id, artworkSong.id)
+        assertEquals(sourceSong.platform, artworkSong.platform)
+        assertEquals(sourceSong, preferPlaylistTrackCover(sourceSong, ""))
+    }
+
 }

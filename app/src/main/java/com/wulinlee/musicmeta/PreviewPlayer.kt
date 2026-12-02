@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
+import java.net.URI
 
 /**
  * Narrow platform boundary for the existing preview player.
@@ -83,6 +84,51 @@ internal fun formatPreviewPlayerError(
         "来源类型=$sourceType；音源服务=$service；平台=$platformLabel"
 }
 
+internal const val MAX_AUTOMATIC_PREVIEW_URL_RETRIES = 1
+internal const val DEFAULT_PREVIEW_STREAM_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
+
+/** Retry only one network/stream-read failure for a remote preview, never for local media. */
+internal fun shouldRetryOnlineStreamWithFreshUrl(
+    what: Int,
+    extra: Int,
+    isLocalFile: Boolean,
+    retryCount: Int,
+): Boolean =
+    !isLocalFile &&
+        retryCount < MAX_AUTOMATIC_PREVIEW_URL_RETRIES &&
+        what == 1 &&
+        extra in setOf(Int.MIN_VALUE, -1004)
+
+/**
+ * MediaPlayer follows redirects itself; credentials are limited to the exact host of the
+ * supplied Referer and are never forwarded to a different CDN host.
+ */
+internal fun previewHttpRequestHeaders(
+    scheme: String?,
+    host: String?,
+    suppliedHeaders: Map<String, String>,
+): Map<String, String> {
+    if (scheme?.lowercase() !in setOf("http", "https") || host.isNullOrBlank()) return emptyMap()
+    fun supplied(name: String): String? =
+        suppliedHeaders.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }
+            ?.value?.takeIf { it.isNotBlank() }
+    val result = linkedMapOf(
+        "User-Agent" to (supplied("User-Agent") ?: DEFAULT_PREVIEW_STREAM_USER_AGENT),
+        "Accept" to (supplied("Accept") ?: "audio/*,application/octet-stream;q=0.9,*/*;q=0.8"),
+    )
+    val referer = supplied("Referer")
+    if (referer != null) {
+        result["Referer"] = referer
+        val refererHost = runCatching { URI(referer).host }.getOrNull()
+        val cookie = supplied("Cookie")
+        if (!cookie.isNullOrBlank() && refererHost.equals(host, ignoreCase = true)) {
+            result["Cookie"] = cookie
+        }
+    }
+    return result
+}
+
 /** Production adapter; the underlying engine remains Android MediaPlayer in Phase 1A. */
 internal class AndroidPreviewPlayerFactory : PreviewPlayerFactory {
     override fun create(): PreviewPlayer = AndroidPreviewPlayer(MediaPlayer())
@@ -117,11 +163,15 @@ private class AndroidPreviewPlayer(
     }
 
     override fun setDataSource(context: Context, uri: Uri) {
-        delegate.setDataSource(context, uri)
+        val headers = previewHttpRequestHeaders(uri.scheme, uri.host, emptyMap())
+        if (headers.isEmpty()) delegate.setDataSource(context, uri)
+        else delegate.setDataSource(context, uri, headers)
     }
 
     override fun setDataSource(context: Context, uri: Uri, headers: Map<String, String>) {
-        delegate.setDataSource(context, uri, headers)
+        val safeHeaders = previewHttpRequestHeaders(uri.scheme, uri.host, headers)
+        if (safeHeaders.isEmpty()) delegate.setDataSource(context, uri)
+        else delegate.setDataSource(context, uri, safeHeaders)
     }
 
     override fun prepareAsync() {

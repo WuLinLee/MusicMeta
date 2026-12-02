@@ -1,8 +1,12 @@
 package com.wulinlee.musicmeta
 
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 
 /**
  * One distinct problem in the in-memory error summary.
@@ -16,6 +20,37 @@ internal data class ErrorReportSummary(
     val stageCounts: Map<String, Int>,
     val count: Int = 1,
 )
+
+/**
+ * True only for explicit coroutine cancellation or OkHttp's "Canceled" interruption.
+ * SocketTimeoutException is a real timeout and must remain reportable.
+ */
+internal fun isUserInitiatedCancellation(error: Throwable): Boolean {
+    val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+    val pending = java.util.ArrayDeque<Throwable>()
+    pending.addLast(error)
+    val causes = mutableListOf<Throwable>()
+    while (pending.isNotEmpty() && causes.size < 20) {
+        val current = pending.removeFirst()
+        if (!seen.add(current)) continue
+        causes += current
+        current.cause?.let { pending.addLast(it) }
+        current.suppressed.forEach { pending.addLast(it) }
+    }
+    if (causes.any { it is CancellationException }) return true
+    if (causes.any { it is SocketTimeoutException }) return false
+    return causes.any { cause ->
+        val message = cause.message.orEmpty().lowercase(Locale.ROOT)
+        val isIoCancellation = cause is InterruptedIOException ||
+            (cause is IOException && message.contains("cancel"))
+        isIoCancellation && (
+            message.contains("canceled") ||
+                message.contains("cancelled") ||
+                message == "cancel" ||
+                message == "cancellation"
+            )
+    }
+}
 
 private fun selectReportCause(error: Throwable): Throwable {
     val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
@@ -82,6 +117,7 @@ internal fun addErrorReportSummary(
     error: Throwable,
     maximumDistinctErrors: Int = 10,
 ): List<ErrorReportSummary> {
+    if (isUserInitiatedCancellation(error)) return existing
     val cause = selectReportCause(error)
     val safeMessage = sanitizeReportMessage(cause.message?.takeIf { it.isNotBlank() } ?: cause.javaClass.simpleName)
     val exceptionType = cause.javaClass.simpleName.ifBlank { cause.javaClass.name }

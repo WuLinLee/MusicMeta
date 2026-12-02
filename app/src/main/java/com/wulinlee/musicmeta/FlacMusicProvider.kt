@@ -181,6 +181,11 @@ internal object FlacSiteDownloadUrlCache {
             cache[key] = Entry(url, System.nanoTime() / 1_000_000L + TTL_MILLIS)
         }
     }
+
+    @Synchronized
+    fun remove(key: String) {
+        cache.remove(key)
+    }
 }
 
 private fun sanitizeFlacSiteApiDetail(detail: String): String =
@@ -505,6 +510,34 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         }
         FlacSiteDownloadUrlCache.put(cacheKey, direct)
         direct
+    }
+
+    override fun invalidateDownloadUrlForSource(
+        song: FlacSiteSong,
+        format: String,
+        bitrate: String,
+    ) {
+        if (song.platform.startsWith("gd:")) {
+            val normalizedFormat = format.lowercase()
+            val actualBitrate = when (normalizedFormat) {
+                "flac" -> "999"
+                else -> bitrate.takeIf { it in setOf("128", "320") } ?: "320"
+            }
+            GdStudioApiClient.clearDownloadUrlCache(
+                source = song.platform.removePrefix("gd:").ifBlank { "netease" },
+                id = gdStudioUrlLookupId(song),
+                bitrate = actualBitrate,
+            )
+        } else {
+            val normalizedFormat = format.lowercase().let { if (it == "flac") "flac" else "mp3" }
+            val actualBitrate = when (normalizedFormat) {
+                "flac" -> "2000"
+                else -> bitrate.takeIf { it in setOf("128", "320") } ?: "320"
+            }
+            FlacSiteDownloadUrlCache.remove(
+                flacSiteDownloadUrlCacheKey(song, normalizedFormat, actualBitrate),
+            )
+        }
     }
 
     override suspend fun resolveDownloadUrlForSource(
