@@ -122,6 +122,12 @@ import com.wulinlee.musicmeta.ui.navigation.MusicMetaNavigation
 import com.wulinlee.musicmeta.ui.screens.local.localMusicContent
 import com.wulinlee.musicmeta.ui.screens.playlist.InlineSourceResultsContent
 import com.wulinlee.musicmeta.ui.screens.playlist.playlistInputSections
+import com.wulinlee.musicmeta.ui.components.MainScreenBottomBar
+import com.wulinlee.musicmeta.ui.components.MainScreenTopBar
+import com.wulinlee.musicmeta.ui.components.ClearCacheConfirmationDialog
+import com.wulinlee.musicmeta.ui.components.DownloadSettingsDialog
+import com.wulinlee.musicmeta.ui.components.DownloadSiteSessionDialog
+import com.wulinlee.musicmeta.ui.components.InteractionHelpDialog
 import com.wulinlee.musicmeta.ui.screens.playlist.playlistEmptyStateContent
 import com.wulinlee.musicmeta.ui.screens.playlist.playlistTrackListContent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
@@ -2475,271 +2481,75 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     Scaffold(
         containerColor = PageBackground,
         topBar = {
-            CenterAlignedTopAppBar(
-                navigationIcon = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
-                        IconButton(
-                            onClick = copyErrorReport,
-                            enabled = true,
-                            modifier = Modifier.padding(start = 4.dp).size(38.dp).semantics {
-                                contentDescription = "复制错误摘要和最近操作轨迹（${errorReports.size}类错误，${RecentOperationTrace.snapshot().size}条轨迹）"
-                            },
-                        ) {
-                            ErrorReportGlyph(enabled = true)
+            MainScreenTopBar(
+                errorReportContentDescription = "复制错误摘要和最近操作轨迹（" + errorReports.size + "类错误，" + RecentOperationTrace.snapshot().size + "条轨迹）",
+                floatingOverlayEnabled = floatingOverlayEnabled,
+                busy = busy,
+                onCopyErrorReport = copyErrorReport,
+                onOpenDownloadSiteSession = openDownloadSiteSessionPage,
+                onToggleFloatingOverlay = {
+                    if (floatingOverlayEnabled) {
+                        floatingOverlayEnabled = false
+                        folderPreferences.edit().putBoolean("floating_overlay_enabled", false).apply()
+                        FloatingMiniPlayerService.stop(context)
+                        Toast.makeText(context, "已关闭跨应用悬浮窗。", Toast.LENGTH_SHORT).show()
+                    } else if (Settings.canDrawOverlays(context)) {
+                        floatingOverlayEnabled = true
+                        folderPreferences.edit().putBoolean("floating_overlay_enabled", true).apply()
+                        if (previewSong == null) {
+                            Toast.makeText(context, "悬浮窗已开启；播放歌曲试听后会显示。", Toast.LENGTH_LONG).show()
                         }
-                        IconButton(
-                            onClick = openDownloadSiteSessionPage,
-                            modifier = Modifier.size(38.dp).semantics { contentDescription = "打开下载站页面" },
-                        ) { WebpageGlyph() }
-                    }
-                },
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.musicmeta_cover),
-                            contentDescription = "音笺应用图标",
-                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(9.dp)),
-                            contentScale = ContentScale.Crop,
+                    } else {
+                        overlayPermissionLauncher.launch(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)),
                         )
-                        Column(horizontalAlignment = Alignment.Start) {
-                            Text("音笺", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-                            Text("MUSIC META", color = SubInk, fontSize = 9.sp, letterSpacing = 2.sp)
-                        }
                     }
                 },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            if (floatingOverlayEnabled) {
-                                floatingOverlayEnabled = false
-                                folderPreferences.edit().putBoolean("floating_overlay_enabled", false).apply()
-                                FloatingMiniPlayerService.stop(context)
-                                Toast.makeText(context, "已关闭跨应用悬浮窗。", Toast.LENGTH_SHORT).show()
-                            } else if (Settings.canDrawOverlays(context)) {
-                                floatingOverlayEnabled = true
-                                folderPreferences.edit().putBoolean("floating_overlay_enabled", true).apply()
-                                if (previewSong == null) {
-                                    Toast.makeText(context, "悬浮窗已开启；播放歌曲试听后会显示。", Toast.LENGTH_LONG).show()
-                                }
-                            } else {
-                                overlayPermissionLauncher.launch(
-                                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
-                                )
-                            }
-                        },
-                        modifier = Modifier.size(38.dp).semantics {
-                            contentDescription = if (floatingOverlayEnabled) "关闭跨应用悬浮窗" else "开启跨应用悬浮窗"
-                        },
-                    ) { FloatingWindowGlyph(enabled = floatingOverlayEnabled) }
-                    IconButton(
-                        onClick = { showDownloadSettings = true },
-                        enabled = !busy,
-                        modifier = Modifier.size(38.dp).semantics { contentDescription = "设置与维护" },
-                    ) { SettingsGlyph() }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = PageBackground,
-                    titleContentColor = Ink,
-                ),
+                onOpenDownloadSettings = { showDownloadSettings = true },
             )
         },
         bottomBar = {
-            Surface(color = SurfaceColor, shadowElevation = 3.dp) {
-                Column(Modifier.fillMaxWidth()) {
-                    if ((playlist != null || inputMode == "local") && pageItemCount > 0) {
-                        if (pageCount > 1) {
-                            val footerPageNumbers = if (pageCount <= 7) {
-                                (1..pageCount).toList()
-                            } else {
-                                buildList {
-                                    add(1)
-                                    if (currentPage > 3) add(-1)
-                                    val windowStart = if (currentPage <= 3) 2 else maxOf(2, currentPage - 1)
-                                    val windowEnd = if (currentPage <= 3) 5 else minOf(pageCount - 1, currentPage + 2)
-                                    for (number in windowStart..windowEnd) if (number !in this) add(number)
-                                    if (currentPage < pageCount - 2) add(-1)
-                                    if (pageCount !in this) add(pageCount)
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(0.dp),
-                            ) {
-                                IconButton(
-                                    onClick = { requestPage(currentPage - 1) },
-                                    enabled = !busy && currentPage > 1,
-                                    modifier = Modifier.size(28.dp).semantics { contentDescription = "上一页" },
-                                ) {
-                                    PageArrowGlyph(pointsLeft = true, tint = if (!busy && currentPage > 1) Ink else SubInk)
-                                }
-                                Row(
-                                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                ) {
-                                    footerPageNumbers.forEach { number ->
-                                        if (number == -1) {
-                                            Text("…", color = SubInk, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 1.dp))
-                                        } else {
-                                            TextButton(
-                                                onClick = { requestPage(number) },
-                                                enabled = !busy && number != currentPage,
-                                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                            ) {
-                                                Text(
-                                                    number.toString(),
-                                                    color = if (number == currentPage) Accent else Ink,
-                                                    fontWeight = if (number == currentPage) FontWeight.Bold else FontWeight.Normal,
-                                                    fontSize = 10.sp,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                IconButton(
-                                    onClick = { requestPage(currentPage + 1) },
-                                    enabled = !busy && currentPage < pageCount,
-                                    modifier = Modifier.size(28.dp).semantics { contentDescription = "下一页" },
-                                ) {
-                                    PageArrowGlyph(pointsLeft = false, tint = if (!busy && currentPage < pageCount) Ink else SubInk)
-                                }
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(1.dp),
-                        ) {
-                            Text("每页", color = SubInk, fontSize = 9.sp)
-                            Text(
-                                "${currentPage}/${pageCount}页",
-                                modifier = Modifier.padding(start = 3.dp, end = 2.dp),
-                                color = Accent,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            listOf(25, 50, 100).forEach { count ->
-                                TextButton(
-                                    onClick = {
-                                        if (!busy && pageSize != count) {
-                                            pageSize = count
-                                            folderPreferences.edit().putInt("songs_per_page", count).apply()
-                                            setCurrentPage(1)
-                                            jumpPageInput = "1"
-                                            selectedTrack = null
-                                            musicSearchViewModel.clearResults()
-                                            scope.launch { listState.scrollToItem(0) }
-                                        }
-                                    },
-                                    enabled = !busy,
-                                    contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-                                ) {
-                                    Text(
-                                        count.toString(),
-                                        color = if (pageSize == count) Accent else Ink,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (pageSize == count) FontWeight.SemiBold else FontWeight.Normal,
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.weight(1f))
-                            Box(
-                                modifier = Modifier
-                                    .width(48.dp)
-                                    .height(28.dp)
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(PageBackground)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (jumpFieldFocused) Accent else Hairline,
-                                        shape = RoundedCornerShape(7.dp),
-                                    )
-                                    .padding(horizontal = 4.dp, vertical = 3.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                BasicTextField(
-                                    value = jumpPageInput,
-                                    onValueChange = { jumpPageInput = it.filter(Char::isDigit).take(5) },
-                                    modifier = Modifier.fillMaxWidth().onFocusChanged { jumpFieldFocused = it.isFocused },
-                                    singleLine = true,
-                                    textStyle = TextStyle(color = Ink, fontSize = 11.sp, textAlign = TextAlign.Center),
-                                    cursorBrush = SolidColor(Accent),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(onDone = {
-                                        val target = jumpPageInput.toIntOrNull()
-                                        if (target == null) {
-                                            status = "请输入页码。"
-                                            focusManager.clearFocus()
-                                        } else requestPage(target)
-                                    }),
-                                    enabled = !busy && pageCount > 1,
-                                    decorationBox = { innerTextField ->
-                                        Box(contentAlignment = Alignment.Center) {
-                                            if (jumpPageInput.isEmpty()) Text("页", color = SubInk, fontSize = 9.sp)
-                                            innerTextField()
-                                        }
-                                    },
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    val target = jumpPageInput.toIntOrNull()
-                                    if (target == null) status = "请输入页码。" else requestPage(target)
-                                },
-                                enabled = !busy && pageCount > 1,
-                                modifier = Modifier.size(28.dp).semantics { contentDescription = "跳转到页码" },
-                            ) {
-                                EnterGlyph()
-                            }
-                            IconButton(
-                                onClick = {
-                                    focusManager.clearFocus()
-                                    scope.launch { listState.animateScrollToItem(0) }
-                                },
-                                modifier = Modifier.size(28.dp).semantics { contentDescription = "回到顶部" },
-                            ) { HomeGlyph() }
-                        }
+            MainScreenBottomBar(
+                hasPlaylist = playlist != null,
+                inputMode = inputMode,
+                pageItemCount = pageItemCount,
+                pageCount = pageCount,
+                currentPage = currentPage,
+                pageSize = pageSize,
+                jumpPageInput = jumpPageInput,
+                jumpFieldFocused = jumpFieldFocused,
+                busy = busy,
+                status = status,
+                onPageRequest = requestPage,
+                onPageSizeChange = { count ->
+                    if (!busy && pageSize != count) {
+                        pageSize = count
+                        folderPreferences.edit().putInt("songs_per_page", count).apply()
+                        setCurrentPage(1)
+                        jumpPageInput = "1"
+                        selectedTrack = null
+                        musicSearchViewModel.clearResults()
+                        scope.launch { listState.scrollToItem(0) }
                     }
-                    if ((playlist == null && inputMode != "local") || pageItemCount <= 0) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(25.dp).padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    focusManager.clearFocus()
-                                    scope.launch { listState.animateScrollToItem(0) }
-                                },
-                                modifier = Modifier.size(28.dp).semantics { contentDescription = "回到顶部" },
-                            ) { HomeGlyph() }
-                        }
-                    }
-                    if (busy) {
-                        LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = Accent,
-                            trackColor = SoftAccent,
-                        )
-                    }
-                    Text(
-                        text = status,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 1.dp),
-                        color = SubInk,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                },
+                onJumpPageInputChange = { jumpPageInput = it.filter(Char::isDigit).take(5) },
+                onJumpFieldFocusChange = { jumpFieldFocused = it },
+                onJumpPageFromIme = {
+                    val target = jumpPageInput.toIntOrNull()
+                    if (target == null) {
+                        status = "请输入页码。"
+                        focusManager.clearFocus()
+                    } else requestPage(target)
+                },
+                onJumpPageFromButton = {
+                    val target = jumpPageInput.toIntOrNull()
+                    if (target == null) status = "请输入页码。" else requestPage(target)
+                },
+                onBackToTop = {
+                    focusManager.clearFocus()
+                    scope.launch { listState.animateScrollToItem(0) }
+                },
+            )
         },
     ) { innerPadding ->
         Box(
@@ -3293,293 +3103,102 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
     }
 
     if (showDownloadSettings) {
-        AlertDialog(
+        DownloadSettingsDialog(
+            sourceProvider = sourceProvider,
+            flacPlatform = flacPlatform,
+            selectedQuality = selectedQuality,
+            floatingLyricsExpandedByDefault = floatingLyricsExpandedByDefault,
+            floatingLyricsTranslatedByDefault = floatingLyricsTranslatedByDefault,
+            floatingLyricsFontSizeSp = floatingLyricsFontSizeSp,
+            localMusicFolderName = localMusicFolderUri?.let {
+                runCatching { DocumentFile.fromTreeUri(context, it)?.name }.getOrNull()
+            } ?: "默认：下载/-07-MusicMeta 与 Music",
+            isScanningLocalMusic = isScanningLocalMusic,
+            destinationFolderName = destinationFolderName,
+            namingFormat = namingFormat,
+            folderRule = folderRule,
+            downloadLyrics = downloadLyrics,
+            writeAudioTags = writeAudioTags,
+            saveTranslatedLyrics = saveTranslatedLyrics,
+            saveRomanizationLyrics = saveRomanizationLyrics,
+            saveWordByWordLyrics = saveWordByWordLyrics,
+            busy = busy,
             onDismissRequest = { showDownloadSettings = false },
-            title = { Text("设置与维护", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 570.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("音源服务（主 API）", fontWeight = FontWeight.SemiBold, color = Ink)
-                    Text(
-                        "所选 API 服务会用于搜索、试听和下载。若服务失败会提示切换，不会悄悄改用另一家 API。",
-                        color = SubInk,
-                        fontSize = 11.sp,
-                    )
-                    listOf(
-                        MusicSourceConfig.BACKEND_GD_STUDIO to "GD Studio API",
-                        MusicSourceConfig.BACKEND_FLAC_SITE to "flac.music.hi.cn",
-                    ).forEach { (value, label) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(
-                                selected = sourceProvider == value,
-                                onClick = { selectSourceProvider(value) },
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(label, color = Ink, fontSize = 13.sp)
-                                Text(
-                                    if (value == MusicSourceConfig.BACKEND_GD_STUDIO)
-                                        "多平台参数；可用性由服务端动态决定"
-                                    else
-                                        "当前适配网易云、酷我",
-                                    color = SubInk,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                        }
-                    }
-                    Text("次级音乐源", fontWeight = FontWeight.SemiBold, color = Ink)
-                    MusicSourceConfig.platformsFor(sourceProvider).chunked(2).forEach { pair ->
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pair.forEach { option ->
-                                Row(
-                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                                        .clickable { persistSourcePlatform(option.id) }
-                                        .padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    RadioButton(
-                                        selected = flacPlatform == option.id,
-                                        onClick = { persistSourcePlatform(option.id) },
-                                    )
-                                    Text(option.label, color = Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-                    Text(
-                        if (sourceProvider == MusicSourceConfig.BACKEND_GD_STUDIO)
-                            "默认使用 GD Studio 的 netease。文档列出的参数不代表所有源都始终开放；当前可用源以服务端为准。GD Studio 要求注明出处并遵守非商业使用限制。"
-                        else
-                            "flac.music.hi.cn 当前只适配网易云和酷我。若搜索或下载失败，可在此切换 API 服务入口。",
-                        color = SubInk,
-                        fontSize = 11.sp,
-                    )
-                    Text("默认音质", fontWeight = FontWeight.SemiBold, color = Ink)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = selectedQuality == "128k", onClick = { setQuality("128k") }, label = { Text("MP3 128k") })
-                        FilterChip(selected = selectedQuality == "320k", onClick = { setQuality("320k") }, label = { Text("MP3 320k") })
-                        FilterChip(selected = selectedQuality == "FLAC", onClick = { setQuality("FLAC") }, label = { Text("FLAC") })
-                    }
-                    Text("悬浮窗默认行为", fontWeight = FontWeight.SemiBold, color = Ink)
-                    DownloadSettingSwitchRow(
-                        title = "悬浮窗左栏默认展开",
-                        summary = "默认显示歌词栏；播放下一首时保留当前展开状态",
-                        checked = floatingLyricsExpandedByDefault,
-                        onCheckedChange = {
-                            floatingLyricsExpandedByDefault = it
-                            showPreviewDetails = it
-                            folderPreferences.edit()
-                                .putBoolean("floating_lyrics_expanded_by_default", it)
-                                .apply()
-                        },
-                    )
-                    DownloadSettingSwitchRow(
-                        title = "优先显示翻译歌词",
-                        summary = "本地与在线歌曲通用；有译文时优先显示，仍可点击歌词手动切换",
-                        checked = floatingLyricsTranslatedByDefault,
-                        onCheckedChange = {
-                            floatingLyricsTranslatedByDefault = it
-                            showTranslatedPreviewLyric = it
-                            folderPreferences.edit()
-                                .putBoolean("floating_lyrics_translated_by_default", it)
-                                .apply()
-                        },
-                    )
-                    Text("悬浮窗歌词字体大小", fontWeight = FontWeight.SemiBold, color = Ink)
-                    Text(String.format("%.2f sp", floatingLyricsFontSizeSp), color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Slider(
-                        value = floatingLyricsFontSliderPosition(floatingLyricsFontSizeSp),
-                        onValueChange = { progress ->
-                            val size = floatingLyricsFontSizeFromSlider(progress)
-                            floatingLyricsFontSizeSp = size
-                            folderPreferences.edit().putFloat("floating_lyrics_font_size_sp", size).apply()
-                        },
-                        valueRange = 0f..1f,
-                        steps = 9,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("较小 · 0.5×", color = SubInk, fontSize = 10.sp)
-                        Text("默认 · 1×", color = SubInk, fontSize = 10.sp)
-                        Text("较大 · 2×", color = SubInk, fontSize = 10.sp)
-                    }
-                    Text("滑块正中间是默认字号，左右两端分别为默认值的一半和两倍。设置会立即应用并自动保存。", color = SubInk, fontSize = 11.sp, lineHeight = 16.sp)
-                    Text("本地音乐文件夹", fontWeight = FontWeight.SemiBold, color = Ink)
-                    Text(localMusicFolderUri?.let { runCatching { DocumentFile.fromTreeUri(context, it)?.name }.getOrNull() } ?: "默认：下载/-07-MusicMeta 与 Music", color = SubInk, fontSize = 12.sp)
-                    OutlinedButton(onClick = { localFolderPicker.launch(localMusicFolderUri) }, modifier = Modifier.fillMaxWidth()) { Text("选择本地音乐文件夹") }
-                    OutlinedButton(onClick = scanLocalMusic, enabled = !isScanningLocalMusic, modifier = Modifier.fillMaxWidth()) { Text("重新扫描本地音乐") }
-                    Text("下载目录", fontWeight = FontWeight.SemiBold, color = Ink)
-                    Text(destinationFolderName, color = SubInk, fontSize = 12.sp)
-                    OutlinedButton(
-                        onClick = { destinationPicker.launch(destinationTreeUri) },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("选择下载目录") }
-                    Text("文件命名", fontWeight = FontWeight.SemiBold, color = Ink)
-                    listOf(
-                        "song_title" to "仅歌曲名",
-                        "song_artist" to "歌曲名 - 艺术家（默认）",
-                        "artist_song" to "艺术家 - 歌曲名",
-                        "song_artist_quality" to "歌曲名 - 艺术家 [音质]",
-                        "artist_song_quality" to "艺术家 - 歌曲名 [音质]",
-                    ).forEach { (value, label) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(
-                                selected = namingFormat == value,
-                                onClick = {
-                                    namingFormat = value
-                                    folderPreferences.edit().putString("naming_format", value).apply()
-                                },
-                            )
-                            Text(label, color = Ink, fontSize = 13.sp)
-                        }
-                    }
-                    Text("缓存与维护", fontWeight = FontWeight.SemiBold, color = Ink)
-                    OutlinedButton(
-                        onClick = { showClearCacheConfirm = true },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("一键清除临时缓存") }
-                    Text(
-                        "只清理临时文件与图片缓存；不会删除已下载歌曲、已保存歌单、本地扫描结果或设置。",
-                        color = SubInk,
-                        fontSize = 11.sp,
-                    )
-                    Text("下载文件夹规则", fontWeight = FontWeight.SemiBold, color = Ink)
-                    listOf(
-                        "none" to "不使用",
-                        "playlist" to "按歌单名称",
-                        "artist" to "按歌手名称",
-                        "album" to "按专辑名称",
-                        "artist_album" to "歌手 - 专辑",
-                    ).forEach { (value, label) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(
-                                selected = folderRule == value,
-                                onClick = {
-                                    folderRule = value
-                                    folderPreferences.edit().putString("folder_rule", value).apply()
-                                },
-                            )
-                            Text(label, color = Ink, fontSize = 13.sp)
-                        }
-                    }
-                    DownloadSettingSwitchRow(
-                        title = "下载歌词",
-                        summary = "歌曲旁边额外保存 .lrc 歌词文件",
-                        checked = downloadLyrics,
-                        onCheckedChange = {
-                            downloadLyrics = it
-                            folderPreferences.edit().putBoolean("download_lyrics", it).apply()
-                        },
-                    )
-                    DownloadSettingSwitchRow(
-                        title = "写入音频标签",
-                        summary = "写入歌曲名、歌手、专辑与可用封面",
-                        checked = writeAudioTags,
-                        onCheckedChange = {
-                            writeAudioTags = it
-                            folderPreferences.edit().putBoolean("write_audio_tags", it).apply()
-                        },
-                    )
-                    DownloadSettingSwitchRow(
-                        title = "保存歌词翻译",
-                        summary = "歌词有翻译时一并保存",
-                        checked = saveTranslatedLyrics,
-                        onCheckedChange = {
-                            saveTranslatedLyrics = it
-                            folderPreferences.edit().putBoolean("save_translated_lyrics", it).apply()
-                        },
-                    )
-                    DownloadSettingSwitchRow(
-                        title = "保存歌词罗马音",
-                        summary = "歌词接口提供罗马音时一并保存",
-                        checked = saveRomanizationLyrics,
-                        onCheckedChange = {
-                            saveRomanizationLyrics = it
-                            folderPreferences.edit().putBoolean("save_romanization_lyrics", it).apply()
-                        },
-                    )
-                    DownloadSettingSwitchRow(
-                        title = "保存逐字歌词",
-                        summary = "优先使用逐字歌词；没有时自动回退普通歌词",
-                        checked = saveWordByWordLyrics,
-                        onCheckedChange = {
-                            saveWordByWordLyrics = it
-                            folderPreferences.edit().putBoolean("save_word_by_word_lyrics", it).apply()
-                        },
-                    )
-                    Text(
-                        "说明：当前音源只提供 MP3 / FLAC 选项，未提供 Hachimi 的 AI 增强音质筛选，因此不会显示一个无效开关。",
-                        color = SubInk,
-                        fontSize = 11.sp,
-                    )
-                }
+            onSourceProviderChange = selectSourceProvider,
+            onSourcePlatformChange = persistSourcePlatform,
+            onQualityChange = setQuality,
+            onFloatingLyricsExpandedChange = { value ->
+                floatingLyricsExpandedByDefault = value
+                showPreviewDetails = value
+                folderPreferences.edit()
+                    .putBoolean("floating_lyrics_expanded_by_default", value)
+                    .apply()
             },
-            confirmButton = {
-                TextButton(onClick = { showDownloadSettings = false }) {
-                    Text("完成", color = Accent)
-                }
+            onFloatingLyricsTranslatedChange = { value ->
+                floatingLyricsTranslatedByDefault = value
+                showTranslatedPreviewLyric = value
+                folderPreferences.edit()
+                    .putBoolean("floating_lyrics_translated_by_default", value)
+                    .apply()
             },
-            containerColor = SurfaceColor,
+            onFloatingLyricsFontSizeChange = { size ->
+                floatingLyricsFontSizeSp = size
+                folderPreferences.edit().putFloat("floating_lyrics_font_size_sp", size).apply()
+            },
+            onChooseLocalMusicFolder = { localFolderPicker.launch(localMusicFolderUri) },
+            onScanLocalMusic = scanLocalMusic,
+            onChooseDownloadFolder = { destinationPicker.launch(destinationTreeUri) },
+            onNamingFormatChange = { value ->
+                namingFormat = value
+                folderPreferences.edit().putString("naming_format", value).apply()
+            },
+            onOpenClearCacheConfirm = { showClearCacheConfirm = true },
+            onFolderRuleChange = { value ->
+                folderRule = value
+                folderPreferences.edit().putString("folder_rule", value).apply()
+            },
+            onDownloadLyricsChange = { value ->
+                downloadLyrics = value
+                folderPreferences.edit().putBoolean("download_lyrics", value).apply()
+            },
+            onWriteAudioTagsChange = { value ->
+                writeAudioTags = value
+                folderPreferences.edit().putBoolean("write_audio_tags", value).apply()
+            },
+            onSaveTranslatedLyricsChange = { value ->
+                saveTranslatedLyrics = value
+                folderPreferences.edit().putBoolean("save_translated_lyrics", value).apply()
+            },
+            onSaveRomanizationLyricsChange = { value ->
+                saveRomanizationLyrics = value
+                folderPreferences.edit().putBoolean("save_romanization_lyrics", value).apply()
+            },
+            onSaveWordByWordLyricsChange = { value ->
+                saveWordByWordLyrics = value
+                folderPreferences.edit().putBoolean("save_word_by_word_lyrics", value).apply()
+            },
         )
     }
 
     if (showInteractionHelp) {
-        AlertDialog(
+        InteractionHelpDialog(
             onDismissRequest = { showInteractionHelp = false },
-            title = { Text("交互与使用指南", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
-                ) {
-                    Text("LOCAL MUSIC｜本地音乐", fontWeight = FontWeight.SemiBold)
-                    Text("点歌曲行开始播放；长按歌曲行可复制歌曲名和艺人。排序按钮可在修改时间新到旧、旧到新、A–Z 之间循环。首次使用请扫描本地音乐，或在「设置与维护」中选择有权限访问的音乐文件夹。")
-                    Text("PLAYLIST｜公开歌单与红心歌单", fontWeight = FontWeight.SemiBold)
-                    Text("公开歌单粘贴网易云分享链接或歌单 ID；红心歌单需要网易云用户 ID。点歌单中的歌曲封面会把曲目排到下一首；若当前没有歌曲播放，则会直接开始播放。")
-                    Text("直接搜歌与音源", fontWeight = FontWeight.SemiBold)
-                    Text("直接搜歌可按歌曲名查询候选版本。点「找音源」查看并核对候选；点播放图标会尝试播放第一个匹配结果。下载前请检查歌曲名、艺人和版本，避免选到翻唱或现场版。")
-                    Text("悬浮播放器手势", fontWeight = FontWeight.SemiBold)
-                    Text("单击封面：播放 / 暂停。双击封面：展开 / 收起歌词栏。长按封面或歌词正文满 5 秒：彻底关闭音笺、停止播放并退出最近任务。拖动封面或歌词卡片：移动悬浮播放器。")
-                    Text("画圈定位：在可拖动区域连续画圈（至少约三整圈，并累计足够移动距离）会打开音笺并尝试定位当前播放曲目。")
-                    Text("彻底关闭只清理音笺自身：释放播放器、关闭系统媒体服务与通知并移除音笺任务，不会结束其他应用。")
-                    Text("侧边上 / 下箭头：切换上一首 / 下一首。点击歌词正文：在已加载的原文 / 译文间切换；拖动进度条可跳转播放位置。收起歌词后，歌词窗口会让出后方应用的触摸区域。")
-                    Text("本地内嵌歌词：能识别重复时间戳时分开显示原文与译文；时间轴歌词显示当前带时间戳的行，无时间轴的作曲、编曲等夹杂行不会抢占当前歌词。无法可靠拆分时保留原样，不会为了配对而丢弃原文。")
-                    Text("设置与维护中可调整悬浮歌词字号、是否优先显示已识别的译文，以及下载目录、音质和歌词保存方式。悬浮歌词默认字号为 15.04sp。")
-                }
-            },
-            confirmButton = { TextButton(onClick = { showInteractionHelp = false }) { Text("知道了", color = Accent) } },
-            containerColor = SurfaceColor,
         )
     }
 
     if (showClearCacheConfirm) {
-        AlertDialog(
+        ClearCacheConfirmationDialog(
             onDismissRequest = { showClearCacheConfirm = false },
-            title = { Text("清除临时缓存？", fontWeight = FontWeight.SemiBold) },
-            text = { Text("将清理图片和临时缓存文件，不会删除歌曲文件、已保存歌单、本地曲库缓存或下载设置。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearCacheConfirm = false
-                        scope.launch {
-                            val clearedBytes = withContext(Dispatchers.IO) {
-                                MusicMetaPersistence.clearTemporaryCache(context)
-                            }
-                            status = "临时缓存已清理，释放约 " + (clearedBytes / 1024) + " KB。"
-                            Toast.makeText(context, "临时缓存已清理", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                ) { Text("清除缓存", color = Accent) }
+            onConfirm = {
+                showClearCacheConfirm = false
+                scope.launch {
+                    val clearedBytes = withContext(Dispatchers.IO) {
+                        MusicMetaPersistence.clearTemporaryCache(context)
+                    }
+                    status = "临时缓存已清理，释放约 " + (clearedBytes / 1024) + " KB。"
+                    Toast.makeText(context, "临时缓存已清理", Toast.LENGTH_SHORT).show()
+                }
             },
-            dismissButton = {
-                TextButton(onClick = { showClearCacheConfirm = false }) { Text("取消", color = SubInk) }
-            },
-            containerColor = SurfaceColor,
         )
     }
 
@@ -3602,86 +3221,27 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     "网页已正常打开，但没有生成会话 Cookie。没有出现验证码不代表漏做操作；可关闭页面，接口仍会先尝试直接请求。"
             }
         }
-        Dialog(onDismissRequest = { verificationOpen = false }) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().height(560.dp),
-                shape = RoundedCornerShape(24.dp),
-                color = SurfaceColor,
-            ) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, top = 10.dp, end = 10.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("下载站连接", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            Text("网页正常打开即可；应用会自动等待会话 Cookie", color = SubInk, fontSize = 11.sp)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(
-                                onClick = { verificationCookiePollRequest += 1 },
-                            ) {
-                                Text("重新检查", color = Accent)
-                            }
-                            TextButton(
-                                onClick = { verificationOpen = false },
-                            ) {
-                                Text("关闭", color = SubInk)
-                            }
-                        }
-                    }
-                    Text(
-                        verificationCookieStatus,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
-                        color = if (verificationCookieStatus.startsWith("Cookie 已就绪")) Accent else SubInk,
-                        fontSize = 11.sp,
-                    )
-                    AndroidView(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        factory = { viewContext: Context ->
-                            WebView(viewContext).apply {
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
-                                settings.allowFileAccess = false
-                                settings.allowContentAccess = false
-                                CookieManager.getInstance().setAcceptCookie(true)
-                                webChromeClient = WebChromeClient()
-                                webViewClient = object : WebViewClient() {
-                                    override fun shouldOverrideUrlLoading(
-                                        view: WebView,
-                                        request: WebResourceRequest,
-                                    ): Boolean {
-                                        return request.url.scheme?.lowercase() !in setOf("http", "https")
-                                    }
-
-                                    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                                        verificationPageLoaded = false
-                                    }
-
-                                    override fun onPageFinished(view: WebView, url: String?) {
-                                        verificationPageLoaded = true
-                                        verificationCookieStatus = flacSiteCookieStatus(readFlacSiteCookieHeader())
-                                    }
-                                }
-                                setDownloadListener { url, userAgent, disposition, mimeType, _ ->
-                                    val referer = this.url ?: FLAC_SITE_HOME
-                                    latestWebsiteDownload(
-                                        url,
-                                        userAgent.orEmpty(),
-                                        disposition,
-                                        mimeType,
-                                        referer,
-                                        readFlacSiteCookieHeader(referer),
-                                    )
-                                }
-                                loadUrl(FLAC_SITE_HOME)
-                            }
-                        },
-                    )
-                }
-            }
-        }
+        DownloadSiteSessionDialog(
+            homeUrl = FLAC_SITE_HOME,
+            verificationCookieStatus = verificationCookieStatus,
+            onDismissRequest = { verificationOpen = false },
+            onRetryCookieCheck = { verificationCookiePollRequest += 1 },
+            onPageStarted = { verificationPageLoaded = false },
+            onPageFinished = {
+                verificationPageLoaded = true
+                verificationCookieStatus = flacSiteCookieStatus(readFlacSiteCookieHeader())
+            },
+            onWebsiteDownload = { url, userAgent, disposition, mimeType, referer ->
+                latestWebsiteDownload(
+                    url,
+                    userAgent,
+                    disposition,
+                    mimeType,
+                    referer,
+                    readFlacSiteCookieHeader(referer),
+                )
+            },
+        )
     }
 }
 
@@ -3985,33 +3545,12 @@ private fun ErrorGlyph(enabled: Boolean) {
 
 
 @Composable
-private fun DownloadSettingSwitchRow(
-    title: String,
-    summary: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Ink)
-            Text(summary, color = SubInk, fontSize = 11.sp, lineHeight = 15.sp)
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-
-@Composable
-private fun EnterGlyph() {
+internal fun EnterGlyph() {
     Icon(painterResource(R.drawable.lucide_log_in), null, tint = Accent, modifier = Modifier.size(20.dp))
 }
 
 @Composable
-private fun PageArrowGlyph(pointsLeft: Boolean, tint: Color) {
+internal fun PageArrowGlyph(pointsLeft: Boolean, tint: Color) {
     Icon(
         painterResource(if (pointsLeft) R.drawable.lucide_chevron_left else R.drawable.lucide_chevron_right),
         null,
@@ -4021,18 +3560,18 @@ private fun PageArrowGlyph(pointsLeft: Boolean, tint: Color) {
 }
 
 @Composable
-private fun FloatingWindowGlyph(enabled: Boolean) {
+internal fun FloatingWindowGlyph(enabled: Boolean) {
     Icon(painterResource(R.drawable.lucide_picture_in_picture_2), null,
         tint = if (enabled) Accent else SubInk, modifier = Modifier.size(22.dp))
 }
 
 @Composable
-private fun SettingsGlyph() {
+internal fun SettingsGlyph() {
     Icon(painterResource(R.drawable.lucide_settings), null, tint = Accent, modifier = Modifier.size(22.dp))
 }
 
 @Composable
-private fun WebpageGlyph() {
+internal fun WebpageGlyph() {
     Icon(painterResource(R.drawable.lucide_globe), null, tint = Accent, modifier = Modifier.size(22.dp))
 }
 
@@ -4043,13 +3582,13 @@ internal fun CopyGlyph(enabled: Boolean = true) {
 }
 
 @Composable
-private fun ErrorReportGlyph(enabled: Boolean = true) {
+internal fun ErrorReportGlyph(enabled: Boolean = true) {
     Icon(painterResource(R.drawable.lucide_circle_alert), null,
         tint = if (enabled) Accent else SubInk, modifier = Modifier.size(19.dp))
 }
 
 @Composable
-private fun HomeGlyph() {
+internal fun HomeGlyph() {
     Icon(painterResource(R.drawable.lucide_house), null, tint = Accent, modifier = Modifier.size(23.dp))
 }
 
