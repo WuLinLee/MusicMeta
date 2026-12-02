@@ -10,6 +10,17 @@ import org.junit.Test
 
 class GdStudioApiTest {
     @Test
+    fun publicGatewayOutageCooldownUsesBoundedExponentialBackoff() {
+        assertEquals(30_000L, GdStudioApiClient.publicApiOutageCooldownMillis(0))
+        assertEquals(30_000L, GdStudioApiClient.publicApiOutageCooldownMillis(1))
+        assertEquals(60_000L, GdStudioApiClient.publicApiOutageCooldownMillis(2))
+        assertEquals(120_000L, GdStudioApiClient.publicApiOutageCooldownMillis(3))
+        assertEquals(240_000L, GdStudioApiClient.publicApiOutageCooldownMillis(4))
+        assertEquals(300_000L, GdStudioApiClient.publicApiOutageCooldownMillis(5))
+        assertEquals(300_000L, GdStudioApiClient.publicApiOutageCooldownMillis(12))
+    }
+
+    @Test
     fun publicGatewayServerErrorsSkipKnownUnstableSignedFallbacks() {
         assertTrue(GdStudioApiClient.isTemporaryServerError(IOException("GD Studio API 请求失败：HTTP 503")))
         assertTrue(GdStudioApiClient.isTemporaryServerError(IOException("HTTP 502")))
