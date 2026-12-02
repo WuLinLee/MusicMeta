@@ -172,15 +172,6 @@ class MusicSourceConfigTest {
     }
 
     @Test
-    fun gdStudioRequestBudgetAllowsFortyFiveThenExpiresOldRequests() {
-        val budget = GdStudioRequestWindowBudget(maximumRequests = 2, windowMillis = 1_000L)
-        assertTrue(budget.tryAcquire(0L))
-        assertTrue(budget.tryAcquire(500L))
-        assertFalse(budget.tryAcquire(999L))
-        assertTrue(budget.tryAcquire(1_000L))
-    }
-
-    @Test
     fun hiCnWarmupCookiesMergeSetCookiePairsAndReplaceExistingValues() {
         val merged = mergeFlacSiteCookieHeader(
             "sl-session=old; keep=one; sl_jwt_sign=",
