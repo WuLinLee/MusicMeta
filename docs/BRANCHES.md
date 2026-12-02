@@ -2,7 +2,7 @@
 
 > **快照日期：** 2026-12-02  
 > **快照基准：** `main` — `4140fea6c3bd48ee277e7597713d7b74131789f6`（PR #46 合并后；PR #47 仍开放，PR #48 是堆叠在 PR #47 上的 Phase 1B 主题基础）  
-> **快照分支数：** 55 个分支引用，包含 `main`；其中 53 个非 main 分支。  
+> **快照分支数：** 55 个分支引用，包含 `main`；其中 54 个非 main 分支。  
 > **当前分类：** 44 个与已合并 PR head 对齐的历史分支、3 个开放 PR 分支（PR #47 / #48 / #49）、1 个已关闭但未合并的 PR 分支（PR #11）、4 个无 PR 的旧实验分支、2 个 Phase 1A 源码 / 发布快照。另有 `main`。  
 > **快照时点：** 以 2026-12-02 查询到的 GitHub 远程分支和 PR 状态为准；包含 PR #45 / #46 历史分支、PR #47 / #48 / #49 活动分支，以及两个 Phase 1A 备份快照。
 > 本文件是时间点快照，不会自动随 GitHub 分支变化；新增、合并、关闭或清理分支后应更新它。
@@ -135,7 +135,6 @@
 | `refactor/phase-1b-theme-foundation` | PR #48 开放；当前 head `5d2e925` | Material 3 主题基础已完成并通过 PR CI | 保留；PR #48 以 PR #47 为 base |
 | `backup/phase-1a-source-f85621e` | 源码快照 | 精确指向 1.72-debug 构建提交 `f85621e`；完整 Git tree SHA 与构建提交一致 | 只读保留，不在其上继续开发 |
 | `backup/phase-1a-final` | Release `v1.73` | 独立正式发布快照，head `34efc5bb`，tag `v1.73` 指向同一提交 | 只读保留，不在其上继续开发 |
-
 | `refactor/phase-1b-navigation-skeleton` | PR #49 开放；当前 head `32e312d` | Navigation Compose 单路由骨架；完整旧界面仍是唯一 destination | 保留；PR #49 以 PR #48 为 base |
 
 ### E. 已合并历史分支的清理建议
@@ -158,7 +157,7 @@
 
 1. **保留并审查剩余 4 个独有实验：** `fix/v1.31-restore-floating-ui`、`preview/system-lyrics-description`、`refactor/phase-1a-playlist-repository`、`refactor/phase-1a-preview-player-boundary`。不整支合入；只有确认其中某项行为仍需要时，才逐文件审查并提取最小改动。
 2. **PR #11 已关闭、未合并：** 其签名 / 请求方案已核验为不符合上游实现；保留远程分支与 PR 审计记录，不要合并或 cherry-pick。
-3. **对已合并 PR 的 42 个当前 head 分支：** 可在启用自动删除或完成确认后逐步清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
+3. **对已合并 PR 的 44 个当前 head 分支：** 可在启用自动删除或完成确认后逐步清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
 4. **以后每次合并：** 核对 PR 合并状态和 main CI 后删除普通工作分支；只有明确需要维护的长期分支才保留，并在本清单说明原因。
 
 **本轮已删除上述 3 个过期 / 重复分支；PR #11 已关闭但未合并，其分支仍保留作审计；其余 4 个旧实验分支仍按各自差异保留，未做整支合并。**
