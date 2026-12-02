@@ -35,6 +35,18 @@ internal fun bestFlacTrackMatch(
 ): FlacTrackMatch? {
     if (candidates.isEmpty()) return null
 
+    // Exact NetEase song IDs are definitive across different search orderings. Check them
+    // before requiring secondary metadata, but never accept a contradictory title or artist.
+    val exactSourceId = candidates.firstOrNull { candidate ->
+        isNetEasePlatform(candidate.platform) &&
+            candidate.id.trim().toLongOrNull() == target.id &&
+            titleMatchType(target.title, candidate.title) != null &&
+            artistMatchType(target.artists, candidate.artist) != TrackArtistMatch.CONFLICT
+    }
+    if (exactSourceId != null) {
+        return FlacTrackMatch(exactSourceId, FlacTrackMatchBasis.SOURCE_ID)
+    }
+
     val eligible = candidates.distinctBy { listOf(it.platform, it.id, it.urlId).joinToString("|") }
         .mapNotNull { candidate ->
             val titleMatch = titleMatchType(target.title, candidate.title) ?: return@mapNotNull null
@@ -77,17 +89,6 @@ internal fun bestFlacTrackMatch(
         }
 
     if (eligible.isEmpty()) return null
-
-    // For NetEase results, the source song ID is stronger evidence than result ordering or
-    // metadata scoring. Still reject an ID hit when its returned title or artist contradicts
-    // the playlist track.
-    val exactSourceId = eligible.firstOrNull { item ->
-        isNetEasePlatform(item.song.platform) &&
-            item.song.id.trim().toLongOrNull() == target.id
-    }
-    if (exactSourceId != null) {
-        return FlacTrackMatch(exactSourceId.song, FlacTrackMatchBasis.SOURCE_ID)
-    }
 
     val ranked = eligible.sortedByDescending { it.score }
     val best = ranked.first()

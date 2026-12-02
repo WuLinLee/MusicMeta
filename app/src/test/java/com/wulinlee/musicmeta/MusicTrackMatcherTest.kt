@@ -37,7 +37,7 @@ class MusicTrackMatcherTest {
     fun exactNeteaseSourceIdWinsOverEarlierSearchResults() {
         val target = sourceTrack()
         val earlierSameName = candidate("200", album = "精选集")
-        val exactId = candidate("100", album = "另一张再版专辑")
+        val exactId = candidate("100", artist = "未知歌手", album = "", durationMs = 0L)
 
         val match = bestFlacTrackMatch(target, listOf(earlierSameName, exactId))
 
@@ -117,7 +117,7 @@ class MusicTrackMatcherTest {
 
     @Test
     fun missingArtistNeedsExactAlbumAndCloseDuration() {
-        val noArtist = candidate("201", artist = "未知歌手")
+        val noArtist = candidate("201", artist = "未知歌手", album = "", durationMs = 0L)
         assertNull(bestFlacTrackMatch(sourceTrack(), listOf(noArtist)))
 
         val corroborated = noArtist.copy(album = "叶惠美", durationMs = 269_500L)
