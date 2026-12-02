@@ -109,7 +109,7 @@
 
 
 
-**当前进度（2026-12-02）：** Phase 1B 第一步（主题基础）已在 `refactor/phase-1b-theme-foundation` 实施，并通过 PR #48 的 GitHub Actions 检查（提交 `5d2e925`）。第二步（导航骨架）已在 `refactor/phase-1b-navigation-skeleton` 开始：添加稳定版 Navigation Compose 2.10.2，将原 `MusicMetaApp` 完整界面作为唯一 `main` 路由放入 `NavHost`，并显式关闭路由转场以避免引入视觉动画变化；当前这一步尚待 CI。两个 PR 依次堆叠，不改变主界面状态、播放器、队列、MediaSession 或悬浮窗。
+**当前进度（2026-12-02）：** Phase 1B 第一步（主题基础）已在 `refactor/phase-1b-theme-foundation` 实施，并通过 PR #48 的 GitHub Actions 检查（提交 `5d2e925`）。第二步（导航骨架）已在 `refactor/phase-1b-navigation-skeleton` 开始：添加稳定版 Navigation Compose 2.9.8（2.10.2 的 AAR 元数据要求 AGP 9.1 / compileSdk 37，当前项目保持 AGP 8.7.3 / compileSdk 35，因此不为导航骨架升级整套构建链），将原 `MusicMetaApp` 完整界面作为唯一 `main` 路由放入 `NavHost`，并显式关闭路由转场以避免引入视觉动画变化；当前这一步尚待 CI。两个 PR 依次堆叠，不改变主界面状态、播放器、队列、MediaSession 或悬浮窗。
 
 ### Phase 1C — 主界面体验重构
 
