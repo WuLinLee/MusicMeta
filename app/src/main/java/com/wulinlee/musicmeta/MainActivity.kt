@@ -120,6 +120,8 @@ import androidx.compose.ui.unit.sp
 import com.wulinlee.musicmeta.ui.theme.MusicMetaTheme
 import com.wulinlee.musicmeta.ui.navigation.MusicMetaNavigation
 import com.wulinlee.musicmeta.ui.screens.local.localMusicContent
+import com.wulinlee.musicmeta.ui.screens.playlist.InlineSourceResultsContent
+import com.wulinlee.musicmeta.ui.screens.playlist.playlistEmptyStateContent
 import com.wulinlee.musicmeta.ui.screens.playlist.playlistTrackListContent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Hairline
@@ -3071,219 +3073,32 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                     onQueueNext = { track -> queueTrackForNext(track) },
                     onCopyTrack = { track -> copySongAndArtist(track.title, track.artists) },
                     inlineSearchResultsContent = { _ ->
-                        when {
-                            isSearchingFlac -> {
-                                Card(
-                                    shape = RoundedCornerShape(22.dp),
-                                    colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(22.dp),
-                                            color = Accent,
-                                            strokeWidth = 2.dp,
-                                        )
-                                        Column {
-                                            Text("正在找音源", fontWeight = FontWeight.SemiBold)
-                                            Text(
-                                                selectedTrack?.let { it.title + " · " + it.artists }.orEmpty(),
-                                                color = SubInk,
-                                                fontSize = 12.sp,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            flacResults.isNotEmpty() -> {
-                                Card(
-                                    shape = RoundedCornerShape(22.dp),
-                                    colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(15.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Column {
-                                                Text("选择音源", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                                                Text(selectedTrack?.title.orEmpty(), color = SubInk, fontSize = 12.sp)
-                                            }
-                                            Row(
-                                                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                MusicSourceConfig.platformsFor(sourceProvider).forEach { option ->
-                                                    FilterChip(
-                                                        selected = flacPlatform == option.id,
-                                                        onClick = {
-                                                            if (flacPlatform != option.id) {
-                                                                persistSourcePlatform(option.id)
-                                                                selectedTrack?.let { searchTrackSource(it, false) }
-                                                            }
-                                                        },
-                                                        label = { Text(option.label, fontSize = 10.sp) },
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        Text("下载音质", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = SubInk)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            FilterChip(
-                                                selected = selectedQuality == "128k",
-                                                onClick = { setQuality("128k") },
-                                                enabled = !isDownloading && !isResolvingUrl,
-                                                label = { Text("标准 128k") },
-                                            )
-                                            FilterChip(
-                                                selected = selectedQuality == "320k",
-                                                onClick = { setQuality("320k") },
-                                                enabled = !isDownloading && !isResolvingUrl,
-                                                label = { Text("高品质 320k") },
-                                            )
-                                            FilterChip(
-                                                selected = selectedQuality == "FLAC",
-                                                onClick = { setQuality("FLAC") },
-                                                enabled = !isDownloading && !isResolvingUrl,
-                                                label = { Text("无损 FLAC") },
-                                            )
-                                        }
-                                        Text(
-                                            if (selectedQuality == "FLAC") "保存无损 FLAC 文件" else "保存 MP3 · " + selectedQuality,
-                                            color = SubInk,
-                                            fontSize = 11.sp,
-                                        )
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth()
-                                                .heightIn(max = 280.dp)
-                                                .verticalScroll(rememberScrollState()),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            flacResults.forEach { song ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(15.dp))
-                                                    .background(PageBackground)
-                                                    .padding(10.dp)
-                                                    .pointerInput(song.id, song.platform) {
-                                                        detectTapGestures(onLongPress = {
-                                                            copySongAndArtist(song.title, song.artist)
-                                                        })
-                                                    },
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            ) {
-                                                SourceCoverImage(
-                                                    song = song,
-                                                    size = 46.dp,
-                                                    coverResolver = resolveSourceCoverUrl,
-                                                )
-                                                Column(
-                                                    modifier = Modifier.weight(1f),
-                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                ) {
-                                                    Text(
-                                                        song.title,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontSize = 13.sp,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                    Text(
-                                                        listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
-                                                        color = SubInk,
-                                                        fontSize = 11.sp,
-                                                        maxLines = 2,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                    if (song.platform.startsWith("gd:")) {
-                                                        Text("GD Studio · " + MusicSourceConfig.labelForPlatform(song.platform.removePrefix("gd:")), color = Accent, fontSize = 10.sp)
-                                                    } else if (sourceProvider == MusicSourceConfig.BACKEND_GD_STUDIO &&
-                                                        song.platform in setOf("wyy", "netease")
-                                                    ) {
-                                                        Text("备用源 · flac.music.hi.cn", color = Accent, fontSize = 10.sp)
-                                                    }
-                                                }
-                                                IconButton(
-                                                    onClick = { playPreview(song) },
-                                                    enabled = !isPreviewLoading && !isResolvingUrl && !isDownloading,
-                                                    modifier = Modifier.size(32.dp).semantics {
-                                                        contentDescription = "播放音源"
-                                                    },
-                                                ) {
-                                                    PlayGlyph(
-                                                        isPlaying = previewSong?.let(sourceSongKey) == sourceSongKey(song) && isPreviewPlaying,
-                                                        isLoading = previewSong?.let(sourceSongKey) == sourceSongKey(song) && isPreviewLoading,
-                                                    )
-                                                }
-                                                IconButton(
-                                                    onClick = { copySongAndArtist(song.title, song.artist) },
-                                                    modifier = Modifier.size(30.dp).semantics {
-                                                        contentDescription = "复制歌曲名和艺人"
-                                                    },
-                                                ) { CopyGlyph() }
-                                                Button(
-                                                    onClick = { downloadManualSearchResult(song) },
-                                                    enabled = !isResolvingUrl && !isDownloading,
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                                ) {
-                                                    if (isResolvingUrl) {
-                                                        CircularProgressIndicator(
-                                                            modifier = Modifier.size(14.dp),
-                                                            strokeWidth = 2.dp,
-                                                            color = Color.White,
-                                                        )
-                                                    } else {
-                                                        Text("下载", fontSize = 12.sp)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        InlineSourceResultsContent(
+                            isSearchingFlac = isSearchingFlac,
+                            selectedTrack = selectedTrack,
+                            flacResults = flacResults,
+                            sourceProvider = sourceProvider,
+                            flacPlatform = flacPlatform,
+                            selectedQuality = selectedQuality,
+                            isPreviewLoading = isPreviewLoading,
+                            isPreviewPlaying = isPreviewPlaying,
+                            previewingSourceKey = previewSong?.let(sourceSongKey),
+                            isResolvingUrl = isResolvingUrl,
+                            isDownloading = isDownloading,
+                            onPlatformChange = { platform ->
+                                persistSourcePlatform(platform)
+                                selectedTrack?.let { searchTrackSource(it, false) }
+                            },
+                            onQualityChange = { quality -> setQuality(quality) },
+                            onPlay = { song -> playPreview(song) },
+                            onCopy = { song -> copySongAndArtist(song.title, song.artist) },
+                            onDownload = { song -> downloadManualSearchResult(song) },
+                            coverResolver = resolveSourceCoverUrl,
+                        )
                     },
                 )
             } else {
-                if (inputMode != "search") item(key = "empty-playlist") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(9.dp),
-                        ) {
-                            Surface(modifier = Modifier.size(68.dp), color = SoftAccent, shape = CircleShape) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Surface(modifier = Modifier.size(26.dp), shape = CircleShape, color = Accent) {}
-                                }
-                            }
-                            Text("从公开歌单开始", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                            Text(
-                                "粘贴网易云分享链接或歌单 ID。同步成功后，歌曲和音源都在这个页面完成。",
-                                color = SubInk,
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                            )
-                        }
-                    }
-                }
+                if (inputMode != "search") playlistEmptyStateContent()
             }
             }
         }
@@ -4171,7 +3986,7 @@ private fun ManualSourceSearchPanel(
 }
 
 @Composable
-private fun SourceCoverImage(
+internal fun SourceCoverImage(
     song: FlacSiteSong,
     size: Dp,
     coverResolver: suspend (FlacSiteSong) -> String,
@@ -4287,7 +4102,7 @@ private fun MiniPlayerSideTrackControls(
 }
 
 @Composable
-private fun PlayGlyph(isPlaying: Boolean, isLoading: Boolean) {
+internal fun PlayGlyph(isPlaying: Boolean, isLoading: Boolean) {
     if (isLoading) {
         CircularProgressIndicator(modifier = Modifier.size(16.dp), color = SubInk, strokeWidth = 1.6.dp)
     } else {
@@ -4364,7 +4179,7 @@ private fun WebpageGlyph() {
 }
 
 @Composable
-private fun CopyGlyph(enabled: Boolean = true) {
+internal fun CopyGlyph(enabled: Boolean = true) {
     Icon(painterResource(R.drawable.lucide_copy), null,
         tint = if (enabled) Accent else SubInk, modifier = Modifier.size(19.dp))
 }

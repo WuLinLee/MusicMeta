@@ -1,0 +1,297 @@
+package com.wulinlee.musicmeta.ui.screens.playlist
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.lazy.item
+import com.wulinlee.musicmeta.CopyGlyph
+import com.wulinlee.musicmeta.FlacSiteSong
+import com.wulinlee.musicmeta.MusicSourceConfig
+import com.wulinlee.musicmeta.MusicTrack
+import com.wulinlee.musicmeta.PlayGlyph
+import com.wulinlee.musicmeta.SourceCoverImage
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.PageBackground
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SoftAccent
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SubInk
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SurfaceColor
+
+/**
+ * Inline source-result panel extracted from MusicMetaApp.
+ *
+ * The parent keeps source/platform selection, search, preview, copy and download
+ * operations. This component only presents their current values and forwards events.
+ */
+@Composable
+internal fun InlineSourceResultsContent(
+    isSearchingFlac: Boolean,
+    selectedTrack: MusicTrack?,
+    flacResults: List<FlacSiteSong>,
+    sourceProvider: String,
+    flacPlatform: String,
+    selectedQuality: String,
+    isPreviewLoading: Boolean,
+    isPreviewPlaying: Boolean,
+    previewingSourceKey: String?,
+    isResolvingUrl: Boolean,
+    isDownloading: Boolean,
+    onPlatformChange: (String) -> Unit,
+    onQualityChange: (String) -> Unit,
+    onPlay: (FlacSiteSong) -> Unit,
+    onCopy: (FlacSiteSong) -> Unit,
+    onDownload: (FlacSiteSong) -> Unit,
+    coverResolver: suspend (FlacSiteSong) -> String,
+) {
+    when {
+        isSearchingFlac -> {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = Accent,
+                        strokeWidth = 2.dp,
+                    )
+                    Column {
+                        Text("正在找音源", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            selectedTrack?.let { it.title + " · " + it.artists }.orEmpty(),
+                            color = SubInk,
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        flacResults.isNotEmpty() -> {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+            ) {
+                Column(
+                    modifier = Modifier.padding(15.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column {
+                            Text("选择音源", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                            Text(selectedTrack?.title.orEmpty(), color = SubInk, fontSize = 12.sp)
+                        }
+                        Row(
+                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            MusicSourceConfig.platformsFor(sourceProvider).forEach { option ->
+                                FilterChip(
+                                    selected = flacPlatform == option.id,
+                                    onClick = {
+                                        if (flacPlatform != option.id) {
+                                            onPlatformChange(option.id)
+                                        }
+                                    },
+                                    label = { Text(option.label, fontSize = 10.sp) },
+                                )
+                            }
+                        }
+                    }
+                    Text("下载音质", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = SubInk)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = selectedQuality == "128k",
+                            onClick = { onQualityChange("128k") },
+                            enabled = !isDownloading && !isResolvingUrl,
+                            label = { Text("标准 128k") },
+                        )
+                        FilterChip(
+                            selected = selectedQuality == "320k",
+                            onClick = { onQualityChange("320k") },
+                            enabled = !isDownloading && !isResolvingUrl,
+                            label = { Text("高品质 320k") },
+                        )
+                        FilterChip(
+                            selected = selectedQuality == "FLAC",
+                            onClick = { onQualityChange("FLAC") },
+                            enabled = !isDownloading && !isResolvingUrl,
+                            label = { Text("无损 FLAC") },
+                        )
+                    }
+                    Text(
+                        if (selectedQuality == "FLAC") "保存无损 FLAC 文件" else "保存 MP3 · " + selectedQuality,
+                        color = SubInk,
+                        fontSize = 11.sp,
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(max = 280.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        flacResults.forEach { song ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(PageBackground)
+                                    .padding(10.dp)
+                                    .pointerInput(song.id, song.platform) {
+                                        detectTapGestures(onLongPress = { onCopy(song) })
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                SourceCoverImage(
+                                    song = song,
+                                    size = 46.dp,
+                                    coverResolver = coverResolver,
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        song.title,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
+                                        color = SubInk,
+                                        fontSize = 11.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (song.platform.startsWith("gd:")) {
+                                        Text(
+                                            "GD Studio · " + MusicSourceConfig.labelForPlatform(song.platform.removePrefix("gd:")),
+                                            color = Accent,
+                                            fontSize = 10.sp,
+                                        )
+                                    } else if (
+                                        sourceProvider == MusicSourceConfig.BACKEND_GD_STUDIO &&
+                                        song.platform in setOf("wyy", "netease")
+                                    ) {
+                                        Text("备用源 · flac.music.hi.cn", color = Accent, fontSize = 10.sp)
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { onPlay(song) },
+                                    enabled = !isPreviewLoading && !isResolvingUrl && !isDownloading,
+                                    modifier = Modifier.size(32.dp).semantics {
+                                        contentDescription = "播放音源"
+                                    },
+                                ) {
+                                    PlayGlyph(
+                                        isPlaying = previewingSourceKey == song.platform + ":" + song.id && isPreviewPlaying,
+                                        isLoading = previewingSourceKey == song.platform + ":" + song.id && isPreviewLoading,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onCopy(song) },
+                                    modifier = Modifier.size(30.dp).semantics {
+                                        contentDescription = "复制歌曲名和艺人"
+                                    },
+                                ) { CopyGlyph() }
+                                Button(
+                                    onClick = { onDownload(song) },
+                                    enabled = !isResolvingUrl && !isDownloading,
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                ) {
+                                    if (isResolvingUrl) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color.White,
+                                        )
+                                    } else {
+                                        Text("下载", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Empty-playlist message retained under the original LazyList key.
+ * The caller continues to decide whether this item is shown.
+ */
+internal fun LazyListScope.playlistEmptyStateContent() {
+    item(key = "empty-playlist") {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                Surface(modifier = Modifier.size(68.dp), color = SoftAccent, shape = CircleShape) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Surface(modifier = Modifier.size(26.dp), shape = CircleShape, color = Accent) {}
+                    }
+                }
+                Text("从公开歌单开始", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text(
+                    "粘贴网易云分享链接或歌单 ID。同步成功后，歌曲和音源都在这个页面完成。",
+                    color = SubInk,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
+    }
+}
