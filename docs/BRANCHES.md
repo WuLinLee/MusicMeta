@@ -1,10 +1,10 @@
 # 分支分类与维护清单
 
 > **快照日期：** 2026-12-03  
-> **快照基准：** `main` — `4140fea6c3bd48ee277e7597713d7b74131789f6`（PR #46 合并后；PR #47 是 Phase 1A 修复，PR #48 / #49 / #50 / #51 / #52 / #53 / #54 / #55 / #56 依次堆叠推进 Phase 1B）  
-> **快照分支数：** 63 个分支引用，包含 `main`；其中 62 个非 main 分支。  
-> **当前分类：** 44 个与已合并 PR head 对齐的历史分支、11 个开放 PR 分支（PR #47 / #48 / #49 / #50 / #51 / #52 / #53 / #54 / #55 / #56 / #57）、1 个已关闭但未合并的 PR 分支（PR #11）、4 个无 PR 的旧实验分支、2 个 Phase 1A 源码 / 发布快照。另有 `main`。  
-> **快照时点：** 以 2026-12-03 查询到的 GitHub 远程分支和 PR 状态为准；包含 PR #45 / #46 历史分支、PR #47 / #48 / #49 / #50 / #51 / #52 / #53 / #54 / #55 / #56 / #57 活动分支，以及两个 Phase 1A 备份快照。
+> **快照基准：** `main` — `4140fea6c3bd48ee277e7597713d7b74131789f6`（PR #46 合并后；PR #47 是 Phase 1A 修复，PR #48 / #49 / #50 / #51 / #52 / #53 / #54 / #55 / #56 / #57 / #58 依次堆叠推进 Phase 1B）  
+> **快照分支数：** 64 个分支引用，包含 `main`；其中 63 个非 main 分支。  
+> **当前分类：** 44 个与已合并 PR head 对齐的历史分支、12 个开放 PR 分支（PR #47 / #48 / #49 / #50 / #51 / #52 / #53 / #54 / #55 / #56 / #57 / #58）、1 个已关闭但未合并的 PR 分支（PR #11）、4 个无 PR 的旧实验分支、2 个 Phase 1A 源码 / 发布快照。另有 `main`。  
+> **快照时点：** 以 2026-12-03 查询到的 GitHub 远程分支和 PR 状态为准；包含 PR #45 / #46 历史分支、PR #47 / #48 / #49 / #50 / #51 / #52 / #53 / #54 / #55 / #56 / #57 / #58 活动分支，以及两个 Phase 1A 备份快照。
 > 本文件是时间点快照，不会自动随 GitHub 分支变化；新增、合并、关闭或清理分支后应更新它。
 
 ## 先记住这几条
@@ -144,6 +144,7 @@
 | `refactor/phase-1b-input-section` | PR #55 开放；base 为 PR #54 精确 HEAD `02e317b` | 提取顶部介绍区和四模式输入区；输入状态、模式切换、偏好持久化、搜歌与同步逻辑仍由 MusicMetaApp 持有 | 保留；PR #55 以 PR #54 为 base |
 | `refactor/phase-1b-scaffold-dialogs` | PR #56 开放；base 为 PR #55 当前 HEAD `f8ae6f5` | 提取 Scaffold 顶栏、分页底栏及四个弹窗；状态、偏好写入、SAF、Cookie 轮询和执行回调仍由 MusicMetaApp 持有 | 保留；PR #56 以 PR #55 为 base |
 | `refactor/phase-1b-state-ownership` | PR #57 开放；base 为 PR #56 最终文档 HEAD `2c0e753` | 文档审计 ViewModel / Compose / Preferences / SAF / player / error 状态所有权与配置变化、进程死亡、返回恢复边界；不改运行行为 | 保留；PR #57 以 PR #56 为 base |
+| `refactor/phase-1b-main-destination` | PR #58 开放；base 为 PR #57 状态审计 HEAD `d9c7a87` | 将当前唯一真实 Navigation Compose `main` destination 显式抽到 `MainScreenDestination.kt`；Activity 继续注入原有 ViewModel 与播放器工厂 | 保留；PR #58 以 PR #57 为 base |
 
 ### E. 已合并历史分支的清理建议
 
