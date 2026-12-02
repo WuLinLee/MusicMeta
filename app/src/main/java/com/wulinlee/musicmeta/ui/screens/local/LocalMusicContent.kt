@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Modifier
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,8 +26,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.wulinlee.musicmeta.FlacSiteSong
 import com.wulinlee.musicmeta.LocalAudioTrack
@@ -167,16 +168,16 @@ internal fun LazyListScope.localMusicContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(track.artist, color = SubInk, fontSize = 12.dp.value.let { androidx.compose.ui.unit.sp(it) }, maxLines = 1)
+                    Text(track.artist, color = SubInk, fontSize = 12.sp, maxLines = 1)
                     if (track.album.isNotBlank()) {
-                        Text(track.album, color = SubInk, fontSize = 10.dp.value.let { androidx.compose.ui.unit.sp(it) }, maxLines = 1)
+                        Text(track.album, color = SubInk, fontSize = 10.sp, maxLines = 1)
                     }
                     if (isLocalHighlight) {
                         Text(
                             if (isActuallyPlaying) "正在播放" else "已定位",
                             color = Accent,
-                            fontSize = 10.dp.value.let { androidx.compose.ui.unit.sp(it) },
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
