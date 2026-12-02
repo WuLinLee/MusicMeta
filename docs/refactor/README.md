@@ -115,6 +115,9 @@ PR #55 已提取顶部介绍区和四模式输入卡片到 `ui/screens/playlist/
 
 当前 PR 链 #47 → #48 → #49 → #50 → #51 → #52 → #53 → #54 → #55 → #56 全部保持开放、未合并。PR #56 已把 Scaffold 顶栏、分页底栏和四个弹窗分别抽到 `ui/components`；分页选择、设置持久化、SAF 目录选择、本地扫描、缓存清理、Cookie 轮询和 WebView 下载回调仍由 `MusicMetaApp` 持有。兜底迷你播放器代码块与 PR #55 基线逐字一致，跨应用悬浮窗服务、MediaSession 和播放器生命周期均未移动。PR #56 应用代码 head `6f79180` 的 PR Actions Run [46941801876](https://github.com/WuLinLee/MusicMeta/actions/runs/46941801876) 已返回 Success：单元测试、Debug / Release、APK 对齐签名、包元数据、side-by-side Debug 和两个工件上传均通过；无正式 Release。Debug 工件 [MusicMeta-v1.72-debug](https://github.com/WuLinLee/MusicMeta/actions/runs/46941801876/artifacts/15639969082)（10,385,972 字节），Release 构建工件 [MusicMeta-v1.72](https://github.com/WuLinLee/MusicMeta/actions/runs/46941801876/artifacts/15640480464)（8,514,020 字节），均保留至 2027-01-01。第一版和重跑版分别暴露 Gradle metadata 环境异常与 `Dialog` 错误导入；已修正导入并对最终 head 做完整 CI。后续按顺序：PR #57 状态所有权 / 配置变化 / 进程恢复审计；PR #58 单独抽取当前唯一真实 Navigation destination（main）；没有其他真实 destination 就不人为创建。不得在 Phase 1B 重写跨应用悬浮窗或应用内兜底迷你播放器。
 
+PR #57 完成状态所有权与生命周期审计，新增 `docs/refactor/phase-1b-state-ownership.md`。审计区分 Activity-scoped ViewModel、Preferences / MusicMetaPersistence / SAF grant、Compose remember、PreviewPlayer、MediaSession / 悬浮窗 service 和进程内错误轨迹；明确配置变化与进程死亡的差异、当前单 destination 返回行为及不可恢复的播放器 / 活动任务状态。此 PR 不移动状态、不改变业务行为。
+
+
 ### Phase 1C — 主界面体验重构
 
 - 规划“歌单 / 本地 / 设置”三个主入口；诊断归入设置内，不单独占用一个主 Tab。
