@@ -23,11 +23,11 @@ class GdStudioApiTest {
         val message = GdStudioApiClient.formatPublicGatewayServerError(
             listOf(
                 GdStudioApiClient.PublicEndpointFailure(
-                    "GD Studio 直连",
+                    "直连",
                     IOException("GD Studio API 请求失败：HTTP 503；请求主机=music-api.gdstudio.xyz"),
                 ),
                 GdStudioApiClient.PublicEndpointFailure(
-                    "Otter Music 代理",
+                    "Otter代理",
                     IOException("GD Studio API 请求失败：HTTP 502"),
                 ),
             ),
@@ -39,8 +39,8 @@ class GdStudioApiTest {
         )
         assertTrue(message.contains("HTTP 503"))
         assertTrue(message.contains("HTTP 502"))
-        assertTrue(message.contains("GD Studio 直连"))
-        assertTrue(message.contains("Otter Music 代理"))
+        assertTrue(message.contains("直连= HTTP 503"))
+        assertTrue(message.contains("Otter代理= HTTP 502"))
         assertTrue(message.contains("操作=search"))
         assertTrue(message.contains("音源=kuwo"))
         assertFalse(message.contains("private search keyword"))
@@ -121,11 +121,11 @@ class GdStudioApiTest {
         val message = GdStudioApiClient.formatPublicGatewayServerError(
             listOf(
                 GdStudioApiClient.PublicEndpointFailure(
-                    "GD Studio 直连",
+                    "直连",
                     IOException("GD Studio API 请求失败：HTTP 503"),
                 ),
                 GdStudioApiClient.PublicEndpointFailure(
-                    "Otter Music 代理",
+                    "Otter代理",
                     IOException("GD Studio API 请求失败：HTTP 502"),
                 ),
             ),
@@ -138,11 +138,11 @@ class GdStudioApiTest {
 
         assertTrue(message.contains("HTTP 503"))
         assertTrue(message.contains("HTTP 502"))
-        assertTrue(message.contains("GD Studio 直连：HTTP 503"))
-        assertTrue(message.contains("Otter Music 代理：HTTP 502"))
+        assertTrue(message.contains("直连= HTTP 503"))
+        assertTrue(message.contains("Otter代理= HTTP 502"))
         assertTrue(message.contains("操作=search"))
         assertTrue(message.contains("音源=netease"))
-        assertTrue(message.contains("Otter Music 备用代理"))
+        assertTrue(message.contains("Otter代理= HTTP 502"))
         assertFalse(message.contains("private search keyword"))
 
         val summary = addErrorReportSummary(
@@ -153,7 +153,7 @@ class GdStudioApiTest {
         assertTrue(summary.contains("HTTP 503"))
         assertTrue(summary.contains("HTTP 502"))
         assertTrue(summary.contains("操作=search"))
-        assertTrue(summary.contains("Otter Music 备用代理"))
+        assertTrue(summary.contains("Otter代理= HTTP 502"))
     }
 
     @Test
@@ -358,7 +358,7 @@ class GdStudioApiTest {
         )
         val outer = IOException(
             GdStudioApiClient.formatPublicGatewayServerError(
-                listOf(GdStudioApiClient.PublicEndpointFailure("GD Studio 直连", inner)),
+                listOf(GdStudioApiClient.PublicEndpointFailure("直连", inner)),
                 params,
             ),
             inner,
