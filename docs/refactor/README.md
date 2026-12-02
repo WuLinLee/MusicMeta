@@ -109,7 +109,7 @@
 
 
 
-**当前进度（2026-12-03）：** Phase 1B 主题基础（PR #48）和单路由 Navigation Compose 骨架（PR #49）已通过 GitHub Actions。PR #50 将本地曲库 LazyList 内容抽离到 `ui/screens/local/LocalMusicContent.kt`，最终 head `406a199` 的单元测试、Debug/Release 构建、签名和 APK 检查/上传全部通过；真机回归仍未验证。PR #51 将歌单摘要卡片移至 `ui/screens/playlist/PlaylistHeaderContent.kt`，只接收显示值；最终 head `95376ba` 的 Actions Run [46931152880](https://github.com/WuLinLee/MusicMeta/actions/runs/46931152880) 已通过单元测试、Debug/Release 构建、APK 签名/元数据检查和 APK 产物上传，Release 发布步骤跳过，未创建 Release。PR #52 堆叠在 PR #51 上，将原 `TrackRow` 展示组件移至 `ui/screens/playlist/PlaylistTrackRow.kt`；只传入 `MusicTrack`、忙碌状态和动作回调，不搬移筛选、分页、选中状态、音源搜索、播放或下载逻辑。**PR #51 与 #52 都只是 UI 内容边界，不是独立导航路由**；PR #52 必须通过最新 head 的 CI，真机回归也仍需单独完成，之后再继续抽取列表结构并设计状态生命周期、返回恢复和真正的 destination 拆分。
+**当前进度（2026-12-03）：** Phase 1B 主题基础（PR #48）和单路由 Navigation Compose 骨架（PR #49）已通过 GitHub Actions。PR #50 的本地曲库 UI 边界（最终 head `406a199`）CI 已通过，真机回归仍未验证。PR #51 的歌单摘要 UI 边界（最终 head `95376ba`，Actions Run [46931152880](https://github.com/WuLinLee/MusicMeta/actions/runs/46931152880)）CI 已通过，真机回归仍待验收。PR #52 的歌单歌曲行 UI 边界（最终 head `4a52dca`，Actions Run [46931903873](https://github.com/WuLinLee/MusicMeta/actions/runs/46931903873)）现已核实完整 Success：单元测试、Debug/Release 构建、APK 签名 / 元数据检查和 artifact 上传全部成功；Release 步骤跳过，没有创建 Release，真机回归仍待验收。PR #53 正在提取 `ui/screens/playlist/PlaylistTrackListContent.kt`：保留原 LazyList keys、文案、歌曲行和内联音源面板的插槽；分页数据计算、筛选回调、选中状态和搜索/下载面板仍归 `MusicMetaApp` 管理。**PR #53 仍是纯 UI 内容边界，不是独立导航页面**；此后再抽取内联音源面板（建议 PR #54），再处理底部输入/设置/诊断 UI，主要 UI 边界稳定后才设计状态生命周期、返回恢复和实际 destination。
 
 ### Phase 1C — 主界面体验重构
 
