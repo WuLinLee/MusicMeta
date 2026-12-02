@@ -119,6 +119,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wulinlee.musicmeta.ui.theme.MusicMetaTheme
 import com.wulinlee.musicmeta.ui.navigation.MusicMetaNavigation
+import com.wulinlee.musicmeta.ui.screens.local.localMusicContent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Hairline
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
@@ -2965,95 +2966,67 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             }
 
             if (inputMode == "local") {
-                item(key = "local-controls") {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(value = localMusicFilter, onValueChange = { localMusicFilter = it; setCurrentPage(1); jumpPageInput = "1" }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("搜索本地歌曲") })
-                        OutlinedButton(onClick = scanLocalMusic, enabled = !isRestoringCaches && !isScanningLocalMusic) {
-                            Text(if (isRestoringCaches) "恢复中" else if (isScanningLocalMusic) "扫描中" else "扫描")
-                        }
-                        IconButton(
-                            onClick = {
-                                val nextMode = localMusicSortMode.next()
-                                localMusicSortMode = nextMode
-                                folderPreferences.edit().putString("local_music_sort_mode", nextMode.name).apply()
-                                setCurrentPage(1)
-                                jumpPageInput = "1"
-                                status = "本地音乐排序：" + nextMode.description
-                            },
-                            enabled = !isRestoringCaches && !isScanningLocalMusic,
-                            modifier = Modifier.semantics {
-                                contentDescription = "本地音乐排序：${localMusicSortMode.description}，点击切换"
-                            },
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.lucide_arrow_up_down),
-                                contentDescription = null,
-                                tint = if (isRestoringCaches || isScanningLocalMusic) SubInk else Accent,
-                                modifier = Modifier.size(22.dp),
+                localMusicContent(
+                    visibleTracks = filteredLocalMusicTracks,
+                    currentPage = currentPage,
+                    pageSize = pageSize,
+                    filterText = localMusicFilter,
+                    isRestoringCaches = isRestoringCaches,
+                    isScanningLocalMusic = isScanningLocalMusic,
+                    sortDescription = localMusicSortMode.description,
+                    previewSong = previewSong,
+                    isPreviewPlaying = isPreviewPlaying,
+                    highlightedTrackUri = highlightedLocalTrackUri,
+                    onFilterChange = { value ->
+                        localMusicFilter = value
+                        setCurrentPage(1)
+                        jumpPageInput = "1"
+                    },
+                    onScan = scanLocalMusic,
+                    onSortClick = {
+                        val nextMode = localMusicSortMode.next()
+                        localMusicSortMode = nextMode
+                        folderPreferences.edit().putString("local_music_sort_mode", nextMode.name).apply()
+                        setCurrentPage(1)
+                        jumpPageInput = "1"
+                        status = "本地音乐排序：" + nextMode.description
+                    },
+                    onPlayTrack = { track, visibleTracks ->
+                        val song = FlacSiteSong(
+                            track.uri.toString(),
+                            "local",
+                            track.title,
+                            track.artist,
+                            track.album,
+                            "",
+                            track.durationMs.toString(),
+                            track.coverUri,
+                        )
+                        highlightedLocalTrackUri = track.uri.toString()
+                        previewQueue = visibleTracks.map {
+                            FlacSiteSong(
+                                it.uri.toString(),
+                                "local",
+                                it.title,
+                                it.artist,
+                                it.album,
+                                "",
+                                it.durationMs.toString(),
+                                it.coverUri,
                             )
                         }
-                    }
-                }
-                val localVisible = filteredLocalMusicTracks
-                val localPageSongs = localVisible.drop((currentPage - 1) * pageSize).take(pageSize)
-                if (localVisible.isEmpty()) item(key = "local-empty") {
-                    Text(
-                        when {
-                            isRestoringCaches -> "正在恢复上次的本地曲库…"
-                            isScanningLocalMusic -> "正在扫描本地音乐…"
-                            else -> "没有找到歌曲。首次使用请点击扫描，或在设置中选择本地音乐文件夹。"
-                        },
-                        color = SubInk,
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    )
-                }
-                items(localPageSongs, key = { "local-" + it.uri }) { track ->
-                    val isActuallyPlaying = previewSong?.platform == "local" &&
-                        previewSong?.id == track.uri.toString() && isPreviewPlaying
-                    val isLocalHighlight = highlightedLocalTrackUri == track.uri.toString() ||
-                        (previewSong?.platform == "local" && previewSong?.id == track.uri.toString())
-                    val rowShape = RoundedCornerShape(18.dp)
-                    Card(
-                        Modifier.fillMaxWidth()
-                            .then(if (isLocalHighlight) Modifier.border(1.5.dp, Accent, rowShape) else Modifier)
-                            .pointerInput(track.uri) {
-                                detectTapGestures(
-                                    onTap = {
-                                        val song = FlacSiteSong(track.uri.toString(), "local", track.title, track.artist, track.album, "", track.durationMs.toString(), track.coverUri)
-                                        highlightedLocalTrackUri = track.uri.toString()
-                                        previewQueue = localVisible.map { FlacSiteSong(it.uri.toString(), "local", it.title, it.artist, it.album, "", it.durationMs.toString(), it.coverUri) }
-                                        previewCurrentTrack = null
-                                        previewCurrentPlaylistId = null
-                                        selectedTrack = null
-                                        playPreview(song)
-                                    },
-                                    onLongPress = { copySongAndArtist(track.title, track.artist) },
-                                )
-                            },
-                        shape = rowShape,
-                        colors = CardDefaults.cardColors(containerColor = if (isLocalHighlight) SoftAccent else SurfaceColor),
-                    ) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            AsyncImage(
-                                model = track.coverUri.takeIf { it.isNotBlank() },
-                                contentDescription = "本地歌曲封面；点击加入下一首",
-                                placeholder = painterResource(R.drawable.musicmeta_cover),
-                                error = painterResource(R.drawable.musicmeta_cover),
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { queueLocalTrackForNext(track, localVisible) },
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Text(track.title, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(track.artist, color = SubInk, fontSize = 12.sp, maxLines = 1)
-                                if (track.album.isNotBlank()) Text(track.album, color = SubInk, fontSize = 10.sp, maxLines = 1)
-                                if (isLocalHighlight) Text(if (isActuallyPlaying) "正在播放" else "已定位", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            Text(if (isActuallyPlaying) "♫" else "▶", color = Accent)
-                        }
-                    }
-                }
+                        previewCurrentTrack = null
+                        previewCurrentPlaylistId = null
+                        selectedTrack = null
+                        playPreview(song)
+                    },
+                    onQueueNext = { track, visibleTracks ->
+                        queueLocalTrackForNext(track, visibleTracks)
+                    },
+                    onCopyTrack = { title, artist ->
+                        copySongAndArtist(title, artist)
+                    },
+                )
             } else {
             val currentPlaylist = playlist
             if (currentPlaylist != null) {
