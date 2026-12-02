@@ -1213,7 +1213,9 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             previewUrlRetryAttemptedSongKey = null
         }
         val recentPlaylistTrack = selectedTrack
-        val artworkSong = preferPlaylistTrackCover(song, recentPlaylistTrack?.coverUrl)
+        val artworkSong = if (song.platform == "local") song else {
+            preferPlaylistTrackCover(song, recentPlaylistTrack?.coverUrl)
+        }
         val recentPlaylist = playlist.takeIf { recentPlaylistTrack != null }
         val recentPlaylistMode = inputMode
         val recentPlaylistPosition = if (recentPlaylist != null && recentPlaylistTrack != null) {
@@ -1928,9 +1930,6 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
             ) {
                 status = "正在准备当前试听，请稍候。"
             } else {
-                // Stop a still-running URL resolution before looking up the next playlist row.
-                previewResolveJob?.cancel()
-                previewResolveJob = null
                 val currentTrack = previewCurrentTrack
                 val currentPlaylist = previewPlaylistForNavigation
                 val activePlaylistId = previewCurrentPlaylistId
@@ -2022,6 +2021,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                                     .firstOrNull()
                         }
                         val searchAndPlay = { targetTrack: MusicTrack ->
+                            previewResolveJob?.cancel()
+                            previewResolveJob = null
                             adjacentPreviewSearchJob?.cancel()
                             musicSearchViewModel.clearResults()
                             status = "正在为《${targetTrack.title}》查找匹配音源……"
@@ -2089,6 +2090,8 @@ private fun MusicMetaApp(localMusicViewModel: LocalMusicViewModel, playlistViewM
                         } else if (filterAtRequest.isNotBlank()) {
                             status = "目标曲目尚未加载，请先翻到对应页。"
                         } else {
+                            previewResolveJob?.cancel()
+                            previewResolveJob = null
                             status = "正在读取歌单中的下一首曲目……"
                             scope.launch {
                                 try {
