@@ -232,6 +232,8 @@ internal data class OverlayOpenRequest(
     val artist: String,
 )
 
+// Activity shell: owns platform lifecycle and creates the Activity-scoped dependencies.
+// The complete visible screen is hosted by the main Navigation Compose destination.
 class MainActivity : ComponentActivity() {
     internal var pendingOverlayOpenRequest by mutableStateOf<OverlayOpenRequest?>(null)
         private set
