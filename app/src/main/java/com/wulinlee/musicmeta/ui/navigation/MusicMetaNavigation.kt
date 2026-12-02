@@ -6,20 +6,30 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.wulinlee.musicmeta.DownloadViewModel
+import com.wulinlee.musicmeta.LocalMusicViewModel
+import com.wulinlee.musicmeta.MusicSearchViewModel
+import com.wulinlee.musicmeta.PlaylistViewModel
+import com.wulinlee.musicmeta.PreviewPlayerFactory
+import com.wulinlee.musicmeta.MainScreenDestination
 
 internal object MusicMetaRoute {
     const val MAIN = "main"
 }
 
 /**
- * Navigation root for the existing application screen.
+ * Navigation root for the app's only real screen destination.
  *
- * Phase 1B deliberately keeps the old screen as one destination. This creates
- * the navigation boundary without moving screen state or changing visible UI.
+ * ViewModels and the player factory are Activity-scoped dependencies created by
+ * MainActivity. The main destination keeps their existing UI state ownership.
  */
 @Composable
 internal fun MusicMetaNavigation(
-    content: @Composable () -> Unit,
+    localMusicViewModel: LocalMusicViewModel,
+    playlistViewModel: PlaylistViewModel,
+    musicSearchViewModel: MusicSearchViewModel,
+    downloadViewModel: DownloadViewModel,
+    previewPlayerFactory: PreviewPlayerFactory,
 ) {
     val navController = rememberNavController()
 
@@ -32,7 +42,13 @@ internal fun MusicMetaNavigation(
         popExitTransition = { ExitTransition.None },
     ) {
         composable(route = MusicMetaRoute.MAIN) {
-            content()
+            MainScreenDestination(
+                localMusicViewModel = localMusicViewModel,
+                playlistViewModel = playlistViewModel,
+                musicSearchViewModel = musicSearchViewModel,
+                downloadViewModel = downloadViewModel,
+                previewPlayerFactory = previewPlayerFactory,
+            )
         }
     }
 }
