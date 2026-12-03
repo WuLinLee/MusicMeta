@@ -49,17 +49,24 @@ internal fun MusicMetaNavigation(
     playlistViewModel: com.wulinlee.musicmeta.PlaylistViewModel,
     musicSearchViewModel: com.wulinlee.musicmeta.MusicSearchViewModel,
     downloadViewModel: com.wulinlee.musicmeta.DownloadViewModel,
-    previewPlayerFactory: com.wulinlee.musicmeta.PreviewPlayerFactory,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val appState = androidx.compose.runtime.remember(context) {
         com.wulinlee.musicmeta.MusicMetaAppState(context)
+    }
+    val playerConnection = androidx.compose.runtime.remember(context) {
+        com.wulinlee.musicmeta.PlayerConnection(context)
+    }
+    androidx.compose.runtime.DisposableEffect(playerConnection) {
+        playerConnection.connect()
+        onDispose { playerConnection.release() }
     }
     val playbackScope = androidx.compose.runtime.rememberCoroutineScope()
     val tabNavController = androidx.navigation.compose.rememberNavController()
     com.wulinlee.musicmeta.MusicMetaAppStateEffects(
         appState = appState,
         playlistViewModel = playlistViewModel,
+        playerConnection = playerConnection,
     )
 
     androidx.compose.runtime.DisposableEffect(appState) {
@@ -68,7 +75,6 @@ internal fun MusicMetaNavigation(
         }
         onDispose {
             com.wulinlee.musicmeta.FloatingMiniPlayerBridge.onCommand = null
-            appState.releasePreviewPlayer()
         }
     }
 
@@ -77,8 +83,8 @@ internal fun MusicMetaNavigation(
         playlistViewModel = playlistViewModel,
         musicSearchViewModel = musicSearchViewModel,
         downloadViewModel = downloadViewModel,
-        previewPlayerFactory = previewPlayerFactory,
         appState = appState,
+        playerConnection = playerConnection,
         playbackScope = playbackScope,
         tabNavController = tabNavController,
     )
