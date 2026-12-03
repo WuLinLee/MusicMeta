@@ -839,7 +839,14 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         manualSourceSearchActive = false
                         val currentSong = previewSong
                         val currentKey = currentSong?.let { it.platform + ":" + it.id }
-                        if (currentSong == null || currentKey == null || !playerConnection.isCurrent(currentKey)) {
+                        val currentPlaybackState = playerConnection.snapshot.value.playbackState
+                        if (
+                            currentSong == null ||
+                            currentKey == null ||
+                            !playerConnection.isCurrent(currentKey) ||
+                            currentPlaybackState == androidx.media3.common.Player.STATE_IDLE ||
+                            currentPlaybackState == androidx.media3.common.Player.STATE_ENDED
+                        ) {
                             selectedTrack = track
                             previewCurrentTrack = track
                             previewCurrentPlaylistId = requestedPlaylistId
@@ -913,7 +920,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         previewQueue = tracks.map { FlacSiteSong(it.uri.toString(), "local", it.title, it.artist, it.album, "", it.durationMs.toString(), it.coverUri) }
         if (isPreviewLoading || isSearchingFlac || isResolvingUrl || isDownloading) {
             status = "当前歌曲或音源正在准备，请稍候再排队。"
-        } else if (previewSong == null || !playerConnection.isCurrent(previewSong?.let { it.platform + ":" + it.id }.orEmpty())) {
+        } else if (
+            previewSong == null ||
+            !playerConnection.isCurrent(previewSong?.let { it.platform + ":" + it.id }.orEmpty()) ||
+            playerConnection.snapshot.value.playbackState == androidx.media3.common.Player.STATE_IDLE ||
+            playerConnection.snapshot.value.playbackState == androidx.media3.common.Player.STATE_ENDED
+        ) {
             selectedTrack = null
             previewCurrentTrack = null
             previewCurrentPlaylistId = null
