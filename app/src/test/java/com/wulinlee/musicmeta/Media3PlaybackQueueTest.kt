@@ -124,7 +124,9 @@ class Media3PlaybackQueueTest {
         assertEquals(null, queue.automaticAdvanceTarget(1))
 
         queue.onMediaItemTransition(1)
-        assertEquals(null, queue.nextIndex())
+        val candidatesAfterQueuedItemStarts = queue.shuffleCandidateIndices()
+        assertEquals(listOf(2, 3, 4, 5), candidatesAfterQueuedItemStarts)
+        assertTrue(candidatesAfterQueuedItemStarts.contains(queue.nextIndex()))
         assertTrue(queue.shuffleEnabled)
     }
 }
