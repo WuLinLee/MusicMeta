@@ -259,6 +259,111 @@ class DownloadViewModelTest {
         }
     }
 
+    @Test
+    fun batchDownloadsRunSeriallyAndPreserveSkippedAndFailedItems() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val resolved = mutableListOf<String>()
+            val workflowOrder = mutableListOf<String>()
+            val workflow = FakeDownloadWorkflow { request, _, _ ->
+                workflowOrder += request.track?.title ?: request.sourceSong?.title.orEmpty()
+                sampleResult().copy(outputFileName = request.track?.title + ".mp3")
+            }
+            val repository = DownloadUrlRepository(object : DownloadUrlDataSource {
+                override suspend fun resolveDownloadUrlForSource(
+                    song: FlacSiteSong,
+                    format: String,
+                    bitrate: String,
+                    cookie: String?,
+                    userAgent: String,
+                ): Pair<String, Boolean> {
+                    resolved += song.title
+                    return "https://cdn.example.com/" + song.id + ".mp3" to false
+                }
+            })
+            val viewModel = DownloadViewModel(
+                workflow = workflow,
+                downloadUrlRepository = repository,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            )
+            val first = sampleSong().copy(id = "one", title = "第一首")
+            val second = sampleSong().copy(id = "two", title = "第二首")
+
+            viewModel.startBatch(
+                listOf(
+                    DownloadBatchWorkItem("第一首", request = sampleSourceRequest(first).copy(selectedQuality = "320k")),
+                    DownloadBatchWorkItem("无法唯一匹配", skippedReason = "候选版本不唯一。"),
+                    DownloadBatchWorkItem("搜索失败", failedReason = "音源接口超时。"),
+                    DownloadBatchWorkItem("第二首", request = sampleSourceRequest(second).copy(selectedQuality = "FLAC")),
+                ),
+            )
+            runCurrent()
+
+            assertEquals(listOf("第一首", "第二首"), resolved)
+            assertEquals(listOf("第一首", "第二首"), workflowOrder)
+            assertEquals(
+                listOf(
+                    DownloadBatchStatus.SUCCESS,
+                    DownloadBatchStatus.SKIPPED,
+                    DownloadBatchStatus.FAILED,
+                    DownloadBatchStatus.SUCCESS,
+                ),
+                viewModel.batchState.value.results.map { it.status },
+            )
+            assertFalse(viewModel.batchState.value.isRunning)
+            assertEquals(4, viewModel.batchState.value.completed)
+            assertFalse(viewModel.state.value.isResolvingUrl)
+            assertFalse(viewModel.state.value.isDownloading)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun batchCancellationMarksCurrentAndNotYetStartedItems() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val started = mutableListOf<String>()
+            val viewModel = DownloadViewModel(
+                workflow = FakeDownloadWorkflow { request, _, _ ->
+                    started += request.track?.title ?: request.sourceSong?.title.orEmpty()
+                    awaitCancellation()
+                },
+                downloadUrlRepository = DownloadUrlRepository(object : DownloadUrlDataSource {
+                    override suspend fun resolveDownloadUrlForSource(
+                        song: FlacSiteSong,
+                        format: String,
+                        bitrate: String,
+                        cookie: String?,
+                        userAgent: String,
+                    ): Pair<String, Boolean> = "https://cdn.example.com/" + song.id + ".mp3" to false
+                }),
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            )
+
+            viewModel.startBatch(
+                listOf(
+                    DownloadBatchWorkItem("当前歌曲", request = sampleSourceRequest(sampleSong())),
+                    DownloadBatchWorkItem("下一首", request = sampleSourceRequest(sampleSong().copy(id = "next"))),
+                ),
+            )
+            assertTrue(viewModel.batchState.value.isRunning)
+            viewModel.cancel()
+            runCurrent()
+
+            assertEquals(listOf("测试歌曲"), started)
+            assertEquals(
+                listOf(DownloadBatchStatus.CANCELED, DownloadBatchStatus.CANCELED),
+                viewModel.batchState.value.results.map { it.status },
+            )
+            assertFalse(viewModel.batchState.value.isRunning)
+            assertFalse(viewModel.state.value.isResolvingUrl)
+            assertFalse(viewModel.state.value.isDownloading)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun sampleSourceRequest(song: FlacSiteSong) = DownloadSourceRequest(
         song = song,
         cookie = "selected-cookie",
