@@ -10,6 +10,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
@@ -44,6 +45,8 @@ class MusicMetaPlaybackService : MediaSessionService() {
         private const val EXTRA_PLAYLIST_MODE = "playlist_mode"
         private const val EXTRA_PLAYLIST_ID = "playlist_id"
         private const val EXTRA_TRACK_ID = "track_id"
+        const val EXTRA_PLAYBACK_FAILURE_KIND = "musicmeta_playback_failure_kind"
+        const val EXTRA_PLAYBACK_FAILURE_SUMMARY = "musicmeta_playback_failure_summary"
 
         fun sessionToken(context: android.content.Context): SessionToken =
             SessionToken(context, ComponentName(context, MusicMetaPlaybackService::class.java))
@@ -176,6 +179,15 @@ class MusicMetaPlaybackService : MediaSessionService() {
                 }
             })
             .build()
+        exoPlayer.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                val failure = classifyMedia3PlaybackException(error)
+                session.setSessionExtras(Bundle().apply {
+                    putString(EXTRA_PLAYBACK_FAILURE_KIND, failure.kind.name)
+                    putString(EXTRA_PLAYBACK_FAILURE_SUMMARY, failure.safeSummary())
+                })
+            }
+        })
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = session
@@ -183,6 +195,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
     private fun playQueue(items: List<Media3PlaybackItem>, startIndex: Int = 0) {
         if (items.isEmpty()) return
         val selectedIndex = startIndex.coerceIn(items.indices)
+        session.setSessionExtras(Bundle.EMPTY)
         queueCoordinator.setQueue(items, selectedIndex)
         exoPlayer.setMediaItems(items.map(Media3PlaybackItem::toMediaItem), selectedIndex, C.TIME_UNSET)
         exoPlayer.prepare()
