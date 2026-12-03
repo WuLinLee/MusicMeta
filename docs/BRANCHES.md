@@ -10,7 +10,7 @@
 | #67 | `refactor/phase-2-playback-service` | `d2e187fb39e1b290390fd5852de09d5f59f7bbfe` | #66 | Open / 未合并 |
 | #68 | `refactor/phase-2-media-controller-connection` | `7174fe950a413265c44203f25be693548a9ad371` | #67 | Open / 未合并 |
 | #69 | `refactor/phase-2-floating-overlay-bridge` | `415c72c17a8a1a7bfe43b8d9d5a45dcbc1ab2ba4` | #68 | Open / 未合并 |
-| #70 | `docs/phase-2-closeout` | `fa5db0f5d85e409ce4e2850713c575f532627f2b` | #69 | Open / 未合并 |
+| #70 | `docs/phase-2-closeout` | `0b565921f4de620a2e7c7d59636c6b1cf132c2ee` | #69 | Open / 未合并 |
 
 ### Phase 2 CI 记录
 
