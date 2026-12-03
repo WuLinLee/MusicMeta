@@ -1357,7 +1357,16 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     }
 
     val playAdjacentPreview: (Int) -> Unit = { direction ->
-        previewNavigationHandler?.invoke(direction, false)
+        val handledByServiceQueue = when {
+            direction > 0 -> playerConnection.playQueuedNext()
+            direction < 0 -> playerConnection.playQueuedPrevious()
+            else -> false
+        }
+        if (handledByServiceQueue) {
+            status = if (direction > 0) "正在播放已排队的下一首。" else "正在返回上一首。"
+        } else {
+            previewNavigationHandler?.invoke(direction, false)
+        }
     }
 
     val downloadManualSearchResult: (FlacSiteSong) -> Unit = { song ->
