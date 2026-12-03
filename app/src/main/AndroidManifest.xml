@@ -24,6 +24,10 @@
             </intent-filter>
         </activity>
         <service
+            android:name=".MusicMetaPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <service
             android:name=".MediaPlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
