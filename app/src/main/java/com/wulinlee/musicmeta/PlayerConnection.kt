@@ -84,8 +84,16 @@ internal class PlayerConnection(context: Context) {
     private val controllerListener = object : MediaController.Listener {
         override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
             val kind = extras.getString(MusicMetaPlaybackService.EXTRA_PLAYBACK_FAILURE_KIND)
-            if (kind.isNullOrBlank()) return
             val current = _snapshot.value
+            if (kind.isNullOrBlank()) {
+                _snapshot.value = current.copy(
+                    failureKind = null,
+                    failureSummary = null,
+                    failureSourceKey = null,
+                    retryRecommended = false,
+                )
+                return
+            }
             _snapshot.value = current.copy(
                 failureEventId = current.failureEventId + 1L,
                 failureKind = kind,
