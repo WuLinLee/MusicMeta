@@ -3,76 +3,83 @@ package com.wulinlee.musicmeta.ui.navigation
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
-import com.wulinlee.musicmeta.DownloadViewModel
-import com.wulinlee.musicmeta.LocalMusicViewModel
-import com.wulinlee.musicmeta.MusicSearchViewModel
-import com.wulinlee.musicmeta.PlaylistViewModel
-import com.wulinlee.musicmeta.PreviewPlayerFactory
-import com.wulinlee.musicmeta.MainScreenDestination
-import com.wulinlee.musicmeta.MusicMetaAppState
-import com.wulinlee.musicmeta.MusicMetaAppStateEffects
-import com.wulinlee.musicmeta.FloatingMiniPlayerBridge
 
-internal object MusicMetaRoute {
-    const val MAIN = "main"
+internal object MusicMetaMainTab {
+    const val PLAYLIST = "playlist"
+    const val LOCAL = "local"
+    const val SETTINGS = "settings"
 }
 
 /**
- * Navigation root for the app's only real screen destination.
- *
- * ViewModels and the player factory are Activity-scoped dependencies created by
- * MainActivity. The main destination keeps their existing UI state ownership.
+ * Three real primary destinations hosted below the state-owning screen shell.
+ * The shell stays composed while tabs change, preserving its current filters and callbacks.
  */
 @Composable
-internal fun MusicMetaNavigation(
-    localMusicViewModel: LocalMusicViewModel,
-    playlistViewModel: PlaylistViewModel,
-    musicSearchViewModel: MusicSearchViewModel,
-    downloadViewModel: DownloadViewModel,
-    previewPlayerFactory: PreviewPlayerFactory,
+internal fun MainTabNavigationHost(
+    navController: NavHostController,
+    startDestination: String,
+    modifier: Modifier = Modifier,
+    playlistContent: @Composable () -> Unit,
+    localContent: @Composable () -> Unit,
+    settingsContent: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
-    val appState = remember(context) { MusicMetaAppState(context) }
-    val playbackScope = rememberCoroutineScope()
-    MusicMetaAppStateEffects(appState = appState, playlistViewModel = playlistViewModel)
-
-    DisposableEffect(appState) {
-        FloatingMiniPlayerBridge.onCommand = { command, position ->
-            appState.floatingMiniPlayerCommandHandler.value?.invoke(command, position)
-        }
-        onDispose {
-            FloatingMiniPlayerBridge.onCommand = null
-            appState.releasePreviewPlayer()
-        }
-    }
-
-    val navController = rememberNavController()
-
     NavHost(
         navController = navController,
-        startDestination = MusicMetaRoute.MAIN,
+        startDestination = startDestination,
+        modifier = modifier,
         enterTransition = { EnterTransition.None },
         exitTransition = { ExitTransition.None },
         popEnterTransition = { EnterTransition.None },
         popExitTransition = { ExitTransition.None },
     ) {
-        composable(route = MusicMetaRoute.MAIN) {
-            MainScreenDestination(
-                localMusicViewModel = localMusicViewModel,
-                playlistViewModel = playlistViewModel,
-                musicSearchViewModel = musicSearchViewModel,
-                downloadViewModel = downloadViewModel,
-                previewPlayerFactory = previewPlayerFactory,
-                appState = appState,
-                playbackScope = playbackScope,
-            )
+        composable(route = MusicMetaMainTab.PLAYLIST) { playlistContent() }
+        composable(route = MusicMetaMainTab.LOCAL) { localContent() }
+        composable(route = MusicMetaMainTab.SETTINGS) { settingsContent() }
+    }
+}
+
+/** Root shell owns one player session and one set of Activity-scoped ViewModels. */
+@Composable
+internal fun MusicMetaNavigation(
+    localMusicViewModel: com.wulinlee.musicmeta.LocalMusicViewModel,
+    playlistViewModel: com.wulinlee.musicmeta.PlaylistViewModel,
+    musicSearchViewModel: com.wulinlee.musicmeta.MusicSearchViewModel,
+    downloadViewModel: com.wulinlee.musicmeta.DownloadViewModel,
+    previewPlayerFactory: com.wulinlee.musicmeta.PreviewPlayerFactory,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val appState = androidx.compose.runtime.remember(context) {
+        com.wulinlee.musicmeta.MusicMetaAppState(context)
+    }
+    val playbackScope = androidx.compose.runtime.rememberCoroutineScope()
+    val tabNavController = androidx.navigation.compose.rememberNavController()
+    com.wulinlee.musicmeta.MusicMetaAppStateEffects(
+        appState = appState,
+        playlistViewModel = playlistViewModel,
+    )
+
+    androidx.compose.runtime.DisposableEffect(appState) {
+        com.wulinlee.musicmeta.FloatingMiniPlayerBridge.onCommand = { command, position ->
+            appState.floatingMiniPlayerCommandHandler.value?.invoke(command, position)
+        }
+        onDispose {
+            com.wulinlee.musicmeta.FloatingMiniPlayerBridge.onCommand = null
+            appState.releasePreviewPlayer()
         }
     }
+
+    com.wulinlee.musicmeta.MainScreenDestination(
+        localMusicViewModel = localMusicViewModel,
+        playlistViewModel = playlistViewModel,
+        musicSearchViewModel = musicSearchViewModel,
+        downloadViewModel = downloadViewModel,
+        previewPlayerFactory = previewPlayerFactory,
+        appState = appState,
+        playbackScope = playbackScope,
+        tabNavController = tabNavController,
+    )
 }

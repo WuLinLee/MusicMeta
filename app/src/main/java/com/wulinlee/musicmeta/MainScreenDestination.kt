@@ -75,6 +75,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -103,6 +105,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -118,6 +122,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wulinlee.musicmeta.ui.theme.MusicMetaTheme
 import com.wulinlee.musicmeta.ui.navigation.MusicMetaNavigation
+import com.wulinlee.musicmeta.ui.navigation.MainTabNavigationHost
+import com.wulinlee.musicmeta.ui.navigation.MusicMetaMainTab
 import com.wulinlee.musicmeta.ui.screens.local.localMusicContent
 import com.wulinlee.musicmeta.ui.screens.playlist.InlineSourceResultsContent
 import com.wulinlee.musicmeta.ui.screens.playlist.playlistInputSections
@@ -164,8 +170,10 @@ private const val FLAC_SITE_HOME = "https://flac.music.hi.cn/"
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel, musicSearchViewModel: MusicSearchViewModel, downloadViewModel: DownloadViewModel, previewPlayerFactory: PreviewPlayerFactory, appState: MusicMetaAppState, playbackScope: kotlinx.coroutines.CoroutineScope) {
+internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel, musicSearchViewModel: MusicSearchViewModel, downloadViewModel: DownloadViewModel, previewPlayerFactory: PreviewPlayerFactory, appState: MusicMetaAppState, playbackScope: kotlinx.coroutines.CoroutineScope, tabNavController: NavHostController) {
     val context = LocalContext.current
+    val currentTabEntry by tabNavController.currentBackStackEntryAsState()
+    val currentMainTab = currentTabEntry?.destination?.route ?: appState.initialMainTabRoute
     val localMusicUiState by localMusicViewModel.state.collectAsState()
     val localMusicTracks = localMusicUiState.tracks
     val isScanningLocalMusic = localMusicUiState.isScanning
@@ -1867,21 +1875,60 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     val pageItemCount = if (inputMode == "local") filteredLocalMusicTracks.size
         else if (filterText.isBlank()) playlist?.totalTrackCount ?: 0 else filteredKnownTracks.size
     val pageCount = maxOf(1, (pageItemCount + pageSize - 1) / pageSize)
+    val navigateMainTab: (String) -> Unit = { tab ->
+        when (tab) {
+            MusicMetaMainTab.LOCAL -> {
+                if (inputMode != "local") {
+                    appState.lastPlaylistInputMode.value = inputMode
+                    inputMode = "local"
+                    folderPreferences.edit().putString("input_mode", "local").apply()
+                    jumpPageInput = localCurrentPage.toString()
+                }
+            }
+            MusicMetaMainTab.PLAYLIST -> {
+                if (inputMode == "local") {
+                    val restoreMode = appState.lastPlaylistInputMode.value
+                        .takeIf { it in setOf("playlist", "liked", "search") } ?: "playlist"
+                    inputMode = restoreMode
+                    folderPreferences.edit().putString("input_mode", restoreMode).apply()
+                    jumpPageInput = when (restoreMode) {
+                        "liked" -> likedCurrentPage
+                        else -> publicCurrentPage
+                    }.toString()
+                }
+            }
+        }
+        if (tab in setOf(MusicMetaMainTab.PLAYLIST, MusicMetaMainTab.LOCAL, MusicMetaMainTab.SETTINGS) &&
+            currentMainTab != tab
+        ) {
+            tabNavController.navigate(tab) {
+                launchSingleTop = true
+                restoreState = true
+                popUpTo(tabNavController.graph.startDestinationId) {
+                    saveState = true
+                }
+            }
+        }
+    }
+
     val switchInputMode: (String) -> Unit = { mode ->
-        if (mode in setOf("playlist", "liked", "search", "local") && mode != inputMode && !busy) {
+        if (mode == "local") {
+            navigateMainTab(MusicMetaMainTab.LOCAL)
+        } else if (mode in setOf("playlist", "liked", "search") && mode != inputMode && !busy) {
             focusManager.clearFocus()
             inputMode = mode
+            appState.lastPlaylistInputMode.value = mode
             folderPreferences.edit().putString("input_mode", mode).apply()
-            jumpPageInput = (when (mode) { "liked" -> likedCurrentPage; "local" -> localCurrentPage; else -> publicCurrentPage }).toString()
+            jumpPageInput = (if (mode == "liked") likedCurrentPage else publicCurrentPage).toString()
             selectedTrack = null
             musicSearchViewModel.clearResults()
             manualSourceSearchActive = false
             status = when (mode) {
                 "search" -> "直接搜歌：输入歌名或歌手搜索音源。"
                 "liked" -> if (likedPlaylist != null) "已切换到红心歌单。" else "输入网易云用户 ID 同步红心歌单。"
-                "local" -> "已切换到本地歌曲列表。"
                 else -> if (publicPlaylist != null) "已切换到公开歌单。" else "输入公开歌单链接或 ID 开始。"
             }
+            navigateMainTab(MusicMetaMainTab.PLAYLIST)
         }
     }
 
@@ -2127,47 +2174,71 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             )
         },
         bottomBar = {
-            MainScreenBottomBar(
-                hasPlaylist = playlist != null,
-                inputMode = inputMode,
-                pageItemCount = pageItemCount,
-                pageCount = pageCount,
-                currentPage = currentPage,
-                pageSize = pageSize,
-                jumpPageInput = jumpPageInput,
-                jumpFieldFocused = jumpFieldFocused,
-                busy = busy,
-                status = status,
-                onPageRequest = requestPage,
-                onPageSizeChange = { count ->
-                    if (!busy && pageSize != count) {
-                        pageSize = count
-                        folderPreferences.edit().putInt("songs_per_page", count).apply()
-                        setCurrentPage(1)
-                        jumpPageInput = "1"
-                        selectedTrack = null
-                        musicSearchViewModel.clearResults()
-                        scope.launch { listState.scrollToItem(0) }
-                    }
-                },
-                onJumpPageInputChange = { jumpPageInput = it.filter(Char::isDigit).take(5) },
-                onJumpFieldFocusChange = { jumpFieldFocused = it },
-                onJumpPageFromIme = {
-                    val target = jumpPageInput.toIntOrNull()
-                    if (target == null) {
-                        status = "请输入页码。"
-                        focusManager.clearFocus()
-                    } else requestPage(target)
-                },
-                onJumpPageFromButton = {
-                    val target = jumpPageInput.toIntOrNull()
-                    if (target == null) status = "请输入页码。" else requestPage(target)
-                },
-                onBackToTop = {
-                    focusManager.clearFocus()
-                    scope.launch { listState.animateScrollToItem(0) }
-                },
-            )
+            Column {
+                if (currentMainTab != MusicMetaMainTab.SETTINGS) {
+                    MainScreenBottomBar(
+                        hasPlaylist = playlist != null,
+                        inputMode = inputMode,
+                        pageItemCount = pageItemCount,
+                        pageCount = pageCount,
+                        currentPage = currentPage,
+                        pageSize = pageSize,
+                        jumpPageInput = jumpPageInput,
+                        jumpFieldFocused = jumpFieldFocused,
+                        busy = busy,
+                        status = status,
+                        onPageRequest = requestPage,
+                        onPageSizeChange = { count ->
+                            if (!busy && pageSize != count) {
+                                pageSize = count
+                                folderPreferences.edit().putInt("songs_per_page", count).apply()
+                                setCurrentPage(1)
+                                jumpPageInput = "1"
+                                selectedTrack = null
+                                musicSearchViewModel.clearResults()
+                                scope.launch { listState.scrollToItem(0) }
+                            }
+                        },
+                        onJumpPageInputChange = { jumpPageInput = it.filter(Char::isDigit).take(5) },
+                        onJumpFieldFocusChange = { jumpFieldFocused = it },
+                        onJumpPageFromIme = {
+                            val target = jumpPageInput.toIntOrNull()
+                            if (target == null) {
+                                status = "请输入页码。"
+                                focusManager.clearFocus()
+                            } else requestPage(target)
+                        },
+                        onJumpPageFromButton = {
+                            val target = jumpPageInput.toIntOrNull()
+                            if (target == null) status = "请输入页码。" else requestPage(target)
+                        },
+                        onBackToTop = {
+                            focusManager.clearFocus()
+                            scope.launch { listState.animateScrollToItem(0) }
+                        },
+                    )
+                }
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = currentMainTab == MusicMetaMainTab.PLAYLIST,
+                        onClick = { navigateMainTab(MusicMetaMainTab.PLAYLIST) },
+                        icon = { Text("♫") },
+                        label = { Text("歌单") },
+                    )
+                    NavigationBarItem(
+                        selected = currentMainTab == MusicMetaMainTab.LOCAL,
+                        onClick = { navigateMainTab(MusicMetaMainTab.LOCAL) },
+                        icon = { Text("♪") },
+                        label = { Text("本地") },
+                    )
+                    NavigationBarItem(
+                        selected = currentMainTab == MusicMetaMainTab.SETTINGS,
+                        onClick = { navigateMainTab(MusicMetaMainTab.SETTINGS) },
+                        icon = { SettingsGlyph() },
+                        label = { Text("设置") },
+                    )
+                }
+            }
         },
     ) { innerPadding ->
         Box(
@@ -2175,219 +2246,323 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(inputMode, busy) {
-                    var dragDistance = 0f
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, dragAmount ->
-                            dragDistance += dragAmount
-                            change.consume()
-                        },
-                        onDragEnd = {
-                            val modes = listOf("playlist", "liked", "search", "local")
-                            val currentIndex = modes.indexOf(inputMode)
-                            if (!busy && dragDistance < -72f && currentIndex in 0 until modes.lastIndex) {
-                                switchInputMode(modes[currentIndex + 1])
-                            } else if (!busy && dragDistance > 72f && currentIndex > 0) {
-                                switchInputMode(modes[currentIndex - 1])
-                            }
-                            dragDistance = 0f
-                        },
-                        onDragCancel = { dragDistance = 0f },
-                    )
-                },
-            contentPadding = PaddingValues(start = 18.dp, top = 12.dp, end = 18.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            playlistInputSections(
-                inputMode = inputMode,
-                busy = busy,
-                isSyncing = isSyncing,
-                manualSearchQuery = manualSearchQuery,
-                onManualSearchQueryChange = { manualSearchQuery = it },
-                playlistInput = playlistInput,
-                onPlaylistInputChange = setPlaylistInput,
-                onInputModeChange = switchInputMode,
-                onInteractionHelpClick = { showInteractionHelp = true },
-                onOpenProject = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/WuLinLee/MusicMeta"))
+        MainTabNavigationHost(
+            navController = tabNavController,
+            startDestination = appState.initialMainTabRoute,
+            modifier = Modifier.fillMaxSize(),
+            playlistContent = {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(inputMode, busy) {
+                        var dragDistance = 0f
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { change, dragAmount ->
+                                dragDistance += dragAmount
+                                change.consume()
+                            },
+                            onDragEnd = {
+                                val modes = listOf("playlist", "liked", "search")
+                                val currentIndex = modes.indexOf(inputMode)
+                                if (!busy && dragDistance < -72f && currentIndex in 0 until modes.lastIndex) {
+                                    switchInputMode(modes[currentIndex + 1])
+                                } else if (!busy && dragDistance > 72f && currentIndex > 0) {
+                                    switchInputMode(modes[currentIndex - 1])
+                                }
+                                dragDistance = 0f
+                            },
+                            onDragCancel = { dragDistance = 0f },
                         )
-                    }.onFailure {
-                        status = "无法打开 GitHub 项目主页，请检查浏览器是否可用。"
-                    }
-                },
-                onSearchSourceKeyword = searchSourceKeyword,
-                onSyncPlaylist = syncPlaylist,
-            )
-
-            if (manualSourceSearchActive) {
-                item(key = "direct-source-results") {
-                    ManualSourceSearchPanel(
-                        title = manualSearchQuery,
-                        isSearching = isSearchingFlac,
-                        results = flacResults,
-                        platform = flacPlatform,
-                        backend = sourceProvider,
-                        quality = selectedQuality,
-                        isResolvingUrl = isResolvingUrl,
-                        isDownloading = isDownloading,
-                        onPlatformChange = { value ->
-                            if (flacPlatform != value) {
-                                persistSourcePlatform(value)
-                                searchSourceKeyword()
-                            }
-                        },
-                        onQualityChange = setQuality,
-                        onDownload = { song -> downloadManualSearchResult(song) },
-                        onPlay = { song -> playPreview(song) },
-                        onCopy = { song -> copySongAndArtist(song.title, song.artist) },
-                        coverResolver = resolveSourceCoverUrl,
-                        previewingSourceKey = previewSong?.let(sourceSongKey),
-                        isPreviewPlaying = isPreviewPlaying,
-                        isPreviewLoading = isPreviewLoading,
-                    )
-                }
-            }
-
-            if (inputMode == "local") {
-                localMusicContent(
-                    visibleTracks = filteredLocalMusicTracks,
-                    currentPage = currentPage,
-                    pageSize = pageSize,
-                    filterText = localMusicFilter,
-                    isRestoringCaches = isRestoringCaches,
-                    isScanningLocalMusic = isScanningLocalMusic,
-                    sortDescription = localMusicSortMode.description,
-                    previewSong = previewSong,
-                    isPreviewPlaying = isPreviewPlaying,
-                    highlightedTrackUri = highlightedLocalTrackUri,
-                    onFilterChange = { value ->
-                        localMusicFilter = value
-                        setCurrentPage(1)
-                        jumpPageInput = "1"
                     },
-                    onScan = scanLocalMusic,
-                    onSortClick = {
-                        val nextMode = localMusicSortMode.next()
-                        localMusicSortMode = nextMode
-                        folderPreferences.edit().putString("local_music_sort_mode", nextMode.name).apply()
-                        setCurrentPage(1)
-                        jumpPageInput = "1"
-                        status = "本地音乐排序：" + nextMode.description
-                    },
-                    onPlayTrack = { track, visibleTracks ->
-                        val song = FlacSiteSong(
-                            track.uri.toString(),
-                            "local",
-                            track.title,
-                            track.artist,
-                            track.album,
-                            "",
-                            track.durationMs.toString(),
-                            track.coverUri,
-                        )
-                        highlightedLocalTrackUri = track.uri.toString()
-                        previewQueue = visibleTracks.map {
-                            FlacSiteSong(
-                                it.uri.toString(),
-                                "local",
-                                it.title,
-                                it.artist,
-                                it.album,
-                                "",
-                                it.durationMs.toString(),
-                                it.coverUri,
-                            )
-                        }
-                        previewCurrentTrack = null
-                        previewCurrentPlaylistId = null
-                        selectedTrack = null
-                        playPreview(song)
-                    },
-                    onQueueNext = { track, visibleTracks ->
-                        queueLocalTrackForNext(track, visibleTracks)
-                    },
-                    onCopyTrack = { title, artist ->
-                        copySongAndArtist(title, artist)
-                    },
-                )
-            } else {
-            val currentPlaylist = playlist
-            if (currentPlaylist != null) {
-                val pageOffset = (currentPage - 1) * pageSize
-                val currentCacheKey = pageCacheKey(inputMode, currentPlaylist.id.toString(), pageSize, currentPage)
-                val loadedPageTracks = currentPlaylist.tracks.drop(pageOffset).take(pageSize)
-                val requiredPageSize = minOf(pageSize, maxOf(0, currentPlaylist.totalTrackCount - pageOffset))
-                val pageTracks = if (filterText.isNotBlank()) {
-                    filteredKnownTracks.drop(pageOffset).take(pageSize)
-                } else if (loadedPageTracks.size >= requiredPageSize) {
-                    loadedPageTracks
-                } else {
-                    val batchTracks = pageCache[currentCacheKey].orEmpty()
-                    batchTracks.drop(pageOffset % 100).take(pageSize)
-                }
-                val visibleTracks = pageTracks
-
-                playlistTrackListContent(
-                    playlist = currentPlaylist,
-                    filterText = filterText,
-                    isFilteringTracks = isFilteringTracks,
-                    filteredCount = filteredKnownTracks.size,
-                    currentPage = currentPage,
-                    visibleTracks = visibleTracks,
-                    isLoadingPage = isLoadingPage,
-                    busy = busy,
-                    isPreviewPlaying = isPreviewPlaying,
-                    previewCurrentPlaylistId = previewCurrentPlaylistId,
-                    previewCurrentTrack = previewCurrentTrack,
-                    highlightedPlaylistMode = highlightedPlaylistMode,
-                    highlightedPlaylistTrackId = highlightedPlaylistTrackId,
+                contentPadding = PaddingValues(start = 18.dp, top = 12.dp, end = 18.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                playlistInputSections(
                     inputMode = inputMode,
-                    selectedTrackId = selectedTrack?.id,
-                    onFilterTextChange = {
-                        setFilterText(it)
-                        selectedTrack = null
-                        musicSearchViewModel.clearResults()
+                    busy = busy,
+                    isSyncing = isSyncing,
+                    manualSearchQuery = manualSearchQuery,
+                    onManualSearchQueryChange = { manualSearchQuery = it },
+                    playlistInput = playlistInput,
+                    onPlaylistInputChange = setPlaylistInput,
+                    onInputModeChange = switchInputMode,
+                    onInteractionHelpClick = { showInteractionHelp = true },
+                    onOpenProject = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/WuLinLee/MusicMeta"))
+                            )
+                        }.onFailure {
+                            status = "无法打开 GitHub 项目主页，请检查浏览器是否可用。"
+                        }
                     },
-                    onFindSource = { track -> searchTrackSource(track, false) },
-                    onFindAndPlay = { track -> searchTrackSource(track, true) },
-                    onQueueNext = { track -> queueTrackForNext(track) },
-                    onCopyTrack = { track -> copySongAndArtist(track.title, track.artists) },
-                    inlineSearchResultsContent = { _ ->
-                        InlineSourceResultsContent(
-                            isSearchingFlac = isSearchingFlac,
-                            selectedTrack = selectedTrack,
-                            flacResults = flacResults,
-                            sourceProvider = sourceProvider,
-                            flacPlatform = flacPlatform,
-                            selectedQuality = selectedQuality,
-                            isPreviewLoading = isPreviewLoading,
-                            isPreviewPlaying = isPreviewPlaying,
-                            previewingSourceKey = previewSong?.let(sourceSongKey),
+                    onSearchSourceKeyword = searchSourceKeyword,
+                    onSyncPlaylist = syncPlaylist,
+                )
+    
+                if (manualSourceSearchActive) {
+                    item(key = "direct-source-results") {
+                        ManualSourceSearchPanel(
+                            title = manualSearchQuery,
+                            isSearching = isSearchingFlac,
+                            results = flacResults,
+                            platform = flacPlatform,
+                            backend = sourceProvider,
+                            quality = selectedQuality,
                             isResolvingUrl = isResolvingUrl,
                             isDownloading = isDownloading,
-                            onPlatformChange = { platform ->
-                                persistSourcePlatform(platform)
-                                selectedTrack?.let { searchTrackSource(it, false) }
+                            onPlatformChange = { value ->
+                                if (flacPlatform != value) {
+                                    persistSourcePlatform(value)
+                                    searchSourceKeyword()
+                                }
                             },
-                            onQualityChange = { quality -> setQuality(quality) },
+                            onQualityChange = setQuality,
+                            onDownload = { song -> downloadManualSearchResult(song) },
                             onPlay = { song -> playPreview(song) },
                             onCopy = { song -> copySongAndArtist(song.title, song.artist) },
-                            onDownload = { song -> downloadManualSearchResult(song) },
                             coverResolver = resolveSourceCoverUrl,
+                            previewingSourceKey = previewSong?.let(sourceSongKey),
+                            isPreviewPlaying = isPreviewPlaying,
+                            isPreviewLoading = isPreviewLoading,
                         )
-                    },
-                )
-            } else {
-                if (inputMode != "search") playlistEmptyStateContent()
+                    }
+                }
+    
+                if (inputMode == "local") {
+                    localMusicContent(
+                        visibleTracks = filteredLocalMusicTracks,
+                        currentPage = currentPage,
+                        pageSize = pageSize,
+                        filterText = localMusicFilter,
+                        isRestoringCaches = isRestoringCaches,
+                        isScanningLocalMusic = isScanningLocalMusic,
+                        sortDescription = localMusicSortMode.description,
+                        previewSong = previewSong,
+                        isPreviewPlaying = isPreviewPlaying,
+                        highlightedTrackUri = highlightedLocalTrackUri,
+                        onFilterChange = { value ->
+                            localMusicFilter = value
+                            setCurrentPage(1)
+                            jumpPageInput = "1"
+                        },
+                        onScan = scanLocalMusic,
+                        onSortClick = {
+                            val nextMode = localMusicSortMode.next()
+                            localMusicSortMode = nextMode
+                            folderPreferences.edit().putString("local_music_sort_mode", nextMode.name).apply()
+                            setCurrentPage(1)
+                            jumpPageInput = "1"
+                            status = "本地音乐排序：" + nextMode.description
+                        },
+                        onPlayTrack = { track, visibleTracks ->
+                            val song = FlacSiteSong(
+                                track.uri.toString(),
+                                "local",
+                                track.title,
+                                track.artist,
+                                track.album,
+                                "",
+                                track.durationMs.toString(),
+                                track.coverUri,
+                            )
+                            highlightedLocalTrackUri = track.uri.toString()
+                            previewQueue = visibleTracks.map {
+                                FlacSiteSong(
+                                    it.uri.toString(),
+                                    "local",
+                                    it.title,
+                                    it.artist,
+                                    it.album,
+                                    "",
+                                    it.durationMs.toString(),
+                                    it.coverUri,
+                                )
+                            }
+                            previewCurrentTrack = null
+                            previewCurrentPlaylistId = null
+                            selectedTrack = null
+                            playPreview(song)
+                        },
+                        onQueueNext = { track, visibleTracks ->
+                            queueLocalTrackForNext(track, visibleTracks)
+                        },
+                        onCopyTrack = { title, artist ->
+                            copySongAndArtist(title, artist)
+                        },
+                    )
+                } else {
+                val currentPlaylist = playlist
+                if (currentPlaylist != null) {
+                    val pageOffset = (currentPage - 1) * pageSize
+                    val currentCacheKey = pageCacheKey(inputMode, currentPlaylist.id.toString(), pageSize, currentPage)
+                    val loadedPageTracks = currentPlaylist.tracks.drop(pageOffset).take(pageSize)
+                    val requiredPageSize = minOf(pageSize, maxOf(0, currentPlaylist.totalTrackCount - pageOffset))
+                    val pageTracks = if (filterText.isNotBlank()) {
+                        filteredKnownTracks.drop(pageOffset).take(pageSize)
+                    } else if (loadedPageTracks.size >= requiredPageSize) {
+                        loadedPageTracks
+                    } else {
+                        val batchTracks = pageCache[currentCacheKey].orEmpty()
+                        batchTracks.drop(pageOffset % 100).take(pageSize)
+                    }
+                    val visibleTracks = pageTracks
+    
+                    playlistTrackListContent(
+                        playlist = currentPlaylist,
+                        filterText = filterText,
+                        isFilteringTracks = isFilteringTracks,
+                        filteredCount = filteredKnownTracks.size,
+                        currentPage = currentPage,
+                        visibleTracks = visibleTracks,
+                        isLoadingPage = isLoadingPage,
+                        busy = busy,
+                        isPreviewPlaying = isPreviewPlaying,
+                        previewCurrentPlaylistId = previewCurrentPlaylistId,
+                        previewCurrentTrack = previewCurrentTrack,
+                        highlightedPlaylistMode = highlightedPlaylistMode,
+                        highlightedPlaylistTrackId = highlightedPlaylistTrackId,
+                        inputMode = inputMode,
+                        selectedTrackId = selectedTrack?.id,
+                        onFilterTextChange = {
+                            setFilterText(it)
+                            selectedTrack = null
+                            musicSearchViewModel.clearResults()
+                        },
+                        onFindSource = { track -> searchTrackSource(track, false) },
+                        onFindAndPlay = { track -> searchTrackSource(track, true) },
+                        onQueueNext = { track -> queueTrackForNext(track) },
+                        onCopyTrack = { track -> copySongAndArtist(track.title, track.artists) },
+                        inlineSearchResultsContent = { _ ->
+                            InlineSourceResultsContent(
+                                isSearchingFlac = isSearchingFlac,
+                                selectedTrack = selectedTrack,
+                                flacResults = flacResults,
+                                sourceProvider = sourceProvider,
+                                flacPlatform = flacPlatform,
+                                selectedQuality = selectedQuality,
+                                isPreviewLoading = isPreviewLoading,
+                                isPreviewPlaying = isPreviewPlaying,
+                                previewingSourceKey = previewSong?.let(sourceSongKey),
+                                isResolvingUrl = isResolvingUrl,
+                                isDownloading = isDownloading,
+                                onPlatformChange = { platform ->
+                                    persistSourcePlatform(platform)
+                                    selectedTrack?.let { searchTrackSource(it, false) }
+                                },
+                                onQualityChange = { quality -> setQuality(quality) },
+                                onPlay = { song -> playPreview(song) },
+                                onCopy = { song -> copySongAndArtist(song.title, song.artist) },
+                                onDownload = { song -> downloadManualSearchResult(song) },
+                                coverResolver = resolveSourceCoverUrl,
+                            )
+                        },
+                    )
+                } else {
+                    if (inputMode != "search") playlistEmptyStateContent()
+                }
+                }
             }
-            }
-        }
+    
+    
+            },
+            localContent = {
+                LazyColumn(
+                    state = localListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 18.dp, top = 12.dp, end = 18.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                                if (inputMode == "local") {
+                                    localMusicContent(
+                                        visibleTracks = filteredLocalMusicTracks,
+                                        currentPage = currentPage,
+                                        pageSize = pageSize,
+                                        filterText = localMusicFilter,
+                                        isRestoringCaches = isRestoringCaches,
+                                        isScanningLocalMusic = isScanningLocalMusic,
+                                        sortDescription = localMusicSortMode.description,
+                                        previewSong = previewSong,
+                                        isPreviewPlaying = isPreviewPlaying,
+                                        highlightedTrackUri = highlightedLocalTrackUri,
+                                        onFilterChange = { value ->
+                                            localMusicFilter = value
+                                            setCurrentPage(1)
+                                            jumpPageInput = "1"
+                                        },
+                                        onScan = scanLocalMusic,
+                                        onSortClick = {
+                                            val nextMode = localMusicSortMode.next()
+                                            localMusicSortMode = nextMode
+                                            folderPreferences.edit().putString("local_music_sort_mode", nextMode.name).apply()
+                                            setCurrentPage(1)
+                                            jumpPageInput = "1"
+                                            status = "本地音乐排序：" + nextMode.description
+                                        },
+                                        onPlayTrack = { track, visibleTracks ->
+                                            val song = FlacSiteSong(
+                                                track.uri.toString(),
+                                                "local",
+                                                track.title,
+                                                track.artist,
+                                                track.album,
+                                                "",
+                                                track.durationMs.toString(),
+                                                track.coverUri,
+                                            )
+                                            highlightedLocalTrackUri = track.uri.toString()
+                                            previewQueue = visibleTracks.map {
+                                                FlacSiteSong(
+                                                    it.uri.toString(),
+                                                    "local",
+                                                    it.title,
+                                                    it.artist,
+                                                    it.album,
+                                                    "",
+                                                    it.durationMs.toString(),
+                                                    it.coverUri,
+                                                )
+                                            }
+                                            previewCurrentTrack = null
+                                            previewCurrentPlaylistId = null
+                                            selectedTrack = null
+                                            playPreview(song)
+                                        },
+                                        onQueueNext = { track, visibleTracks ->
+                                            queueLocalTrackForNext(track, visibleTracks)
+                                        },
+                                        onCopyTrack = { title, artist ->
+                                            copySongAndArtist(title, artist)
+                                        },
+                                    )
+                    
+                                }
+                    
+                }
+            },
+            settingsContent = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 18.dp, top = 18.dp, end = 18.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(key = "settings-home") {
+                        MainSettingsHome(
+                            errorClassCount = errorReports.size,
+                            errorOccurrences = errorReports.sumOf { it.count },
+                            recentOperationCount = RecentOperationTrace.snapshot().size,
+                            statusMessage = status,
+                            onOpenDownloadSettings = { showDownloadSettings = true },
+                            onClearCache = { showClearCacheConfirm = true },
+                            onOpenGuide = { showInteractionHelp = true },
+                            onOpenDownloadSite = openDownloadSiteSessionPage,
+                            onCopyDiagnostics = copyErrorReport,
+                        )
+                    }
+                }
+            },
+        )
 
         if (previewSong != null &&
             !fallbackMiniPlayerDismissedForSession &&

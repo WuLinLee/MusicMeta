@@ -16,6 +16,10 @@ import kotlinx.coroutines.Job
 internal class MusicMetaAppState(context: Context) {
     private val preferences = context.getSharedPreferences("music_meta_settings", Context.MODE_PRIVATE)
 
+    val initialMainTabRoute: String = if (preferences.getString("input_mode", "playlist") == "local") "local" else "playlist"
+    val lastPlaylistInputMode: MutableState<String> = mutableStateOf(
+        preferences.getString("input_mode", "playlist")?.takeIf { it in setOf("playlist", "liked", "search") } ?: "playlist",
+    )
     val destinationTreeUri: MutableState<Uri?> = mutableStateOf(loadSavedDestination(context))
     val activeDownloadDestinationName: MutableState<String> = mutableStateOf(
         destinationTreeUri.value?.let { uri ->
