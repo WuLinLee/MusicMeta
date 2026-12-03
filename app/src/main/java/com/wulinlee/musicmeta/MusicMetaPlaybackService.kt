@@ -23,11 +23,11 @@ import com.google.common.util.concurrent.ListenableFuture
 import java.net.URI
 
 /**
- * Parallel Media3 playback engine for the Phase 2 migration.
+ * The single playback owner for MusicMeta.
  *
- * Until the MediaController UI integration PR, AndroidPreviewPlayer remains the app's default
- * runtime implementation and MediaPlaybackService remains the existing notification service.
- * This Service is only started by an explicit Media3 SessionToken connection or app command.
+ * This Service exclusively owns the app's ExoPlayer and MediaSession. UI and floating-overlay
+ * controls connect through MediaController; no Activity, Compose destination or overlay owns
+ * a second Player or playback clock.
  */
 class MusicMetaPlaybackService : MediaSessionService() {
     companion object {
