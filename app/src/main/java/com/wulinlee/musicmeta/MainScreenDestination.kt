@@ -164,7 +164,7 @@ private const val FLAC_SITE_HOME = "https://flac.music.hi.cn/"
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel, musicSearchViewModel: MusicSearchViewModel, downloadViewModel: DownloadViewModel, previewPlayerFactory: PreviewPlayerFactory) {
+internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel, musicSearchViewModel: MusicSearchViewModel, downloadViewModel: DownloadViewModel, previewPlayerFactory: PreviewPlayerFactory, appState: MusicMetaAppState, playbackScope: kotlinx.coroutines.CoroutineScope) {
     val context = LocalContext.current
     val localMusicUiState by localMusicViewModel.state.collectAsState()
     val localMusicTracks = localMusicUiState.tracks
@@ -237,7 +237,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             editor.apply()
         }
     }
-    var destinationTreeUri by remember { mutableStateOf(loadSavedDestination(context)) }
+    var destinationTreeUri by appState.destinationTreeUri
     val metadataProvider = remember { MetadataProvider() }
     val flacProvider = remember { FlacMusicProvider() }
     val downloadUrlRepository = remember(flacProvider) { DownloadUrlRepository(flacProvider) }
@@ -315,8 +315,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         setCurrentPage(1)
         jumpPageInput = "1"
     }
-    var status by remember { mutableStateOf("输入公开歌单 ID 或链接开始。无需登录网易云账号。") }
-    var errorReports by remember { mutableStateOf<List<ErrorReportSummary>>(emptyList()) }
+    var status by appState.status
+    var errorReports by appState.errorReports
     val captureError: (String, Throwable) -> Unit = { stage, error ->
         if (!isUserInitiatedCancellation(error)) {
             errorReports = addErrorReportSummary(errorReports, stage, error)
@@ -427,35 +427,13 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         verificationPageLoaded = false
         verificationOpen = true
     }
-    var floatingOverlayEnabled by remember { mutableStateOf(folderPreferences.getBoolean("floating_overlay_enabled", Settings.canDrawOverlays(context))) }
-    var floatingOverlayDismissedForSession by remember { mutableStateOf(false) }
-    var floatingLyricsExpandedByDefault by remember {
-        mutableStateOf(folderPreferences.getBoolean("floating_lyrics_expanded_by_default", true))
-    }
-    var floatingLyricsTranslatedByDefault by remember {
-        mutableStateOf(folderPreferences.getBoolean("floating_lyrics_translated_by_default", true))
-    }
-    var floatingLyricsFontSizeSp by remember(folderPreferences) {
-        val preferenceKey = "floating_lyrics_font_size_sp"
-        val migrationKey = "floating_lyrics_font_default_migrated_v147"
-        val migrationComplete = folderPreferences.getBoolean(migrationKey, false)
-        val storedSize = if (folderPreferences.contains(preferenceKey)) {
-            folderPreferences.getFloat(preferenceKey, DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP)
-        } else null
-        val initialSize = floatingLyricsFontSizeAfterDefaultMigration(storedSize, migrationComplete)
-        if (!migrationComplete) {
-            val editor = folderPreferences.edit()
-                .putBoolean(migrationKey, true)
-                .putBoolean("floating_lyrics_font_default_migrated_v137", true)
-            if (storedSize == null || storedSize == PREVIOUS_DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP) {
-                editor.putFloat(preferenceKey, initialSize)
-            }
-            editor.apply()
-        }
-        mutableStateOf(initialSize)
-    }
+    var floatingOverlayEnabled by appState.floatingOverlayEnabled
+    var floatingOverlayDismissedForSession by appState.floatingOverlayDismissedForSession
+    var floatingLyricsExpandedByDefault by appState.floatingLyricsExpandedByDefault
+    var floatingLyricsTranslatedByDefault by appState.floatingLyricsTranslatedByDefault
+    var floatingLyricsFontSizeSp by appState.floatingLyricsFontSizeSp
     var showInteractionHelp by remember { mutableStateOf(false) }
-    var playbackMode by remember { mutableStateOf(folderPreferences.getInt("playback_mode", 0).coerceIn(0, 2)) }
+    var playbackMode by appState.playbackMode
     val cyclePlaybackMode: () -> Unit = {
         playbackMode = (playbackMode + 1) % 3
         folderPreferences.edit().putInt("playback_mode", playbackMode).apply()
@@ -473,34 +451,34 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var recentPlaylistPositions by remember { mutableStateOf<Map<String, List<Int>>>(emptyMap()) }
     var localMusicFilter by remember { mutableStateOf("") }
     var localMusicFolderUri by remember { mutableStateOf(folderPreferences.getString("local_music_tree_uri", null)?.let(Uri::parse)) }
-    var previewSong by remember { mutableStateOf<FlacSiteSong?>(null) }
-    var previewCurrentTrack by remember { mutableStateOf<MusicTrack?>(null) }
-    var previewCurrentPlaylistId by remember { mutableStateOf<Long?>(null) }
-    var previewNavigationHandler by remember { mutableStateOf<((Int, Boolean) -> Unit)?>(null) }
-    var previewQueue by remember { mutableStateOf<List<FlacSiteSong>>(emptyList()) }
-    var queuedNextPreview by remember { mutableStateOf<FlacSiteSong?>(null) }
-    var queuedNextTrack by remember { mutableStateOf<MusicTrack?>(null) }
-    var queuedNextPlaylistId by remember { mutableStateOf<Long?>(null) }
-    var queuedNextMode by remember { mutableStateOf<String?>(null) }
-    var previewCoverUrl by remember { mutableStateOf("") }
-    var previewLyrics by remember { mutableStateOf("") }
-    var previewTranslatedLyrics by remember { mutableStateOf("") }
-    var isPreviewLoading by remember { mutableStateOf(false) }
-    var isPreviewPlaying by remember { mutableStateOf(false) }
-    var mediaCurrentLyric by remember { mutableStateOf("") }
-    var isPreviewLyricsLoading by remember { mutableStateOf(false) }
-    var showPreviewDetails by remember { mutableStateOf(floatingLyricsExpandedByDefault) }
-    var showTranslatedPreviewLyric by remember { mutableStateOf(floatingLyricsTranslatedByDefault) }
-    var previewPositionMs by remember { mutableStateOf(0) }
-    var previewDurationMs by remember { mutableStateOf(0) }
-    var miniPlayerOffset by remember { mutableStateOf(Offset.Zero) }
-    var fallbackMiniPlayerDismissedForSession by remember { mutableStateOf(false) }
-    val previewPlayer = remember { mutableStateOf<PreviewPlayer?>(null) }
-    val playPreviewRef = remember { mutableStateOf<(FlacSiteSong) -> Unit>({}) }
-    var previewPlaybackGeneration by remember { mutableStateOf(0L) }
-    var previewUrlRetryAttemptedSongKey by remember { mutableStateOf<String?>(null) }
-    var previewResolveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var adjacentPreviewSearchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var previewSong by appState.previewSong
+    var previewCurrentTrack by appState.previewCurrentTrack
+    var previewCurrentPlaylistId by appState.previewCurrentPlaylistId
+    var previewNavigationHandler by appState.previewNavigationHandler
+    var previewQueue by appState.previewQueue
+    var queuedNextPreview by appState.queuedNextPreview
+    var queuedNextTrack by appState.queuedNextTrack
+    var queuedNextPlaylistId by appState.queuedNextPlaylistId
+    var queuedNextMode by appState.queuedNextMode
+    var previewCoverUrl by appState.previewCoverUrl
+    var previewLyrics by appState.previewLyrics
+    var previewTranslatedLyrics by appState.previewTranslatedLyrics
+    var isPreviewLoading by appState.isPreviewLoading
+    var isPreviewPlaying by appState.isPreviewPlaying
+    var mediaCurrentLyric by appState.mediaCurrentLyric
+    var isPreviewLyricsLoading by appState.isPreviewLyricsLoading
+    var showPreviewDetails by appState.showPreviewDetails
+    var showTranslatedPreviewLyric by appState.showTranslatedPreviewLyric
+    var previewPositionMs by appState.previewPositionMs
+    var previewDurationMs by appState.previewDurationMs
+    var miniPlayerOffset by appState.miniPlayerOffset
+    var fallbackMiniPlayerDismissedForSession by appState.fallbackMiniPlayerDismissedForSession
+    val previewPlayer = appState.previewPlayer
+    val playPreviewRef = appState.playPreviewRef
+    var previewPlaybackGeneration by appState.previewPlaybackGeneration
+    var previewUrlRetryAttemptedSongKey by appState.previewUrlRetryAttemptedSongKey
+    var previewResolveJob by appState.previewResolveJob
+    var adjacentPreviewSearchJob by appState.adjacentPreviewSearchJob
 
     LaunchedEffect(folderPreferences) {
         try {
@@ -650,25 +628,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            runCatching { previewPlayer.value?.release() }
-            previewPlayer.value = null
-        }
-    }
-
-    val mediaNotificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (!granted) {
-            Toast.makeText(
-                context,
-                "未授予通知权限时，部分手机可能不在下拉通知栏显示播放卡片；可在系统设置中为音笺开启通知。",
-                Toast.LENGTH_LONG,
-            ).show()
-        }
-    }
-
     val destinationPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
@@ -695,9 +654,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         } ?: "下载/-07-MusicMeta（默认）"
     }
 
-    var activeDownloadDestinationName by remember {
-        mutableStateOf(destinationFolderName)
-    }
+    var activeDownloadDestinationName by appState.activeDownloadDestinationName
 
     LaunchedEffect(downloadUiState.progressMessage) {
         downloadUiState.progressMessage?.let { status = it }
@@ -1100,7 +1057,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             var traceService = if (song.platform == "local") "本地文件" else if (song.platform.startsWith("gd:")) "GD Studio" else "hi.cn"
             val tracePlatform = if (song.platform == "local") "local" else song.platform.removePrefix("gd:").ifBlank { flacPlatform }
             val traceSourceType = if (song.platform == "local") "本地文件" else "在线试听流"
-            previewResolveJob = scope.launch {
+            previewResolveJob = playbackScope.launch {
                 var newPlayer: PreviewPlayer? = null
                 try {
                     val cookie = if (song.platform == "local") null else readFlacSiteCookieHeader()
@@ -1287,7 +1244,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             status = "试听流读取失败，正在刷新直链并自动重试一次……"
                             runCatching { failed.release() }
                             if (previewPlayer.value === failed) previewPlayer.value = null
-                            scope.launch {
+                            playbackScope.launch {
                                 try {
                                     downloadUrlRepository.invalidateDownloadUrl(
                                         song, PREVIEW_AUDIO_FORMAT, PREVIEW_AUDIO_BITRATE,
@@ -1323,7 +1280,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             isLocalFile = song.platform == "local",
                             retryCount = retryCount,
                         )
-                        scope.launch {
+                        playbackScope.launch {
                             val probeResult = if (shouldProbe) {
                                 val probeStartedAt = RecentOperationTrace.start()
                                 withContext(Dispatchers.IO) {
@@ -1363,7 +1320,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     previewPlayer.value = player
                     player.prepareAsync()
 
-                    if (song.platform != "local") scope.launch {
+                    if (song.platform != "local") playbackScope.launch {
                         val cover = withContext(Dispatchers.IO) { resolveSourceCoverUrl(artworkSong) }
                         if (playbackGeneration == previewPlaybackGeneration &&
                             previewSong?.let(sourceSongKey) == songKey && cover.isNotBlank()
@@ -1371,7 +1328,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             previewCoverUrl = cover
                         }
                     }
-                    scope.launch {
+                    playbackScope.launch {
                         val lyrics = withContext(Dispatchers.IO) {
                             val nativeNetEaseId = if (song.platform == "wyy") {
                                 song.id.toLongOrNull()?.takeIf { it > 0L } ?: 0L
@@ -1450,7 +1407,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     }
 
     SideEffect {
-        FloatingMiniPlayerBridge.onCommand = { command, seekPosition ->
+        appState.floatingMiniPlayerCommandHandler.value = { command, seekPosition ->
             when (command) {
                 FloatingMiniPlayerService.COMMAND_CLOSE_OVERLAY -> {
                     floatingOverlayDismissedForSession = true
@@ -1532,171 +1489,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { FloatingMiniPlayerBridge.onCommand = null }
-    }
-
-    LaunchedEffect(
-        floatingOverlayEnabled,
-        floatingOverlayDismissedForSession,
-        previewSong?.platform,
-        previewSong?.id,
-        previewCoverUrl,
-        previewLyrics,
-        previewTranslatedLyrics,
-        previewDurationMs,
-        previewCurrentTrack?.id,
-        previewCurrentPlaylistId,
-        likedPlaylist?.id,
-        playbackMode,
-        isPreviewPlaying,
-        isPreviewLoading,
-        showPreviewDetails,
-        showTranslatedPreviewLyric,
-        floatingLyricsFontSizeSp,
-    ) {
-        val song = previewSong
-        if (floatingOverlayEnabled && !floatingOverlayDismissedForSession && song != null && Settings.canDrawOverlays(context)) {
-            FloatingMiniPlayerService.showOrUpdate(
-                context = context,
-                coverUrl = previewCoverUrl.ifBlank { song.coverUrl },
-                title = song.title,
-                artist = song.artist,
-                originalLyrics = previewLyrics,
-                translatedLyrics = previewTranslatedLyrics,
-                durationMs = previewDurationMs,
-                positionMs = previewPositionMs,
-                isPlaying = isPreviewPlaying,
-                isLoading = isPreviewLoading,
-                expanded = showPreviewDetails,
-                showTranslation = showTranslatedPreviewLyric,
-                lyricsFontSizeSp = floatingLyricsFontSizeSp,
-                playbackMode = playbackMode,
-                openMode = when {
-                    song.platform == "local" -> "local"
-                    previewCurrentPlaylistId != null && likedPlaylist?.id == previewCurrentPlaylistId -> "liked"
-                    previewCurrentPlaylistId != null -> "playlist"
-                    else -> "search"
-                },
-                openTrackId = if (song.platform == "local") song.id else previewCurrentTrack?.id?.toString().orEmpty(),
-                openPlaylistId = previewCurrentPlaylistId ?: 0L,
-            )
-        } else {
-            FloatingMiniPlayerService.stop(context)
-        }
-    }
-
-    LaunchedEffect(floatingOverlayEnabled, previewSong?.id, previewPositionMs) {
-        val song = previewSong
-        if (floatingOverlayEnabled && !floatingOverlayDismissedForSession && song != null && Settings.canDrawOverlays(context)) {
-            // Progress uses a lightweight service action, not a foreground-service restart.
-            FloatingMiniPlayerService.updatePosition(context, previewPositionMs)
-        }
-    }
-
-    LaunchedEffect(
-        previewSong?.id,
-        previewPositionMs,
-        previewLyrics,
-        previewTranslatedLyrics,
-        showTranslatedPreviewLyric,
-    ) {
-        val song = previewSong
-        if (song == null) {
-            mediaCurrentLyric = ""
-        } else {
-            val showingTranslation = showTranslatedPreviewLyric && previewTranslatedLyrics.isNotBlank()
-            val activeLyrics = if (showingTranslation) previewTranslatedLyrics else previewLyrics
-            val currentLine = currentLyricLine(
-                activeLyrics = activeLyrics,
-                originalLyrics = previewLyrics,
-                positionMs = previewPositionMs + 180,
-                isTranslation = showingTranslation,
-            )
-            if (mediaCurrentLyric != currentLine) mediaCurrentLyric = currentLine
-        }
-    }
-
-    // The notification and lock-screen session mirror the same in-app player state.
-    // Lyric changes stay in the in-app / floating lyrics UI and do not rebuild the system card.
-    LaunchedEffect(
-        previewSong?.id,
-        previewSong?.title,
-        previewSong?.artist,
-        previewCoverUrl,
-        previewDurationMs,
-        isPreviewPlaying,
-        isPreviewLoading,
-        floatingOverlayEnabled,
-        playbackMode,
-    ) {
-        val song = previewSong
-        if (song == null) {
-            MediaPlaybackService.stop(context)
-        } else {
-            MediaPlaybackService.update(
-                context = context,
-                title = song.title,
-                artist = song.artist,
-                coverUri = previewCoverUrl.ifBlank { song.coverUrl },
-                durationMs = previewDurationMs,
-                positionMs = previewPositionMs,
-                isPlaying = isPreviewPlaying,
-                isLoading = isPreviewLoading,
-                overlayEnabled = floatingOverlayEnabled,
-                playbackMode = playbackMode,
-            )
-        }
-    }
-
-    LaunchedEffect(previewSong?.id, previewPositionMs, previewDurationMs) {
-        if (previewSong != null) {
-            MediaPlaybackService.updatePosition(context, previewPositionMs, previewDurationMs)
-        }
-    }
-
-    LaunchedEffect(previewSong?.id) {
-        if (previewSong != null &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                context,
-                android.Manifest.permission.POST_NOTIFICATIONS,
-            ) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            !folderPreferences.getBoolean("media_notification_permission_requested", false)
-        ) {
-            folderPreferences.edit().putBoolean("media_notification_permission_requested", true).apply()
-            mediaNotificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    LaunchedEffect(floatingOverlayEnabled) {
-        // Explicit global off/on toggles restore an overlay dismissed from media controls.
-        floatingOverlayDismissedForSession = false
-        if (floatingOverlayEnabled && !Settings.canDrawOverlays(context)) {
-            // Keep the preference: granting the permission again should restore the overlay.
-            floatingOverlayEnabled = false
-        }
-    }
-
-    LaunchedEffect(previewSong?.platform, previewSong?.id, floatingOverlayEnabled) {
-        fallbackMiniPlayerDismissedForSession = false
-    }
     val playAdjacentPreview: (Int) -> Unit = { direction ->
         previewNavigationHandler?.invoke(direction, false)
-    }
-
-    LaunchedEffect(previewSong, isPreviewPlaying) {
-        while (isPreviewPlaying) {
-            val player = previewPlayer.value
-            if (player != null) {
-                runCatching {
-                    val duration = player.duration
-                    if (duration > 0) previewDurationMs = duration
-                    previewPositionMs = player.currentPosition.coerceAtLeast(0)
-                }
-            }
-            delay(250)
-        }
     }
 
     val downloadManualSearchResult: (FlacSiteSong) -> Unit = { song ->
@@ -1901,7 +1695,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             adjacentPreviewSearchJob?.cancel()
                             musicSearchViewModel.clearResults()
                             status = "正在为《${targetTrack.title}》查找匹配音源……"
-                            adjacentPreviewSearchJob = scope.launch {
+                            adjacentPreviewSearchJob = playbackScope.launch {
                                 delay(250)
                                 try {
                                     val cookie = readFlacSiteCookieHeader()
@@ -1968,7 +1762,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             previewResolveJob?.cancel()
                             previewResolveJob = null
                             status = "正在读取歌单中的下一首曲目……"
-                            scope.launch {
+                            playbackScope.launch {
                                 try {
                                     val batchOffset = (targetPosition / 100) * 100
                                     val batchLimit = minOf(100, currentPlaylist.totalTrackCount - batchOffset)
@@ -3426,7 +3220,7 @@ private fun metadataTrackForSource(song: FlacSiteSong): MusicTrack {
     )
 }
 
-private fun loadSavedDestination(context: Context): Uri? {
+internal fun loadSavedDestination(context: Context): Uri? {
     val preferences = context.getSharedPreferences("music_meta_settings", Context.MODE_PRIVATE)
     val raw = preferences.getString("destination_tree_uri", null) ?: return null
     val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
