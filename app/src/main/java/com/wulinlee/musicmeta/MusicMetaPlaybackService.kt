@@ -49,7 +49,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
             SessionToken(context, ComponentName(context, MusicMetaPlaybackService::class.java))
 
         /** Bundle format used by the future app-owned MediaController connection. */
-        fun toBundle(item: Media3PlaybackItem): Bundle = Bundle().apply {
+        internal fun toBundle(item: Media3PlaybackItem): Bundle = Bundle().apply {
             putString(EXTRA_URI, item.uri.toString())
             putString(EXTRA_MEDIA_ID, item.mediaId)
             putString(EXTRA_SOURCE_KEY, item.sourceKey)
@@ -93,13 +93,30 @@ class MusicMetaPlaybackService : MediaSessionService() {
             }
         })
 
-        val toggleButton = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-            .setCustomIconResId(R.drawable.lucide_toggle_right)
-            .setDisplayName("切换悬浮窗")
-            .setSessionCommand(toggleOverlayCommand)
-            .setEnabled(true)
-            .setSlots(CommandButton.SLOT_OVERFLOW)
-            .build()
+        val mediaButtons = listOf(
+            CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+                .setDisplayName("上一首")
+                .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                .setSlots(CommandButton.SLOT_BACK)
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_PLAY)
+                .setDisplayName("播放 / 暂停")
+                .setPlayerCommand(Player.COMMAND_PLAY_PAUSE)
+                .setSlots(CommandButton.SLOT_CENTRAL)
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_NEXT)
+                .setDisplayName("下一首")
+                .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .setSlots(CommandButton.SLOT_FORWARD)
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(R.drawable.lucide_toggle_right)
+                .setDisplayName("切换悬浮窗")
+                .setSessionCommand(toggleOverlayCommand)
+                .setEnabled(true)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build(),
+        )
         val sessionActivity = PendingIntent.getActivity(
             this,
             2106,
@@ -109,17 +126,19 @@ class MusicMetaPlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, MusicMetaQueueAwarePlayer(exoPlayer, queueCoordinator))
             .setId("MusicMetaMedia3Session")
             .setSessionActivity(sessionActivity)
-            .setMediaButtonPreferences(listOf(toggleButton))
+            .setMediaButtonPreferences(mediaButtons)
             .setCallback(object : MediaSession.Callback {
                 override fun onConnect(
                     mediaSession: MediaSession,
                     controller: MediaSession.ControllerInfo,
                 ): MediaSession.ConnectionResult {
-                    val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                    val commandBuilder = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                         .buildUpon()
                         .add(toggleOverlayCommand)
-                        .add(playQueueCommand)
-                        .build()
+                    if (controller.uid == android.os.Process.myUid()) {
+                        commandBuilder.add(playQueueCommand)
+                    }
+                    val commands = commandBuilder.build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(mediaSession)
                         .setAvailableSessionCommands(commands)
                         .build()
