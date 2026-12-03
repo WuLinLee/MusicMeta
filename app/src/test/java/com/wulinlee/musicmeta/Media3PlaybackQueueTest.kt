@@ -1,0 +1,70 @@
+package com.wulinlee.musicmeta
+
+import android.net.Uri
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+class Media3PlaybackQueueTest {
+    private fun item(
+        index: Int,
+        sourceKey: String = "source:$index",
+        playlistTrackId: Long? = null,
+    ) = Media3PlaybackItem(
+        mediaId = "media:$index",
+        uri = Uri.parse("https://media.example/$index.flac"),
+        sourceKey = sourceKey,
+        title = "Track $index",
+        artist = "Artist",
+        playlistMode = playlistTrackId?.let { "playlist" },
+        playlistId = playlistTrackId?.let { 77L },
+        trackId = playlistTrackId,
+    )
+
+    @Test
+    fun sequentialQueueUsesOriginalOrder() {
+        val queue = Media3PlaybackQueueCoordinator(Random(1))
+        queue.setQueue((0..3).map { item(it) }, startIndex = 1)
+        assertEquals(2, queue.nextIndex())
+        assertEquals(0, queue.previousIndex())
+        assertFalse(queue.shuffleEnabled)
+    }
+
+    @Test
+    fun shuffleCandidatesExcludeCurrentAndRecentlyPlayedPositions() {
+        val queue = Media3PlaybackQueueCoordinator(Random(2))
+        queue.setQueue((0..4).map { item(it) }, startIndex = 0)
+        queue.onMediaItemTransition(2)
+        assertEquals(listOf(1, 3, 4), queue.shuffleCandidateIndices())
+    }
+
+    @Test
+    fun shuffleCandidatesAlsoExcludeKnownRecentTrackKeys() {
+        val queue = Media3PlaybackQueueCoordinator(Random(3))
+        queue.setQueue(
+            listOf(item(0), item(1, "same-track"), item(2), item(3, "same-track")),
+            startIndex = 0,
+        )
+        queue.onMediaItemTransition(1)
+        assertEquals(listOf(2), queue.shuffleCandidateIndices())
+    }
+
+    @Test
+    fun recentHistoryFallsBackWhenEveryAlternativeIsRecent() {
+        val queue = Media3PlaybackQueueCoordinator(Random(4))
+        queue.setQueue((0..2).map { item(it) }, startIndex = 0)
+        queue.onMediaItemTransition(1)
+        queue.onMediaItemTransition(2)
+        assertEquals(listOf(0, 1), queue.shuffleCandidateIndices())
+    }
+
+    @Test
+    fun queueRetainsPlaylistIdentityAndDoesNotCreateAnExtraNextItem() {
+        val queue = Media3PlaybackQueueCoordinator(Random(5))
+        queue.setQueue(listOf(item(10, playlistTrackId = 12L)), startIndex = 0)
+        assertTrue(queue.currentIndex == 0)
+        assertEquals(null, queue.nextIndex())
+    }
+}
