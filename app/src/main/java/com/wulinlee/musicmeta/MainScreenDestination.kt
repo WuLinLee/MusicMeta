@@ -1406,6 +1406,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         playPreviewRef.value = playPreview
     }
 
+    DisposableEffect(appState) {
+        onDispose { appState.floatingMiniPlayerCommandHandler.value = null }
+    }
+
     SideEffect {
         appState.floatingMiniPlayerCommandHandler.value = { command, seekPosition ->
             when (command) {
