@@ -41,6 +41,7 @@ internal fun MusicMetaAppStateEffects(
     val showTranslatedPreviewLyric by appState.showTranslatedPreviewLyric
     val previewPositionMs by appState.previewPositionMs
     val previewDurationMs by appState.previewDurationMs
+    val previewPlaybackGeneration by appState.previewPlaybackGeneration
 
     // Retire any notification left by the legacy MediaSessionCompat service after upgrade.
     LaunchedEffect(Unit) {
@@ -60,6 +61,7 @@ internal fun MusicMetaAppStateEffects(
         floatingOverlayDismissedForSession,
         previewSong?.platform,
         previewSong?.id,
+        previewPlaybackGeneration,
         previewCoverUrl,
         previewLyrics,
         previewTranslatedLyrics,
@@ -78,7 +80,13 @@ internal fun MusicMetaAppStateEffects(
         if (floatingOverlayEnabled && !floatingOverlayDismissedForSession && song != null && Settings.canDrawOverlays(context)) {
             FloatingMiniPlayerService.showOrUpdate(
                 context = context,
-                mediaId = song.platform + ":" + song.id,
+                mediaId = floatingPlaybackInstanceId(
+                    mediaId = floatingPlaybackInstanceId(
+                    mediaId = song.platform + ":" + song.id,
+                    playbackGeneration = previewPlaybackGeneration,
+                ),
+                    playbackGeneration = previewPlaybackGeneration,
+                ),
                 coverUrl = previewCoverUrl.ifBlank { song.coverUrl },
                 title = song.title,
                 artist = song.artist,
@@ -106,7 +114,13 @@ internal fun MusicMetaAppStateEffects(
         }
     }
 
-    LaunchedEffect(floatingOverlayEnabled, previewSong?.platform, previewSong?.id, previewPositionMs) {
+    LaunchedEffect(
+        floatingOverlayEnabled,
+        previewSong?.platform,
+        previewSong?.id,
+        previewPlaybackGeneration,
+        previewPositionMs,
+    ) {
         val song = previewSong
         if (floatingOverlayEnabled && !floatingOverlayDismissedForSession && song != null && Settings.canDrawOverlays(context)) {
             FloatingMiniPlayerService.updatePosition(
