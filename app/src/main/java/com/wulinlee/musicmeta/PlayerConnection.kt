@@ -31,6 +31,12 @@ internal data class PlayerConnectionSnapshot(
     val mediaId: String? = null,
     val title: String = "",
     val artist: String = "",
+    val album: String = "",
+    val coverUrl: String = "",
+    val sourceKey: String? = null,
+    val playlistMode: String? = null,
+    val playlistId: Long? = null,
+    val trackId: Long? = null,
     val playbackState: Int = Player.STATE_IDLE,
     val isPlaying: Boolean = false,
     val isLoading: Boolean = false,
@@ -245,12 +251,21 @@ internal class PlayerConnection(context: Context) {
     private fun publishSnapshot(player: MediaController?) {
         if (player == null || _controller.value !== player) return
         val duration = player.duration.takeUnless { it == C.TIME_UNSET || it < 0L } ?: 0L
+        val metadata = player.currentMediaItem?.mediaMetadata
+        val extras = metadata?.extras ?: Bundle.EMPTY
         val current = _snapshot.value
         _snapshot.value = current.copy(
             isConnected = player.isConnected,
             mediaId = player.currentMediaItem?.mediaId,
-            title = player.mediaMetadata.title?.toString().orEmpty(),
-            artist = player.mediaMetadata.artist?.toString().orEmpty(),
+            title = metadata?.title?.toString().orEmpty(),
+            artist = metadata?.artist?.toString().orEmpty(),
+            album = metadata?.albumTitle?.toString().orEmpty()
+                .ifBlank { extras.getString(EXTRA_METADATA_ALBUM).orEmpty() },
+            coverUrl = extras.getString(EXTRA_METADATA_COVER_URL).orEmpty(),
+            sourceKey = extras.getString(EXTRA_METADATA_SOURCE_KEY),
+            playlistMode = extras.getString(EXTRA_METADATA_PLAYLIST_MODE),
+            playlistId = extras.getLong(EXTRA_METADATA_PLAYLIST_ID).takeIf { extras.containsKey(EXTRA_METADATA_PLAYLIST_ID) },
+            trackId = extras.getLong(EXTRA_METADATA_TRACK_ID).takeIf { extras.containsKey(EXTRA_METADATA_TRACK_ID) },
             playbackState = player.playbackState,
             isPlaying = player.isPlaying,
             isLoading = player.playbackState == Player.STATE_BUFFERING,
