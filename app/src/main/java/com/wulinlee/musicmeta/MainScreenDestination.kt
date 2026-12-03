@@ -2613,9 +2613,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         },
                         onSelectAll = {
                             when (batchSelectionMode) {
-                                "playlist" -> selectedPlaylistTrackIds = visiblePlaylistSelectionTracks.map { it.id }.toSet()
-                                "source" -> selectedSourceKeys = visibleSourceSelectionSongs.map { sourceSelectionKey(it) }.toSet()
-                                "local" -> selectedLocalUris = visibleLocalSelectionTracks.map { it.uri.toString() }.toSet()
+                                "playlist" -> selectedPlaylistTrackIds = selectedPlaylistTrackIds + visiblePlaylistSelectionTracks.map { it.id }.toSet()
+                                "source" -> selectedSourceKeys = selectedSourceKeys + visibleSourceSelectionSongs.map { sourceSelectionKey(it) }.toSet()
+                                "local" -> selectedLocalUris = selectedLocalUris + visibleLocalSelectionTracks.map { it.uri.toString() }.toSet()
                             }
                         },
                         onClear = {
