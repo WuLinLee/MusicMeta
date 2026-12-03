@@ -1371,16 +1371,14 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     // Stop playback without changing the user's overlay preference.
                     stopPreview()
                     FloatingMiniPlayerService.stop(context)
-                    MediaPlaybackService.stop(context)
                 }
                 FloatingMiniPlayerService.COMMAND_CLOSE_APP -> {
-                    // A five-second hold is an explicit full exit: stop playback, remove both
-                    // services (including the media notification/session), and remove the task.
+                    // A five-second hold is an explicit full exit: release the Media3
+                    // playback session, remove the overlay, and remove the task.
                     floatingOverlayDismissedForSession = true
                     fallbackMiniPlayerDismissedForSession = true
                     stopPreview()
                     FloatingMiniPlayerService.stop(context)
-                    MediaPlaybackService.stop(context)
                     (context as? MainActivity)?.finishAndRemoveTask()
                 }
             }
