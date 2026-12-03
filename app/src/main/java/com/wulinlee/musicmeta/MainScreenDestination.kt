@@ -884,7 +884,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                 title = match.song.title,
                                 artist = match.song.artist,
                                 album = match.song.album,
-                                coverUrl = preferPlaylistTrackCover(match.song, track.coverUrl),
+                                coverUrl = preferPlaylistTrackCover(match.song, track.coverUrl).coverUrl,
                                 durationMs = match.song.durationMs.coerceAtLeast(0L),
                                 platform = match.song.platform,
                                 requestHeaders = nextHeaders,
