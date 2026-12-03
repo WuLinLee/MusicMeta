@@ -278,6 +278,15 @@ internal class PlayerConnection(context: Context) {
         return true
     }
 
+    fun playQueuedPrevious(): Boolean {
+        val current = _controller.value ?: return false
+        if (current.currentMediaItemIndex <= 0 ||
+            !current.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        ) return false
+        current.seekToPreviousMediaItem()
+        return true
+    }
+
     fun play() {
         _controller.value?.play()
     }
