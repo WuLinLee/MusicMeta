@@ -2605,6 +2605,27 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             },
             onCyclePlaybackMode = cyclePlaybackMode,
             onToggleTranslation = { showTranslatedPreviewLyric = !showTranslatedPreviewLyric },
+            onLocateTrack = {
+                val mode = when {
+                    activeSong.platform == "local" -> "local"
+                    previewCurrentPlaylistId != null && likedPlaylist?.id == previewCurrentPlaylistId -> "liked"
+                    previewCurrentPlaylistId != null -> "playlist"
+                    else -> "search"
+                }
+                val trackId = if (activeSong.platform == "local") {
+                    activeSong.id
+                } else {
+                    previewCurrentTrack?.id?.toString().orEmpty()
+                }
+                activity.requestTrackLocation(
+                    mode = mode,
+                    trackId = trackId,
+                    playlistId = previewCurrentPlaylistId ?: 0L,
+                    title = activeSong.title,
+                    artist = activeSong.artist,
+                )
+                status = "正在定位当前播放歌曲：" + activeSong.title
+            },
             onStop = {
                 showNowPlayingSheet = false
                 stopPreview()
