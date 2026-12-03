@@ -1843,14 +1843,57 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     previewCoverUrl = snapshot.coverUrl
                     previewCurrentTrack = snapshot.trackId?.let { id -> knownTracks.firstOrNull { it.id == id } }
                     previewCurrentPlaylistId = snapshot.playlistId
+                    previewLyrics = ""
+                    previewTranslatedLyrics = ""
+                    showTranslatedPreviewLyric = floatingLyricsTranslatedByDefault
+                    isPreviewLyricsLoading = true
                     previewPositionMs = snapshot.positionMs
                     previewDurationMs = snapshot.durationMs
                     isPreviewPlaying = snapshot.isPlaying
                     isPreviewLoading = snapshot.isLoading
+                    val restoreGeneration = previewPlaybackGeneration + 1L
+                    previewPlaybackGeneration = restoreGeneration
                     status = if (snapshot.isPlaying) {
                         "已从播放服务恢复《${snapshot.title}》的播放状态。"
                     } else {
                         "已恢复《${snapshot.title}》的播放位置。"
+                    }
+                    playbackScope.launch {
+                        try {
+                            val cookie = if (restoredSong.platform == "local") null else readFlacSiteCookieHeader()
+                            val lyrics = withContext(Dispatchers.IO) {
+                                val nativeNetEaseId = if (restoredSong.platform == "wyy") {
+                                    restoredSong.id.toLongOrNull()?.takeIf { it > 0L } ?: 0L
+                                } else 0L
+                                if (restoredSong.platform == "local") {
+                                    runCatching {
+                                        LocalMusicScanner.readEmbeddedLyricsPair(context, Uri.parse(restoredSong.id))
+                                    }.getOrDefault(PreviewLyrics())
+                                } else {
+                                    playbackLyricsRepository.resolveStreamLyrics(
+                                        song = restoredSong,
+                                        nativeNetEaseId = nativeNetEaseId,
+                                        cookie = cookie,
+                                        userAgent = fallbackUserAgent,
+                                    )
+                                }
+                            }
+                            if (
+                                previewPlaybackGeneration == restoreGeneration &&
+                                previewSong?.let(sourceSongKey) == sourceSongKey(restoredSong)
+                            ) {
+                                previewLyrics = lyrics.original.trim()
+                                previewTranslatedLyrics = lyrics.translated.trim()
+                                isPreviewLyricsLoading = false
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            if (previewSong?.let(sourceSongKey) == sourceSongKey(restoredSong)) {
+                                isPreviewLyricsLoading = false
+                                captureError("恢复当前歌曲歌词", error)
+                            }
+                        }
                     }
                 }
             }
