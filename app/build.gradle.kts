@@ -15,7 +15,7 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = ".debug.phase1b"
             versionNameSuffix = "-debug"
         }
         release { isMinifyEnabled = false }
