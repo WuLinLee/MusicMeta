@@ -1,5 +1,7 @@
 package com.wulinlee.musicmeta.ui.screens.playlist
 
+import com.wulinlee.musicmeta.CopyGlyph
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,7 +81,7 @@ internal fun playlistTrackRow(
         ) {
             if (selectionMode) {
                 Checkbox(checked = isSelected, onCheckedChange = { onToggleSelection() })
-            } else {
+            }
             AsyncImage(
                 model = track.coverUrl.takeIf { it.isNotBlank() },
                 contentDescription = "歌曲封面；点击加入下一首",
@@ -87,7 +89,7 @@ internal fun playlistTrackRow(
                     .size(54.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(SoftAccent)
-                    .clickable(enabled = !busy, onClick = onQueueNext),
+                    .clickable(enabled = !busy && !selectionMode, onClick = onQueueNext),
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -112,28 +114,33 @@ internal fun playlistTrackRow(
                     Text(highlightLabel, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            OutlinedButton(
-                onClick = onFindSource,
-                enabled = !busy,
-                shape = RoundedCornerShape(13.dp),
-                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
-            ) {
-                Text("找音源", fontSize = 12.sp)
-            }
-            IconButton(
-                onClick = onFindAndPlay,
-                enabled = !busy,
-                modifier = Modifier.size(34.dp).semantics {
-                    contentDescription = "查找并播放第一个匹配音源"
-                },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.lucide_play),
-                    contentDescription = null,
-                    tint = Accent,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
+            if (!selectionMode) {
+                IconButton(
+                    onClick = onCopy,
+                    modifier = Modifier.size(32.dp).semantics { contentDescription = "复制歌曲名和艺人" },
+                ) { CopyGlyph() }
+                OutlinedButton(
+                    onClick = onFindSource,
+                    enabled = !busy,
+                    shape = RoundedCornerShape(13.dp),
+                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                ) {
+                    Text("找音源", fontSize = 12.sp)
+                }
+                IconButton(
+                    onClick = onFindAndPlay,
+                    enabled = !busy,
+                    modifier = Modifier.size(34.dp).semantics {
+                        contentDescription = "查找并播放第一个匹配音源"
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.lucide_play),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
         }
     }
