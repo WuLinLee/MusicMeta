@@ -442,6 +442,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var floatingLyricsFontSizeSp by appState.floatingLyricsFontSizeSp
     var showInteractionHelp by remember { mutableStateOf(false) }
     var playbackMode by appState.playbackMode
+    var showNowPlayingSheet by appState.showNowPlayingSheet
     val cyclePlaybackMode: () -> Unit = {
         playbackMode = (playbackMode + 1) % 3
         folderPreferences.edit().putInt("playback_mode", playbackMode).apply()
@@ -2175,6 +2176,20 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         },
         bottomBar = {
             Column {
+                previewSong?.let { song ->
+                    MiniPlayer(
+                        song = song,
+                        coverUrl = previewCoverUrl.ifBlank { song.coverUrl },
+                        isPlaying = isPreviewPlaying,
+                        isLoading = isPreviewLoading,
+                        positionMs = previewPositionMs,
+                        durationMs = previewDurationMs,
+                        onOpenNowPlaying = { showNowPlayingSheet = true },
+                        onTogglePlayPause = { playPreview(song) },
+                        onNext = { playAdjacentPreview(1) },
+                        onStop = { stopPreview() },
+                    )
+                }
                 if (currentMainTab != MusicMetaMainTab.SETTINGS) {
                     MainScreenBottomBar(
                         hasPlaylist = playlist != null,
@@ -2564,335 +2579,39 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             },
         )
 
-        if (previewSong != null &&
-            !fallbackMiniPlayerDismissedForSession &&
-            !(floatingOverlayEnabled && Settings.canDrawOverlays(context))
-        ) {
-            val activePreviewSong = previewSong!!
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val density = LocalDensity.current
-                val coverWidth = 64.dp
-                val sideControlsWidth = 28.dp
-                val preferredGap = 4.dp
-                val margin = 4.dp
-                val displayWidthPx = with(density) { maxWidth.roundToPx() }
-                val coverWidthPx = with(density) { coverWidth.roundToPx() }
-                val sideControlsWidthPx = with(density) { sideControlsWidth.roundToPx() }
-                val marginPx = with(density) { margin.roundToPx() }
-                val preferredGapPx = with(density) { preferredGap.roundToPx() }
-                val desiredLyricsWidthPx = FloatingOverlayPlacement.scaledPreferredLyricsWidthPx(
-                    baseGroupWidthPx = with(density) { 356.dp.roundToPx() },
-                    nonLyricsWidthPx = with(density) { 78.dp.roundToPx() },
-                    scale = 1.587f,
-                )
-                // Match the system overlay: drag the cover across the screen and mirror the lyric panel around it.
-                val coverBaseLeftPx = FloatingOverlayPlacement.centeredCoverXForExpandedGroup(
-                    displayWidth = displayWidthPx,
-                    coverWidthPx = coverWidthPx,
-                    desiredLyricsWidthPx = desiredLyricsWidthPx,
-                    preferredGapPx = preferredGapPx,
-                    marginPx = marginPx,
-                    sideControlsWidthPx = sideControlsWidthPx,
-                )
-                val minDragX = (marginPx - coverBaseLeftPx).toFloat()
-                val maxDragX = (displayWidthPx - marginPx - coverWidthPx - coverBaseLeftPx).toFloat()
-                val coverXpx = (coverBaseLeftPx + miniPlayerOffset.x.roundToInt())
-                    .coerceIn(marginPx, (displayWidthPx - marginPx - coverWidthPx).coerceAtLeast(marginPx))
-                val lyricsPanelOnRight = FloatingOverlayPlacement.lyricsPanelOnRight(
-                    coverX = coverXpx,
-                    coverWidthPx = coverWidthPx,
-                    displayWidth = displayWidthPx,
-                )
-                val panelGapPx = FloatingOverlayPlacement.panelGapPx(
-                    displayWidth = displayWidthPx,
-                    coverX = coverXpx,
-                    coverWidthPx = coverWidthPx,
-                    preferredGapPx = preferredGapPx,
-                    marginPx = marginPx,
-                    lyricsOnRight = lyricsPanelOnRight,
-                )
-                val panelWidthPx = FloatingOverlayPlacement.lyricsWidthPx(
-                    displayWidth = displayWidthPx,
-                    coverX = coverXpx,
-                    coverWidthPx = coverWidthPx,
-                    desiredLyricsWidthPx = desiredLyricsWidthPx,
-                    gapPx = panelGapPx,
-                    marginPx = marginPx,
-                    lyricsOnRight = lyricsPanelOnRight,
-                    reservedSideControlsPx = sideControlsWidthPx,
-                )
-                val panelWidth = with(density) { panelWidthPx.toDp() }
-                val controlsLyricsGap = with(density) { panelGapPx.toDp() }
-                val panelOffset = if (lyricsPanelOnRight) coverWidth + sideControlsWidth + controlsLyricsGap else 0.dp
-                val controlsOffset = when {
-                    lyricsPanelOnRight -> coverWidth
-                    showPreviewDetails -> panelWidth + controlsLyricsGap
-                    else -> 0.dp
-                }
-                val coverOffset = when {
-                    lyricsPanelOnRight -> 0.dp
-                    showPreviewDetails -> panelWidth + controlsLyricsGap + sideControlsWidth
-                    else -> sideControlsWidth
-                }
-                val groupWidth = if (showPreviewDetails) {
-                    coverWidth + sideControlsWidth + controlsLyricsGap + panelWidth
-                } else {
-                    coverWidth + sideControlsWidth
-                }
-                val groupLeftPx = if (lyricsPanelOnRight) {
-                    coverXpx
-                } else {
-                    coverXpx - if (showPreviewDetails) panelWidthPx + panelGapPx + sideControlsWidthPx else sideControlsWidthPx
-                }
-                val coverShape = RoundedCornerShape(18.dp)
-                val fallbackGroupHeight =
-                    maxOf(108.dp, 22.dp + floatingLyricsPanelHeightDp(floatingLyricsFontSizeSp).dp)
-                val maxDragY = with(density) {
-                    (maxHeight - fallbackGroupHeight - 12.dp).toPx().coerceAtLeast(0f)
-                }
-                val toggleLyricsPanel = { showPreviewDetails = !showPreviewDetails }
-                val locateCurrentPreviewSong = {
-                    val song = previewSong
-                    if (song != null) {
-                        val mode = when {
-                            song.platform == "local" -> "local"
-                            previewCurrentPlaylistId != null && likedPlaylist?.id == previewCurrentPlaylistId -> "liked"
-                            previewCurrentPlaylistId != null -> "playlist"
-                            else -> "search"
-                        }
-                        val trackId = if (song.platform == "local") song.id else previewCurrentTrack?.id?.toString().orEmpty()
-                        activity.requestTrackLocation(
-                            mode = mode,
-                            trackId = trackId,
-                            playlistId = previewCurrentPlaylistId ?: 0L,
-                            title = song.title,
-                            artist = song.artist,
-                        )
-                        status = "正在定位当前播放歌曲：" + song.title
-                    }
-                }
-                val closePlayerCompletely = {
-                    floatingOverlayDismissedForSession = true
-                    fallbackMiniPlayerDismissedForSession = true
-                    stopPreview()
-                    FloatingMiniPlayerService.stop(context)
-                    MediaPlaybackService.stop(context)
-                    activity.finishAndRemoveTask()
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(bottom = 12.dp)
-                        .width(groupWidth)
-                        .height(fallbackGroupHeight)
-                        .offset {
-                            IntOffset(
-                                groupLeftPx,
-                                miniPlayerOffset.y.coerceIn(-maxDragY, 0f).roundToInt(),
-                            )
-                        },
-                ) {
-                    if (showPreviewDetails) {
-                        val useTranslatedLyrics = showTranslatedPreviewLyric && previewTranslatedLyrics.isNotBlank()
-                        val activeTrackLyrics = if (useTranslatedLyrics) previewTranslatedLyrics else previewLyrics
-                        val activeLyric = when {
-                            isPreviewLyricsLoading -> "正在找歌词…"
-                            activeTrackLyrics.isBlank() -> "暂未找到歌词"
-                            else -> currentLyricLine(
-                                activeLyrics = activeTrackLyrics,
-                                originalLyrics = previewLyrics,
-                                positionMs = previewPositionMs + 180,
-                                isTranslation = useTranslatedLyrics,
-                            ).ifBlank { "♪" }
-                        }
-                        Card(
-                            modifier = Modifier.align(Alignment.TopStart).offset(x = panelOffset, y = 22.dp)
-                                .width(panelWidth).height(floatingLyricsPanelHeightDp(floatingLyricsFontSizeSp).dp)
-                                .overlayDragGesture(
-                                    key = listOf(activePreviewSong, minDragX, maxDragX, maxDragY, showPreviewDetails),
-                                    onDrag = { dx, dy ->
-                                        miniPlayerOffset = Offset(
-                                            (miniPlayerOffset.x + dx).coerceIn(minDragX, maxDragX),
-                                            (miniPlayerOffset.y + dy).coerceIn(-maxDragY, 0f),
-                                        )
-                                    },
-                                    onCircularDrag = locateCurrentPreviewSong,
-                                    ignoreDragBelowFraction = 0.68f,
-                                ),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = FLOATING_LYRICS_PANEL_VERTICAL_PADDING_DP.dp),
-                                verticalArrangement = Arrangement.spacedBy(0.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().weight(1f)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .background(Color.Black.copy(alpha = 0.70f), RoundedCornerShape(9.dp))
-                                        .tapAndHoldToClose(
-                                            key = listOf(activePreviewSong, showTranslatedPreviewLyric, showPreviewDetails),
-                                            onTap = { showTranslatedPreviewLyric = !showTranslatedPreviewLyric },
-                                            onLongHold = { closePlayerCompletely() },
-                                        )
-                                        .padding(horizontal = 2.dp, vertical = 0.dp)
-                                        .semantics {
-                                            contentDescription = if (previewTranslatedLyrics.isBlank()) "歌词，点击查看是否存在译文"
-                                                else "歌词，点击切换原文或译文"
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        activeLyric,
-                                        style = TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.82f), offset = Offset(0f, 1f), blurRadius = 2f)),
-                                        color = Color(0xFF9FF0C9),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = floatingLyricsFontSizeSp.sp,
-                                        lineHeight = (floatingLyricsFontSizeSp * 1.12f).sp,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2,
-                                        softWrap = true,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                val progress = if (previewDurationMs > 0)
-                                    (previewPositionMs.toFloat() / previewDurationMs.toFloat()).coerceIn(0f, 1f)
-                                else 0f
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(0.94f).height(FLOATING_LYRICS_PROGRESS_HEIGHT_DP.dp).offset(y = 2.dp)
-                                        .pointerInput(previewDurationMs, activePreviewSong) {
-                                            detectTapGestures { tap ->
-                                                if (previewDurationMs > 0 && size.width > 0) {
-                                                    val fraction = (tap.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                                    val target = (fraction * previewDurationMs).toInt()
-                                                    previewPositionMs = target
-                                                    runCatching { previewPlayer.value?.seekTo(target) }
-                                                }
-                                            }
-                                        }
-                                        .pointerInput(previewDurationMs, activePreviewSong) {
-                                            detectHorizontalDragGestures { change, _ ->
-                                                change.consume()
-                                                if (previewDurationMs > 0 && size.width > 0) {
-                                                    val fraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                                    val target = (fraction * previewDurationMs).toInt()
-                                                    previewPositionMs = target
-                                                    runCatching { previewPlayer.value?.seekTo(target) }
-                                                }
-                                            }
-                                        },
-                                    contentAlignment = Alignment.CenterStart,
-                                ) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val y = size.height / 2f
-                                        val strokeWidth = 3.dp.toPx()
-                                        if (progress > 0f) {
-                                            drawLine(Color(0xFF9FF0C9), Offset(0f, y), Offset(size.width * progress, y), strokeWidth, cap = StrokeCap.Round)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    // When collapsed, only the cover remains draggable; no invisible lyrics hit area.
-                    MiniPlayerSideTrackControls(
-                        onPrevious = { playAdjacentPreview(-1) },
-                        onNext = { playAdjacentPreview(1) },
-                        modifier = Modifier.align(Alignment.CenterStart)
-                            .offset(x = controlsOffset)
-                            .width(sideControlsWidth).height(64.dp),
-                    )
-                    Column(
-                        modifier = Modifier.width(64.dp).height(108.dp).padding(top = 22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Top,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .offset(x = coverOffset)
-                                .size(64.dp)
-                                .clip(coverShape)
-                                .background(Color(0xFF171E1A))
-                                .border(1.dp, Color(0xFF2B3730), coverShape)
-                                .overlayDragGesture(
-                                    key = listOf(activePreviewSong, minDragX, maxDragX, maxDragY, showPreviewDetails),
-                                    onDrag = { dx, dy ->
-                                        miniPlayerOffset = Offset(
-                                            (miniPlayerOffset.x + dx).coerceIn(minDragX, maxDragX),
-                                            (miniPlayerOffset.y + dy).coerceIn(-maxDragY, 0f),
-                                        )
-                                    },
-                                    onCircularDrag = locateCurrentPreviewSong,
-                                )
-                                .tapAndHoldToClose(
-                                    key = activePreviewSong,
-                                    onTap = { playPreview(activePreviewSong) },
-                                    onDoubleTap = { toggleLyricsPanel() },
-                                    onLongHold = { closePlayerCompletely() },
-                                ),
-                        ) {
-                            AsyncImage(
-                                model = previewCoverUrl.ifBlank { activePreviewSong.coverUrl }.takeIf { it.isNotBlank() },
-                                contentDescription = "单击播放 / 暂停，双击展开 / 收起歌词栏，长按 5 秒彻底关闭并停止播放，拖动移动，画圈定位当前歌曲",
-                                placeholder = painterResource(id = R.drawable.musicmeta_cover),
-                                error = painterResource(id = R.drawable.musicmeta_cover),
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop,
-                            )
-                            if (isPreviewLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.align(Alignment.Center).size(22.dp),
-                                    color = Accent,
-                                    strokeWidth = 2.dp,
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.offset(x = coverOffset).fillMaxWidth().height(22.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier.size(14.dp).clickable { cyclePlaybackMode() }
-                                    .semantics { contentDescription = "播放模式：" + listOf("顺序播放", "乱序播放", "单曲循环")[playbackMode] + "，点击切换" },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(
-                                        id = when (playbackMode) {
-                                            1 -> R.drawable.ic_playback_shuffle
-                                            2 -> R.drawable.ic_playback_repeat_one
-                                            else -> R.drawable.ic_playback_sequential
-                                        },
-                                    ),
-                                    contentDescription = null,
-                                    tint = Accent,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
-                            Text(
-                                formatPreviewTime(previewPositionMs) + "/" + formatPreviewTime(previewDurationMs),
-                                modifier = Modifier.weight(1f),
-                                color = SubInk,
-                                fontSize = 6.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Clip,
-                            )
-                            Box(
-                                modifier = Modifier.size(22.dp)
-                                    .clickable(enabled = !isPreviewLoading) { playPreview(activePreviewSong) }
-                                    .semantics { contentDescription = if (isPreviewPlaying) "暂停播放" else "继续播放" },
-                                contentAlignment = Alignment.Center,
-                            ) { PlayGlyph(isPlaying = isPreviewPlaying, isLoading = isPreviewLoading) }
-                        }
-                    }
-                }
-            }
         }
+    }
 
-        }
+    if (showNowPlayingSheet && previewSong != null) {
+        val activeSong = previewSong!!
+        NowPlayingSheet(
+            song = activeSong,
+            coverUrl = previewCoverUrl.ifBlank { activeSong.coverUrl },
+            sourceLabel = previewSourceLabel(activeSong),
+            isPlaying = isPreviewPlaying,
+            isLoading = isPreviewLoading,
+            positionMs = previewPositionMs,
+            durationMs = previewDurationMs,
+            playbackMode = playbackMode,
+            originalLyrics = previewLyrics,
+            translatedLyrics = previewTranslatedLyrics,
+            isLyricsLoading = isPreviewLyricsLoading,
+            showTranslation = showTranslatedPreviewLyric,
+            onDismissRequest = { showNowPlayingSheet = false },
+            onPrevious = { playAdjacentPreview(-1) },
+            onNext = { playAdjacentPreview(1) },
+            onTogglePlayPause = { playPreview(activeSong) },
+            onSeek = { target ->
+                previewPositionMs = target.coerceIn(0, previewDurationMs.coerceAtLeast(0))
+                runCatching { previewPlayer.value?.seekTo(previewPositionMs) }
+            },
+            onCyclePlaybackMode = cyclePlaybackMode,
+            onToggleTranslation = { showTranslatedPreviewLyric = !showTranslatedPreviewLyric },
+            onStop = {
+                showNowPlayingSheet = false
+                stopPreview()
+            },
+        )
     }
 
     if (showDownloadSettings) {
@@ -3224,92 +2943,9 @@ internal fun SourceCoverImage(
     )
 }
 
-private fun parseTimedPreviewLyrics(raw: String): List<Pair<Int, String>> {
-    val timestamp = Regex("\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?\\]")
-    val lines = mutableListOf<Pair<Int, String>>()
-    for (line in raw.lineSequence()) {
-        val matches = timestamp.findAll(line).toList()
-        if (matches.isEmpty()) continue
-        val lyricText = timestamp.replace(line, "").trim()
-        if (lyricText.isBlank()) continue
-        for (match in matches) {
-            val minutes = match.groupValues[1].toIntOrNull() ?: continue
-            val seconds = match.groupValues[2].toIntOrNull() ?: continue
-            if (seconds >= 60) continue
-            val fraction = match.groupValues.getOrElse(3) { "" }
-            val millis = when (fraction.length) {
-                1 -> (fraction.toIntOrNull() ?: 0) * 100
-                2 -> (fraction.toIntOrNull() ?: 0) * 10
-                3 -> fraction.toIntOrNull() ?: 0
-                else -> 0
-            }
-            lines += ((minutes * 60 + seconds) * 1000 + millis) to lyricText
-        }
-    }
-    return lines.sortedBy { it.first }
-}
-
-private fun formatPreviewLyrics(raw: String): String {
-    val timestampPrefix = Regex("^\\s*(?:\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?])+") 
-    return raw.lineSequence()
-        .map { it.replace(timestampPrefix, "").trim() }
-        .filter { it.isNotBlank() }
-        .joinToString("\n")
-        .ifBlank { raw.trim() }
-}
-
 private fun formatPreviewTime(milliseconds: Int): String {
     val totalSeconds = milliseconds.coerceAtLeast(0) / 1000
     return (totalSeconds / 60).toString() + ":" + (totalSeconds % 60).toString().padStart(2, '0')
-}
-
-@Composable
-private fun MiniPlayerSideTrackControls(
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val arrowColor = Color(0xFF9FF0C9)
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Box(
-            modifier = Modifier.fillMaxWidth().height(31.dp)
-                .clickable { onPrevious() }
-                .semantics { contentDescription = "上一首" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.size(18.dp)) {
-                val stroke = 1.7.dp.toPx()
-                val centerX = size.width / 2f
-                val top = 1.75.dp.toPx()
-                val bottom = size.height - 1.75.dp.toPx()
-                val headDepth = 5.5.dp.toPx()
-                drawLine(arrowColor, Offset(centerX, bottom), Offset(centerX, top + headDepth), stroke, cap = StrokeCap.Round)
-                drawLine(arrowColor, Offset(centerX, top), Offset(centerX - headDepth, top + headDepth), stroke, cap = StrokeCap.Round)
-                drawLine(arrowColor, Offset(centerX, top), Offset(centerX + headDepth, top + headDepth), stroke, cap = StrokeCap.Round)
-            }
-        }
-        Box(
-            modifier = Modifier.fillMaxWidth().height(31.dp)
-                .clickable { onNext() }
-                .semantics { contentDescription = "下一首" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.size(18.dp)) {
-                val stroke = 1.7.dp.toPx()
-                val centerX = size.width / 2f
-                val top = 1.75.dp.toPx()
-                val bottom = size.height - 1.75.dp.toPx()
-                val headDepth = 5.5.dp.toPx()
-                drawLine(arrowColor, Offset(centerX, top), Offset(centerX, bottom - headDepth), stroke, cap = StrokeCap.Round)
-                drawLine(arrowColor, Offset(centerX, bottom), Offset(centerX - headDepth, bottom - headDepth), stroke, cap = StrokeCap.Round)
-                drawLine(arrowColor, Offset(centerX, bottom), Offset(centerX + headDepth, bottom - headDepth), stroke, cap = StrokeCap.Round)
-            }
-        }
-    }
 }
 
 @Composable
@@ -3386,6 +3022,12 @@ internal fun HomeGlyph() {
 }
 
 
+
+private fun previewSourceLabel(song: FlacSiteSong): String = when {
+    song.platform == "local" -> "本地文件"
+    song.platform.startsWith("gd:") -> "GD Studio · " + song.platform.removePrefix("gd:")
+    else -> MusicSourceConfig.labelForPlatform(song.platform)
+}
 
 private fun metadataTrackForSource(song: FlacSiteSong): MusicTrack {
     // Only a native NetEase ID is safe to pass to NetEase-specific metadata APIs.

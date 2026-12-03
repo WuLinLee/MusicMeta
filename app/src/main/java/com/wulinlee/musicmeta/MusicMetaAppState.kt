@@ -42,6 +42,7 @@ internal class MusicMetaAppState(context: Context) {
     val floatingLyricsFontSizeSp = mutableStateOf(initialFloatingLyricsFontSize())
 
     val playbackMode = mutableStateOf(preferences.getInt("playback_mode", 0).coerceIn(0, 2))
+    val showNowPlayingSheet = mutableStateOf(false)
     val previewSong = mutableStateOf<FlacSiteSong?>(null)
     val previewCurrentTrack = mutableStateOf<MusicTrack?>(null)
     val previewCurrentPlaylistId = mutableStateOf<Long?>(null)
