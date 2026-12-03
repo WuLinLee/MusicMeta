@@ -251,3 +251,16 @@ PR #68 在 PR #67 精确 HEAD 上增加根级 `PlayerConnection`，由 `MusicMet
 - 应用内及系统上一首 / 下一首在 Service 队列已有前后项时直接操作 MediaController 队列；不存在 Service 队列项时，通知 / 蓝牙请求再转发给根级 UI 导航，由原 `PlaybackQueuePolicy` 决定下一首并按原流程解析。不会把 Provider 匹配或随机候选决策迁入 ExoPlayer。
 - 旧 `MediaPlaybackService` 的 UI 更新路径不再运行，避免与 Media3 Session 同时发布媒体通知；悬浮窗三窗口服务本身没有在 #68 修改，继续通过根级 AppState 的同一 Controller 快照更新显示与发送操作。
 - PR #68 自动化覆盖重复 / 随机模式映射、恢复条件与服务队列 queued-next 替换 / 优先级。Controller 异步连接完成后会重新应用当前播放模式。最终 HEAD 的 CI 仍需单独核验；MediaController 重连、系统通知 / 蓝牙实体设备行为、旋转与进程死亡、真实 FLAC / MP3 / SAF 播放均不能仅凭 JVM CI 判定通过。
+
+
+## 11. PR #69 — 悬浮窗与 MediaController 播放实例桥接
+
+PR #69 基于 PR #68 的精确 CI 成功 HEAD `7174fe950a413265c44203f25be693548a9ad371`。本 PR 不创建 Player、不增加进度时钟，也不重构悬浮窗窗口和手势实现。
+
+- 根级 `MusicMetaAppStateEffects` 继续接收唯一 `PlayerConnection` 快照，并把当前歌曲信息 / 歌词 / 播放状态 / 时间轴送入 `FloatingMiniPlayerService.showOrUpdate`；位置只通过 `updatePosition` 增量更新。
+- 传递给悬浮窗的播放实例标识为当前 `platform:id` 加 `previewPlaybackGeneration`。这样不仅区分不同歌曲，也区分同一首歌曲的重新播放 / URL 重试 / 服务队列切歌。
+- `ACTION_UPDATE` 更新当前播放实例标识；`ACTION_PROGRESS` 必须携带完全相同的实例标识才允许更新位置。旧歌曲、旧播放世代或空标识的迟到进度被丢弃，避免切歌或同曲重播后悬浮窗进度倒退。
+- 五秒长按彻底关闭现在直接停止 `MusicMetaPlaybackService`（释放唯一 ExoPlayer / MediaSession），同时继续停止旧通知服务并移除悬浮窗窗口；Activity 命令桥仍负责退出应用和清理 UI 状态。普通“关闭悬浮窗”动作仍不停止播放。
+- `FloatingMiniPlayerService` 的三窗口结构、三个独立 WindowManager 窗口、`FloatingOverlayPlacement`、左右镜像、Choreographer 帧同步、小数拖动余量、画圈定位 Intent、5 秒长按时长、歌词卡片 Seek 触摸屏蔽阈值、180ms 歌词提前量均未改动。进度 ticker 仍只检查权限，不推进播放时间。
+- 新增纯 Kotlin 测试覆盖当前实例匹配、不同曲目 / 空标识拒绝，以及同一 media ID 的不同 playback generation 不相等。
+- 自动化测试不能证明真机的三窗口绘制、跨应用手势、显示层坐标或通知服务关闭行为；这些项目仍需在 PR #70 的设备清单中逐项实测。
