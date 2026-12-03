@@ -125,7 +125,7 @@ jobs:
         run: |
           DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$DEBUG_APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -q "package: name='com.wulinlee.musicmeta.debug'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -q "package: name='com.wulinlee.musicmeta.debug.phase1b'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$DEBUG_APK"
       - name: Upload side-by-side debug APK artifact
         uses: actions/upload-artifact@v4
