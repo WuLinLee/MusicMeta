@@ -1,3 +1,51 @@
+# GitHub 实时分支快照（2026-12-03，Phase 1C 收尾）
+
+> 数据来源：本次直接读取 GitHub 的 `branches?per_page=100` 和 PR #47–#64。以下状态是本次读取时的快照，不代表日后仍会保持不变。旧的阶段性快照保留在本文后续部分作为历史记录。
+
+- **仓库分支总数：70**（包含 `main`）；非 main 分支：69。
+- **PR #47–#64：18 个全部 Open、全部未合并**。Phase 1B / 1C 堆叠依赖链仍完整。
+- **Phase 1C 当前四条功能分支：**
+  - #61 `refactor/phase-1c-shared-app-state` — HEAD `b44d8fdbeb70549bc6621b181ebc6d2d908c950b` — Open / unmerged
+  - #62 `refactor/phase-1c-three-tab-navigation` — HEAD `3513d9170b548002554c382a7ccc294581a1b5b7` — Open / unmerged
+  - #63 `refactor/phase-1c-mini-player-and-sheet` — HEAD `e3e7cde91e82ff850144fd853c6e104ee3a6b07f` — Open / unmerged
+  - #64 `refactor/phase-1c-batch-operations` — HEAD `68fdb522ab5f2c43e234906d94fdb52836b75b7d` — Open / unmerged
+
+## 当前开放 PR 与分支映射
+
+| PR | 分支 | Base | 状态 |
+|---:|---|---|---|
+| #47 | `fix/music-source-search-resilience` | `main` | Open / 未合并 |
+| #48 | `refactor/phase-1b-theme-foundation` | #47 分支 | Open / 未合并 |
+| #49 | `refactor/phase-1b-navigation-skeleton` | #48 分支 | Open / 未合并 |
+| #50 | `refactor/phase-1b-local-content-boundary` | #49 分支 | Open / 未合并 |
+| #51 | `refactor/phase-1b-playlist-header-boundary` | #50 分支 | Open / 未合并 |
+| #52 | `refactor/phase-1b-playlist-track-row` | #51 分支 | Open / 未合并 |
+| #53 | `refactor/phase-1b-playlist-list-content` | #52 分支 | Open / 未合并 |
+| #54 | `refactor/phase-1b-inline-source-results` | #53 分支 | Open / 未合并 |
+| #55 | `refactor/phase-1b-input-section` | #54 分支 | Open / 未合并 |
+| #56 | `refactor/phase-1b-scaffold-dialogs` | #55 分支 | Open / 未合并 |
+| #57 | `refactor/phase-1b-state-ownership` | #56 分支 | Open / 未合并 |
+| #58 | `refactor/phase-1b-main-destination` | #57 分支 | Open / 未合并 |
+| #59 | `refactor/phase-1b-closeout` | #58 分支 | Open / 未合并 |
+| #60 | `fix/debug-coexist-phase1b` | #59 分支 | Open / 未合并 |
+| #61 | `refactor/phase-1c-shared-app-state` | #60 分支 | Open / 未合并 |
+| #62 | `refactor/phase-1c-three-tab-navigation` | #61 分支 | Open / 未合并 |
+| #63 | `refactor/phase-1c-mini-player-and-sheet` | #62 分支 | Open / 未合并 |
+| #64 | `refactor/phase-1c-batch-operations` | #63 分支 | Open / 未合并 |
+
+## Phase 1C 新增分支（与历史非 PR 分支区分）
+
+本次新建的四个 Phase 1C 分支各自对应独立 PR，依次堆叠，不覆盖前序分支：
+
+- `refactor/phase-1c-shared-app-state` → PR #61
+- `refactor/phase-1c-three-tab-navigation` → PR #62
+- `refactor/phase-1c-mini-player-and-sheet` → PR #63
+- `refactor/phase-1c-batch-operations` → PR #64
+
+历史分支和历史快照仍保留在下文；这里没有删除、重命名或改写它们。任何分支的清理都需要单独审计与授权。
+
+---
+
 # 分支分类与维护清单
 
 > **快照日期：** 2026-12-03  
