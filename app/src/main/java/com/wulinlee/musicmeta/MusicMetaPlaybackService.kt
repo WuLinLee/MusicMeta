@@ -33,6 +33,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
     companion object {
         const val CUSTOM_ACTION_TOGGLE_OVERLAY = "com.wulinlee.musicmeta.media3.TOGGLE_OVERLAY"
         const val CUSTOM_ACTION_PLAY_QUEUE = "com.wulinlee.musicmeta.media3.PLAY_QUEUE"
+        const val CUSTOM_ACTION_QUEUE_NEXT = "com.wulinlee.musicmeta.media3.QUEUE_NEXT"
         const val CUSTOM_ACTION_REQUEST_PREVIOUS = "com.wulinlee.musicmeta.media3.REQUEST_PREVIOUS"
         const val CUSTOM_ACTION_REQUEST_NEXT = "com.wulinlee.musicmeta.media3.REQUEST_NEXT"
         const val EXTRA_ITEMS = "musicmeta_media3_items"
@@ -95,6 +96,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
 
     private val toggleOverlayCommand = SessionCommand(CUSTOM_ACTION_TOGGLE_OVERLAY, Bundle.EMPTY)
     private val playQueueCommand = SessionCommand(CUSTOM_ACTION_PLAY_QUEUE, Bundle.EMPTY)
+    private val queueNextCommand = SessionCommand(CUSTOM_ACTION_QUEUE_NEXT, Bundle.EMPTY)
     private val requestPreviousCommand = SessionCommand(CUSTOM_ACTION_REQUEST_PREVIOUS, Bundle.EMPTY)
     private val requestNextCommand = SessionCommand(CUSTOM_ACTION_REQUEST_NEXT, Bundle.EMPTY)
 
@@ -194,6 +196,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
                     if (controller.uid == android.os.Process.myUid()) {
                         commandBuilder
                             .add(playQueueCommand)
+                            .add(queueNextCommand)
                             .add(requestPreviousCommand)
                             .add(requestNextCommand)
                     }
@@ -257,6 +260,19 @@ class MusicMetaPlaybackService : MediaSessionService() {
                                 }
                             }
                         }
+                        CUSTOM_ACTION_QUEUE_NEXT -> {
+                            if (controller.uid != android.os.Process.myUid()) {
+                                Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
+                            } else {
+                                val items = parseQueueItems(args)
+                                if (items.size != 1) {
+                                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE))
+                                } else {
+                                    queueNext(items.single())
+                                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                                }
+                            }
+                        }
                         else -> Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
                     }
                 }
@@ -296,6 +312,22 @@ class MusicMetaPlaybackService : MediaSessionService() {
         exoPlayer.setMediaItems(items.map(Media3PlaybackItem::toMediaItem), selectedIndex, C.TIME_UNSET)
         exoPlayer.prepare()
         exoPlayer.play()
+    }
+
+    private fun queueNext(item: Media3PlaybackItem) {
+        if (exoPlayer.mediaItemCount == 0 || exoPlayer.currentMediaItemIndex == C.INDEX_UNSET) {
+            playQueue(listOf(item), 0)
+            return
+        }
+        val currentIndex = exoPlayer.currentMediaItemIndex
+        val insertionIndex = (currentIndex + 1).coerceAtMost(exoPlayer.mediaItemCount)
+        if (insertionIndex < exoPlayer.mediaItemCount) {
+            exoPlayer.removeMediaItem(insertionIndex)
+        }
+        queueCoordinator.setQueuedNext(item)
+        exoPlayer.addMediaItem(insertionIndex, item.toMediaItem())
+        session.setSessionExtras(Bundle.EMPTY)
+        shuffleEndAdvancePending = false
     }
 
     private fun parseQueueItems(args: Bundle): List<Media3PlaybackItem> {
