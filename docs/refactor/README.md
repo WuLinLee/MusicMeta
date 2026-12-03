@@ -196,3 +196,34 @@ PR #57 完成状态所有权与生命周期审计，新增 `docs/refactor/phase-
 6. 哪些项目仍需要真机验收；没有真机证据时明确写“未验证”。
 
 禁止仅凭“能编译”宣称功能已经通过验收。
+
+
+---
+
+## Phase 1C — 实施收尾进度（2026-12-03）
+
+**代码切片已完成，四个功能 PR 均已对各自最终精确 HEAD 跑通 GitHub Actions；真机回归仍待执行。** 所有 PR 保持 Open / 未合并，没有创建正式 Release。
+
+| 步骤 | PR / 分支 | 最终 HEAD | PR Actions | 内容 |
+|---|---|---|---|---|
+| 1. 跨页面共享播放与全局会话状态 | [#61](https://github.com/WuLinLee/MusicMeta/pull/61) / `refactor/phase-1c-shared-app-state` | `b44d8fdbeb70549bc6621b181ebc6d2d908c950b` | [Run #810 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47040466440) | `MusicMetaAppState` 位于 NavHost 上方；播放器、队列、播放世代、会话回调、错误摘要、状态提示、SAF 下载目标与系统媒体/悬浮窗同步由根生命周期持有 |
+| 2. 歌单 / 本地 / 设置三入口 | [#62](https://github.com/WuLinLee/MusicMeta/pull/62) / `refactor/phase-1c-three-tab-navigation` | `3513d9170b548002554c382a7ccc294581a1b5b7` | [Run #815 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47041688236) | 三个真实 destination；设置包含诊断；父级屏幕壳和 Activity-scoped ViewModel 保持常驻 |
+| 3. MiniPlayer / NowPlayingSheet | [#63](https://github.com/WuLinLee/MusicMeta/pull/63) / `refactor/phase-1c-mini-player-and-sheet` | `e3e7cde91e82ff850144fd853c6e104ee3a6b07f` | [Run #829 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47043066095) | 共享播放状态驱动 MiniPlayer 与正在播放面板；歌词时间轴复用 `LyricsTimeline.kt` 的 LRC parser / 当前行映射 |
+| 4. 多选 / 批量下载 / 批量标签 | [#64](https://github.com/WuLinLee/MusicMeta/pull/64) / `refactor/phase-1c-batch-operations` | `68fdb522ab5f2c43e234906d94fdb52836b75b7d` | [Run #875 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47047101286) | 歌单 / 本地 / 搜源多选；逐首唯一匹配下载；SAF/MediaStore 授权、私有临时副本、回滚、取消与逐项反馈 |
+
+### Debug 工件
+
+- Phase 1C 最终功能 PR #64 的 Debug 工件：[MusicMeta-v1.72-debug ZIP](https://github.com/WuLinLee/MusicMeta/actions/runs/47047101286/artifacts/15691605416)（10,502,313 字节）。
+- CI 已确认 Debug 包名为 `com.wulinlee.musicmeta.debug.phase1b`，可与旧 Debug（`com.wulinlee.musicmeta.debug`）及 Release（`com.wulinlee.musicmeta`）共存。它使用 Actions 临时签名，仅为测试构建工件，不是正式发行版；工件按 GitHub Actions 保留期在 2027-01-02 到期。
+- 下载 ZIP 后解压，安装其中 APK。新版应用数据独立，不会自动继承旧 Debug 的私有数据。
+
+### 真机验收状态
+
+CI 成功不代表真实设备验收。Phase 1C 尚未获得实际设备回归结果；完整逐项清单见 [Phase 1C 真机回归清单](phase-1c-device-regression-checklist.md)。未验证项目包括三入口切换时播放持续、筛选/列表滚动保留、MiniPlayer/Sheet Seek 与歌词同步、系统媒体卡片/蓝牙控制、跨应用悬浮窗、批量下载取消、SAF 同目录写权限、MediaStore 系统授权与标签写入回滚。
+
+### Phase 1C 保护边界复核
+
+- PR #47–#64 全部保持 Open、未合并；任何合并 / 关闭 / 分支删除仍须单独授权。
+- 没有更改 Navigation Compose 2.9.8；没有切换 Provider、平台、音质、歌单顺序/匹配、下载命名或底层下载协调器。
+- `FloatingMiniPlayerService` 三窗口、手势、放置和五秒长按未改；`FloatingMiniPlayerBridge` 协议与 `MediaPlaybackService` / MediaSession 未改；没有把 MediaPlayer 替换为 Media3。
+- 没有清除 SharedPreferences、缓存或既有 SAF 持久授权。批量标签写入只有在确认弹窗及系统写入授权后才尝试替换文件。
