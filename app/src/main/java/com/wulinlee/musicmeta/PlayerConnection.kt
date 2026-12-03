@@ -9,6 +9,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +72,7 @@ internal class PlayerConnection(context: Context) {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var reconnectJob: Job? = null
     private var positionTicker: Job? = null
+    private var navigationHandler: ((Int) -> Unit)? = null
     private var released = false
 
     private val playerListener = object : Player.Listener {
@@ -88,6 +90,27 @@ internal class PlayerConnection(context: Context) {
     }
 
     private val controllerListener = object : MediaController.Listener {
+        override fun onCustomCommand(
+            controller: MediaController,
+            command: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<androidx.media3.session.SessionResult> {
+            val direction = when (command.customAction) {
+                MusicMetaPlaybackService.CUSTOM_ACTION_REQUEST_PREVIOUS -> -1
+                MusicMetaPlaybackService.CUSTOM_ACTION_REQUEST_NEXT -> 1
+                else -> null
+            }
+            if (direction != null) {
+                navigationHandler?.invoke(direction)
+                return Futures.immediateFuture(
+                    androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS),
+                )
+            }
+            return Futures.immediateFuture(
+                androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_ERROR_NOT_SUPPORTED),
+            )
+        }
+
         override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
             val kind = extras.getString(MusicMetaPlaybackService.EXTRA_PLAYBACK_FAILURE_KIND)
             val current = _snapshot.value
@@ -173,6 +196,10 @@ internal class PlayerConnection(context: Context) {
     fun isCurrent(mediaId: String): Boolean =
         _controller.value?.currentMediaItem?.mediaId == mediaId
 
+    fun setNavigationHandler(handler: ((Int) -> Unit)?) {
+        navigationHandler = handler
+    }
+
     fun playQueue(items: List<Media3PlaybackItem>, startIndex: Int = 0): Boolean {
         val connected = _controller.value ?: return false
         if (items.isEmpty()) return false
@@ -242,6 +269,7 @@ internal class PlayerConnection(context: Context) {
         released = true
         reconnectJob?.cancel()
         positionTicker?.cancel()
+        navigationHandler = null
         val future = controllerFuture
         controllerFuture = null
         _controller.value = null
