@@ -36,9 +36,24 @@ internal interface LocalTagBatchFileAccess {
  * Edits a private copy first, then replaces the original URI only after metadata and tag writing
  * succeed. If the provider write fails after truncating the target, the saved backup is restored.
  */
+internal fun interface LocalAudioTagFileWriter {
+    suspend fun write(file: File, track: MusicTrack, assets: TrackAssets)
+}
+
 internal class LocalTagBatchWriter(
     private val metadataProvider: TrackAssetsDataSource,
     private val files: LocalTagBatchFileAccess,
+    private val tagWriter: LocalAudioTagFileWriter = LocalAudioTagFileWriter { file, track, assets ->
+        withContext(Dispatchers.IO) {
+            AudioTagWriter.write(
+                file = file,
+                track = track,
+                assets = assets,
+                lyrics = assets.bilingualLyrics,
+                includeCover = true,
+            )
+        }
+    },
 ) {
     suspend fun write(track: LocalAudioTrack): LocalTagBatchItemResult {
         val uri = track.uri
@@ -70,15 +85,7 @@ internal class LocalTagBatchWriter(
             backup = files.copyOriginalToTemp(uri)
             working = files.copyOriginalToTemp(uri)
 
-            withContext(Dispatchers.IO) {
-                AudioTagWriter.write(
-                    file = working!!,
-                    track = tagTrack,
-                    assets = assets,
-                    lyrics = assets.bilingualLyrics,
-                    includeCover = true,
-                )
-            }
+            tagWriter.write(working!!, tagTrack, assets)
 
             // Do not interrupt a file replacement halfway through. Cancellation is observed
             // between files; replacement failure triggers a best-effort rollback from the backup.
