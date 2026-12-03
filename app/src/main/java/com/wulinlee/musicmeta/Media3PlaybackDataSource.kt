@@ -35,6 +35,7 @@ internal data class Media3PlaybackItem(
     val album: String = "",
     val coverUrl: String = "",
     val durationMs: Long = 0L,
+    val platform: String = "",
     val requestHeaders: Map<String, String> = emptyMap(),
     val playlistMode: String? = null,
     val playlistId: Long? = null,
@@ -45,6 +46,7 @@ internal data class Media3PlaybackItem(
         val metadataExtras = android.os.Bundle().apply {
             putString(EXTRA_METADATA_MEDIA_ID, mediaId)
             putString(EXTRA_METADATA_SOURCE_KEY, sourceKey)
+            putString(EXTRA_METADATA_PLATFORM, platform)
             putString(EXTRA_METADATA_ALBUM, album)
             putString(EXTRA_METADATA_COVER_URL, coverUrl)
             putLong(EXTRA_METADATA_DURATION_MS, durationMs.coerceAtLeast(0L))
