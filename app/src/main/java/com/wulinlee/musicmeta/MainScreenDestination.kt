@@ -2001,6 +2001,272 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         status = "正在取消批量任务……"
     }
 
+    var localTagBatchTotal by remember { mutableStateOf(0) }
+    var localTagBatchCompleted by remember { mutableStateOf(0) }
+    var writableLocalTreeUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingLocalTagWritableTracks by remember { mutableStateOf<List<LocalAudioTrack>>(emptyList()) }
+    var pendingMediaStoreTagTracks by remember { mutableStateOf<List<LocalAudioTrack>>(emptyList()) }
+    var pendingLocalTagSkipResults by remember { mutableStateOf<List<LocalTagBatchItemResult>>(emptyList()) }
+    val localTagBatchWriter = remember(context, metadataProvider) {
+        LocalTagBatchWriter(metadataProvider, AndroidLocalTagBatchFileAccess(context))
+    }
+
+    val isTrackInTree: (Uri, Uri) -> Boolean = { fileUri, treeUri ->
+        runCatching {
+            fileUri.scheme == "content" &&
+                treeUri.scheme == "content" &&
+                fileUri.authority == treeUri.authority &&
+                DocumentsContract.getDocumentId(fileUri).startsWith(DocumentsContract.getTreeDocumentId(treeUri))
+        }.getOrDefault(false)
+    }
+    val hasPersistedWriteGrant: (Uri) -> Boolean = { treeUri ->
+        context.contentResolver.persistedUriPermissions.any { permission ->
+            permission.uri == treeUri && permission.isWritePermission
+        }
+    }
+
+    var runLocalTagBatch by remember {
+        mutableStateOf<(List<LocalAudioTrack>, List<LocalTagBatchItemResult>) -> Unit>({ _, _ -> })
+    }
+    var requestMediaStoreTagWrite by remember {
+        mutableStateOf<(List<LocalAudioTrack>, List<LocalTagBatchItemResult>) -> Unit>({ _, _ -> })
+    }
+
+    val mediaStoreTagWriteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            runLocalTagBatch(
+                pendingLocalTagWritableTracks + pendingMediaStoreTagTracks,
+                pendingLocalTagSkipResults,
+            )
+        } else {
+            val denied = pendingMediaStoreTagTracks.map { track ->
+                LocalTagBatchItemResult(
+                    uri = track.uri,
+                    title = track.title,
+                    status = LocalTagBatchStatus.SKIPPED,
+                    message = "未授予系统写入权限，文件未修改。",
+                )
+            }
+            runLocalTagBatch(pendingLocalTagWritableTracks, pendingLocalTagSkipResults + denied)
+        }
+    }
+
+    val localTagTreeWritePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        val expectedTree = localMusicFolderUri
+        val isSameTree = uri != null && expectedTree != null && runCatching {
+            uri.authority == expectedTree.authority &&
+                DocumentsContract.getTreeDocumentId(uri) == DocumentsContract.getTreeDocumentId(expectedTree)
+        }.getOrDefault(false)
+        if (uri == null || !isSameTree) {
+            val denied = pendingLocalTagTracks.filter { track ->
+                expectedTree != null && isTrackInTree(track.uri, expectedTree)
+            }.map { track ->
+                LocalTagBatchItemResult(
+                    uri = track.uri,
+                    title = track.title,
+                    status = LocalTagBatchStatus.SKIPPED,
+                    message = "未重新授权同一个 SAF 文件夹，文件未修改。",
+                )
+            }
+            requestMediaStoreTagWrite(
+                pendingLocalTagTracks.filterNot { track -> denied.any { it.uri == track.uri } },
+                pendingLocalTagSkipResults + denied,
+            )
+        } else {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri!!,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+                if (hasPersistedWriteGrant(uri)) {
+                    writableLocalTreeUri = uri
+                    requestMediaStoreTagWrite(pendingLocalTagTracks, pendingLocalTagSkipResults)
+                } else {
+                    val denied = pendingLocalTagTracks.filter { isTrackInTree(it.uri, expectedTree!!) }.map { track ->
+                        LocalTagBatchItemResult(
+                            uri = track.uri,
+                            title = track.title,
+                            status = LocalTagBatchStatus.SKIPPED,
+                            message = "系统没有授予 SAF 写权限，文件未修改。",
+                        )
+                    }
+                    requestMediaStoreTagWrite(
+                        pendingLocalTagTracks.filterNot { track -> denied.any { it.uri == track.uri } },
+                        pendingLocalTagSkipResults + denied,
+                    )
+                }
+            } catch (error: Exception) {
+                val denied = pendingLocalTagTracks.filter { isTrackInTree(it.uri, expectedTree!!) }.map { track ->
+                    LocalTagBatchItemResult(
+                        uri = track.uri,
+                        title = track.title,
+                        status = LocalTagBatchStatus.FAILED,
+                        message = error.message?.takeIf { it.isNotBlank() } ?: "取得 SAF 写权限失败。",
+                    )
+                }
+                requestMediaStoreTagWrite(
+                    pendingLocalTagTracks.filterNot { track -> denied.any { it.uri == track.uri } },
+                    pendingLocalTagSkipResults + denied,
+                )
+            }
+        }
+    }
+
+    runLocalTagBatch = { writableTracks, skippedResults ->
+        localTagResults = skippedResults
+        localTagBatchCompleted = skippedResults.size
+        localTagBatchTotal = writableTracks.size + skippedResults.size
+        localTagBatchRunning = true
+        localTagJob = scope.launch {
+            val finished = skippedResults.toMutableList()
+            try {
+                for ((index, track) in writableTracks.withIndex()) {
+                    try {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        status = "正在补全标签 " + (index + 1) + "/" + writableTracks.size + "：《" + track.title + "》"
+                        finished += localTagBatchWriter.write(track)
+                    } catch (error: CancellationException) {
+                        finished += LocalTagBatchItemResult(
+                            uri = track.uri,
+                            title = track.title,
+                            status = LocalTagBatchStatus.CANCELED,
+                            message = "任务已取消；当前文件的临时写入和恢复流程已完成。",
+                        )
+                        writableTracks.drop(index + 1).forEach { remaining ->
+                            finished += LocalTagBatchItemResult(
+                                uri = remaining.uri,
+                                title = remaining.title,
+                                status = LocalTagBatchStatus.CANCELED,
+                                message = "批量任务已取消，尚未开始。",
+                            )
+                        }
+                        break
+                    } catch (error: Exception) {
+                        finished += LocalTagBatchItemResult(
+                            uri = track.uri,
+                            title = track.title,
+                            status = LocalTagBatchStatus.FAILED,
+                            message = error.message?.takeIf { it.isNotBlank() } ?: "标签补全失败。",
+                        )
+                    }
+                    localTagResults = finished.toList()
+                    localTagBatchCompleted = finished.size
+                }
+            } finally {
+                localTagResults = finished.toList()
+                localTagBatchCompleted = finished.size
+                localTagBatchRunning = false
+                localTagJob = null
+                status = "批量标签补全结束：成功 " +
+                    finished.count { it.status == LocalTagBatchStatus.SUCCESS } +
+                    "，跳过 " + finished.count { it.status == LocalTagBatchStatus.SKIPPED } +
+                    "，失败 " + finished.count { it.status == LocalTagBatchStatus.FAILED } +
+                    "，取消 " + finished.count { it.status == LocalTagBatchStatus.CANCELED } + "。"
+            }
+        }
+    }
+
+    requestMediaStoreTagWrite = { tracks, skippedResults ->
+        val tree = writableLocalTreeUri ?: localMusicFolderUri
+        val safTracks = if (tree != null && hasPersistedWriteGrant(tree)) {
+            tracks.filter { isTrackInTree(it.uri, tree) }
+        } else emptyList()
+        val needsSafGrant = tree != null && tracks.any { isTrackInTree(it.uri, tree) } && !hasPersistedWriteGrant(tree)
+        val directFileTracks = tracks.filter { track ->
+            track.uri.scheme == "file" && runCatching { File(track.uri.path.orEmpty()).canWrite() }.getOrDefault(false)
+        }
+        val mediaStoreTracks = tracks.filter { track ->
+            track.uri.scheme == "content" &&
+                track.uri.authority == MediaStore.AUTHORITY &&
+                !safTracks.any { it.uri == track.uri }
+        }
+        val unsupportedTracks = tracks.filterNot { track ->
+            directFileTracks.any { it.uri == track.uri } ||
+                safTracks.any { it.uri == track.uri } ||
+                mediaStoreTracks.any { it.uri == track.uri } ||
+                (tree != null && needsSafGrant && isTrackInTree(track.uri, tree))
+        }
+        val unsupportedResults = unsupportedTracks.map { track ->
+            LocalTagBatchItemResult(
+                uri = track.uri,
+                title = track.title,
+                status = LocalTagBatchStatus.SKIPPED,
+                message = "文件不属于可写的 SAF 文件夹或 MediaStore，未尝试覆盖。",
+            )
+        }
+        val baseSkipped = skippedResults + unsupportedResults
+
+        if (needsSafGrant) {
+            pendingLocalTagTracks = tracks
+            pendingLocalTagSkipResults = baseSkipped
+            localTagTreeWritePicker.launch(tree)
+        } else {
+            val writable = directFileTracks + safTracks
+            if (mediaStoreTracks.isEmpty()) {
+                runLocalTagBatch(writable, baseSkipped)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                pendingLocalTagWritableTracks = writable
+                pendingMediaStoreTagTracks = mediaStoreTracks
+                pendingLocalTagSkipResults = baseSkipped
+                runCatching {
+                    val request = MediaStore.createWriteRequest(
+                        context.contentResolver,
+                        mediaStoreTracks.map { it.uri },
+                    )
+                    mediaStoreTagWriteLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                }.onFailure { error ->
+                    val failed = mediaStoreTracks.map { track ->
+                        LocalTagBatchItemResult(
+                            uri = track.uri,
+                            title = track.title,
+                            status = LocalTagBatchStatus.FAILED,
+                            message = error.message?.takeIf { it.isNotBlank() } ?: "无法申请 MediaStore 写权限。",
+                        )
+                    }
+                    runLocalTagBatch(writable, baseSkipped + failed)
+                }
+            } else {
+                val denied = mediaStoreTracks.map { track ->
+                    LocalTagBatchItemResult(
+                        uri = track.uri,
+                        title = track.title,
+                        status = LocalTagBatchStatus.SKIPPED,
+                        message = "当前 Android 版本无法取得逐文件 MediaStore 写授权，未修改文件。",
+                    )
+                }
+                runLocalTagBatch(writable, baseSkipped + denied)
+            }
+        }
+    }
+
+    val beginLocalTagBatchAfterConsent: () -> Unit = {
+        pendingLocalTagTracks = selectedLocalBatchTracks
+        pendingLocalTagSkipResults = emptyList()
+        requestMediaStoreTagWrite(selectedLocalBatchTracks, emptyList())
+    }
+
+    LaunchedEffect(downloadBatchState.isRunning, downloadBatchState.total) {
+        if (!downloadBatchState.isRunning && downloadBatchState.total > 0) {
+            showDownloadBatchResults = true
+        }
+    }
+    LaunchedEffect(localTagBatchRunning, localTagBatchTotal) {
+        if (!localTagBatchRunning && localTagBatchTotal > 0) {
+            showLocalTagResults = true
+        }
+    }
+
+    val clearBatchSelection: () -> Unit = {
+        batchSelectionMode = null
+        selectedPlaylistTrackIds = emptySet()
+        selectedSourceKeys = emptySet()
+        selectedLocalUris = emptySet()
+    }
+
     val pageItemCount = if (inputMode == "local") filteredLocalMusicTracks.size
         else if (filterText.isBlank()) playlist?.totalTrackCount ?: 0 else filteredKnownTracks.size
     val pageCount = maxOf(1, (pageItemCount + pageSize - 1) / pageSize)
