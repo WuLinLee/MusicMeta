@@ -1,0 +1,206 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.wulinlee.musicmeta
+
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+
+/**
+ * Parallel Media3 playback engine for the Phase 2 migration.
+ *
+ * Until the MediaController UI integration PR, AndroidPreviewPlayer remains the app's default
+ * runtime implementation and MediaPlaybackService remains the existing notification service.
+ * This Service is only started by an explicit Media3 SessionToken connection or app command.
+ */
+class MusicMetaPlaybackService : MediaSessionService() {
+    companion object {
+        const val CUSTOM_ACTION_TOGGLE_OVERLAY = "com.wulinlee.musicmeta.media3.TOGGLE_OVERLAY"
+        const val CUSTOM_ACTION_PLAY_QUEUE = "com.wulinlee.musicmeta.media3.PLAY_QUEUE"
+        const val EXTRA_ITEMS = "musicmeta_media3_items"
+        const val EXTRA_START_INDEX = "musicmeta_media3_start_index"
+
+        private const val EXTRA_URI = "uri"
+        private const val EXTRA_MEDIA_ID = "media_id"
+        private const val EXTRA_SOURCE_KEY = "source_key"
+        private const val EXTRA_TITLE = "title"
+        private const val EXTRA_ARTIST = "artist"
+        private const val EXTRA_HEADERS = "headers"
+        private const val EXTRA_PLAYLIST_MODE = "playlist_mode"
+        private const val EXTRA_PLAYLIST_ID = "playlist_id"
+        private const val EXTRA_TRACK_ID = "track_id"
+
+        fun sessionToken(context: android.content.Context): SessionToken =
+            SessionToken(context, ComponentName(context, MusicMetaPlaybackService::class.java))
+
+        /** Bundle format used by the future app-owned MediaController connection. */
+        fun toBundle(item: Media3PlaybackItem): Bundle = Bundle().apply {
+            putString(EXTRA_URI, item.uri.toString())
+            putString(EXTRA_MEDIA_ID, item.mediaId)
+            putString(EXTRA_SOURCE_KEY, item.sourceKey)
+            putString(EXTRA_TITLE, item.title)
+            putString(EXTRA_ARTIST, item.artist)
+            putBundle(EXTRA_HEADERS, Bundle().apply {
+                item.requestHeaders.forEach { (key, value) -> putString(key, value) }
+            })
+            putString(EXTRA_PLAYLIST_MODE, item.playlistMode)
+            item.playlistId?.let { putLong(EXTRA_PLAYLIST_ID, it) }
+            item.trackId?.let { putLong(EXTRA_TRACK_ID, it) }
+        }
+    }
+
+    private lateinit var exoPlayer: ExoPlayer
+    private lateinit var session: MediaSession
+    private lateinit var queueCoordinator: Media3PlaybackQueueCoordinator
+
+    private val toggleOverlayCommand = SessionCommand(CUSTOM_ACTION_TOGGLE_OVERLAY, Bundle.EMPTY)
+    private val playQueueCommand = SessionCommand(CUSTOM_ACTION_PLAY_QUEUE, Bundle.EMPTY)
+
+    override fun onCreate() {
+        super.onCreate()
+        queueCoordinator = Media3PlaybackQueueCoordinator()
+        exoPlayer = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(MusicMetaMediaSourceFactory(this))
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+        // Never use ExoPlayer's internal randomizer as MusicMeta's queue policy.
+        exoPlayer.setShuffleModeEnabled(false)
+        exoPlayer.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                queueCoordinator.onMediaItemTransition(exoPlayer.currentMediaItemIndex)
+            }
+        })
+
+        val toggleButton = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+            .setCustomIconResId(R.drawable.lucide_toggle_right)
+            .setDisplayName("切换悬浮窗")
+            .setSessionCommand(toggleOverlayCommand)
+            .setEnabled(true)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build()
+        val sessionActivity = PendingIntent.getActivity(
+            this,
+            2106,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        session = MediaSession.Builder(this, MusicMetaQueueAwarePlayer(exoPlayer, queueCoordinator))
+            .setId("MusicMetaMedia3Session")
+            .setSessionActivity(sessionActivity)
+            .setMediaButtonPreferences(listOf(toggleButton))
+            .setCallback(object : MediaSession.Callback {
+                override fun onConnect(
+                    mediaSession: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                ): MediaSession.ConnectionResult {
+                    val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                        .buildUpon()
+                        .add(toggleOverlayCommand)
+                        .add(playQueueCommand)
+                        .build()
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder(mediaSession)
+                        .setAvailableSessionCommands(commands)
+                        .build()
+                }
+
+                override fun onCustomCommand(
+                    mediaSession: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    customCommand: SessionCommand,
+                    args: Bundle,
+                ): ListenableFuture<SessionResult> {
+                    return when (customCommand.customAction) {
+                        CUSTOM_ACTION_TOGGLE_OVERLAY -> {
+                            FloatingMiniPlayerService.sendCommand(
+                                this@MusicMetaPlaybackService,
+                                FloatingMiniPlayerService.COMMAND_TOGGLE_OVERLAY,
+                            )
+                            Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
+                        CUSTOM_ACTION_PLAY_QUEUE -> {
+                            if (controller.uid != android.os.Process.myUid()) {
+                                Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
+                            } else {
+                                val items = parseQueueItems(args)
+                                if (items.isEmpty()) {
+                                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE))
+                                } else {
+                                    playQueue(items, args.getInt(EXTRA_START_INDEX, 0))
+                                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                                }
+                            }
+                        }
+                        else -> Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+                    }
+                }
+            })
+            .build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = session
+
+    private fun playQueue(items: List<Media3PlaybackItem>, startIndex: Int = 0) {
+        if (items.isEmpty()) return
+        val selectedIndex = startIndex.coerceIn(items.indices)
+        queueCoordinator.setQueue(items, selectedIndex)
+        exoPlayer.setMediaItems(items.map(Media3PlaybackItem::toMediaItem), selectedIndex, C.TIME_UNSET)
+        exoPlayer.prepare()
+        exoPlayer.play()
+    }
+
+    private fun parseQueueItems(args: Bundle): List<Media3PlaybackItem> {
+        @Suppress("DEPRECATION")
+        val itemBundles = args.getParcelableArrayList<Bundle>(EXTRA_ITEMS).orEmpty()
+        return itemBundles.mapNotNull { item ->
+            val uri = runCatching { Uri.parse(item.getString(EXTRA_URI).orEmpty()) }.getOrNull()
+                ?: return@mapNotNull null
+            if (uri.scheme !in setOf("http", "https", "content", "file")) return@mapNotNull null
+            val mediaId = item.getString(EXTRA_MEDIA_ID).orEmpty()
+            val sourceKey = item.getString(EXTRA_SOURCE_KEY).orEmpty()
+            if (mediaId.isBlank() || sourceKey.isBlank()) return@mapNotNull null
+            val headersBundle = item.getBundle(EXTRA_HEADERS) ?: Bundle.EMPTY
+            val headers = headersBundle.keySet().associateWith { key ->
+                headersBundle.getString(key).orEmpty()
+            }.filterValues(String::isNotBlank)
+            Media3PlaybackItem(
+                mediaId = mediaId,
+                uri = uri,
+                sourceKey = sourceKey,
+                title = item.getString(EXTRA_TITLE).orEmpty(),
+                artist = item.getString(EXTRA_ARTIST).orEmpty(),
+                requestHeaders = headers,
+                playlistMode = item.getString(EXTRA_PLAYLIST_MODE),
+                playlistId = item.getLong(EXTRA_PLAYLIST_ID).takeIf { item.containsKey(EXTRA_PLAYLIST_ID) },
+                trackId = item.getLong(EXTRA_TRACK_ID).takeIf { item.containsKey(EXTRA_TRACK_ID) },
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        if (::session.isInitialized) session.release()
+        if (::exoPlayer.isInitialized) exoPlayer.release()
+        super.onDestroy()
+    }
+}
