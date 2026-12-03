@@ -10,6 +10,8 @@ import android.net.Uri
 import android.provider.Settings
 import android.media.AudioAttributes
 import android.provider.MediaStore
+import android.provider.DocumentsContract
+import android.app.Activity
 import android.os.Bundle
 import android.os.Build
 import android.widget.Toast
@@ -23,6 +25,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
@@ -56,6 +59,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -123,6 +127,7 @@ import com.wulinlee.musicmeta.ui.navigation.MusicMetaMainTab
 import com.wulinlee.musicmeta.ui.screens.local.localMusicContent
 import com.wulinlee.musicmeta.ui.screens.playlist.InlineSourceResultsContent
 import com.wulinlee.musicmeta.ui.screens.playlist.playlistInputSections
+import com.wulinlee.musicmeta.ui.screens.playlist.sourceSelectionKey
 import com.wulinlee.musicmeta.ui.components.MainScreenBottomBar
 import com.wulinlee.musicmeta.ui.components.MainScreenTopBar
 import com.wulinlee.musicmeta.ui.components.ClearCacheConfirmationDialog
@@ -370,6 +375,18 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
     var selectedTrack by remember { mutableStateOf<MusicTrack?>(null) }
+    var batchSelectionMode by remember { mutableStateOf<String?>(null) }
+    var selectedPlaylistTrackIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var selectedSourceKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedLocalUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showDownloadBatchResults by remember { mutableStateOf(false) }
+    val downloadBatchState by downloadViewModel.batchState.collectAsState()
+    var showLocalTagConfirmation by remember { mutableStateOf(false) }
+    var showLocalTagResults by remember { mutableStateOf(false) }
+    var pendingLocalTagTracks by remember { mutableStateOf<List<LocalAudioTrack>>(emptyList()) }
+    var localTagResults by remember { mutableStateOf<List<LocalTagBatchItemResult>>(emptyList()) }
+    var localTagBatchRunning by remember { mutableStateOf(false) }
+    var localTagJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var sourceProvider by remember {
         mutableStateOf(MusicSourceConfig.normalizeBackend(folderPreferences.getString("source_provider", MusicSourceConfig.DEFAULT_BACKEND)))
     }
