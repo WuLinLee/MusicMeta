@@ -1101,7 +1101,13 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         val recentPlaylistPosition = if (recentPlaylist != null && recentPlaylistTrack != null) {
             findPlaylistTrackPosition(recentPlaylistTrack.id, recentPlaylist, pageCache, recentPlaylistMode)
         } else null
-        if (previewSong?.let(sourceSongKey) == songKey && playerConnection.isCurrent(songKey)) {
+        val activePlaybackState = playerConnection.snapshot.value.playbackState
+        if (
+            previewSong?.let(sourceSongKey) == songKey &&
+            playerConnection.isCurrent(songKey) &&
+            activePlaybackState != androidx.media3.common.Player.STATE_IDLE &&
+            activePlaybackState != androidx.media3.common.Player.STATE_ENDED
+        ) {
             runCatching {
                 playerConnection.togglePlayPause()
                 status = if (isPreviewPlaying) "播放已暂停。" else "正在播放《" + song.title + "》。"
