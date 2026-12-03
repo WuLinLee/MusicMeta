@@ -267,6 +267,17 @@ internal class PlayerConnection(context: Context) {
         if (current.isPlaying) current.pause() else current.play()
     }
 
+    /** Use the service queue when a queued item exists; otherwise let app navigation resolve one. */
+    fun playQueuedNext(): Boolean {
+        val current = _controller.value ?: return false
+        if (current.mediaItemCount <= 0 || current.currentMediaItemIndex < 0 ||
+            current.currentMediaItemIndex + 1 >= current.mediaItemCount ||
+            !current.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        ) return false
+        current.seekToNextMediaItem()
+        return true
+    }
+
     fun play() {
         _controller.value?.play()
     }
