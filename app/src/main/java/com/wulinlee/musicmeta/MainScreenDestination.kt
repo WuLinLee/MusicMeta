@@ -1725,7 +1725,77 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     LaunchedEffect(playerConnection) {
         playerConnection.snapshot.collect { snapshot ->
             val currentId = snapshot.mediaId
-            if (previewSong == null && shouldRestorePlaybackUi(snapshot) && !currentId.isNullOrBlank()) {
+            val pendingNext = queuedNextPreview
+            if (
+                pendingNext != null &&
+                currentId == sourceSongKey(pendingNext) &&
+                snapshot.playbackState != androidx.media3.common.Player.STATE_IDLE
+            ) {
+                val pendingTrack = queuedNextTrack
+                val pendingPlaylistId = queuedNextPlaylistId
+                val pendingMode = queuedNextMode
+                val playbackGeneration = previewPlaybackGeneration + 1L
+                previewPlaybackGeneration = playbackGeneration
+                previewSong = pendingNext
+                previewCurrentTrack = pendingTrack
+                previewCurrentPlaylistId = pendingPlaylistId
+                if (pendingMode == "local") selectedTrack = null else if (pendingTrack != null) selectedTrack = pendingTrack
+                queuedNextPreview = null
+                queuedNextTrack = null
+                queuedNextPlaylistId = null
+                queuedNextMode = null
+                previewCoverUrl = snapshot.coverUrl.ifBlank { pendingNext.coverUrl }
+                previewLyrics = ""
+                previewTranslatedLyrics = ""
+                showTranslatedPreviewLyric = floatingLyricsTranslatedByDefault
+                isPreviewLyricsLoading = true
+                previewPositionMs = snapshot.positionMs
+                previewDurationMs = snapshot.durationMs
+                isPreviewPlaying = snapshot.isPlaying
+                isPreviewLoading = snapshot.isLoading
+                status = "正在播放已排入服务的下一首：《${pendingNext.title}》。"
+                playbackScope.launch {
+                    try {
+                        val cookie = if (pendingNext.platform == "local") null else readFlacSiteCookieHeader()
+                        val lyrics = withContext(Dispatchers.IO) {
+                            val nativeNetEaseId = if (pendingNext.platform == "wyy") {
+                                pendingNext.id.toLongOrNull()?.takeIf { it > 0L } ?: 0L
+                            } else 0L
+                            if (pendingNext.platform == "local") {
+                                runCatching {
+                                    LocalMusicScanner.readEmbeddedLyricsPair(context, Uri.parse(pendingNext.id))
+                                }.getOrDefault(PreviewLyrics())
+                            } else {
+                                playbackLyricsRepository.resolveStreamLyrics(
+                                    song = pendingNext,
+                                    nativeNetEaseId = nativeNetEaseId,
+                                    cookie = cookie,
+                                    userAgent = fallbackUserAgent,
+                                )
+                            }
+                        }
+                        if (
+                            previewPlaybackGeneration == playbackGeneration &&
+                            previewSong?.let(sourceSongKey) == sourceSongKey(pendingNext)
+                        ) {
+                            previewLyrics = lyrics.original.trim()
+                            previewTranslatedLyrics = lyrics.translated.trim()
+                            isPreviewLyricsLoading = false
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        if (previewSong?.let(sourceSongKey) == sourceSongKey(pendingNext)) {
+                            isPreviewLyricsLoading = false
+                            captureError("获取下一首歌词", error)
+                        }
+                    }
+                }
+            } else if (
+                previewSong == null &&
+                shouldRestorePlaybackUi(snapshot) &&
+                !currentId.isNullOrBlank()
+            ) {
                 val platformPrefix = snapshot.platform + ":"
                 if (currentId.startsWith(platformPrefix) && currentId.length > platformPrefix.length) {
                     val restoredSong = FlacSiteSong(
