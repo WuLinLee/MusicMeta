@@ -5,7 +5,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.geometry.Offset
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Job
 
@@ -63,7 +62,6 @@ internal class MusicMetaAppState(context: Context) {
     val showTranslatedPreviewLyric = mutableStateOf(floatingLyricsTranslatedByDefault.value)
     val previewPositionMs = mutableStateOf(0)
     val previewDurationMs = mutableStateOf(0)
-    val miniPlayerOffset = mutableStateOf(Offset.Zero)
     val fallbackMiniPlayerDismissedForSession = mutableStateOf(false)
     val previewPlayer = mutableStateOf<PreviewPlayer?>(null)
     val playPreviewRef = mutableStateOf<(FlacSiteSong) -> Unit>({})
