@@ -1,6 +1,6 @@
 # Phase 2：Media3 播放服务架构与迁移契约
 
-> 本文是 Phase 2 的架构约束与实施顺序，不表示 Media3 播放服务已经实现或真机验证通过。
+> 本文是 Phase 2 的架构约束与实施顺序。PR #66 已完成依赖与文档基础；当前 `refactor/phase-2-playback-service` 正在实现并行 Media3 Service（PR #67），尚未接管 UI，也未进行真机播放验证。
 >
 > **本阶段分支基线：** `docs/phase-1c-closeout`，精确 commit `1357bd56e8d0d6428434fa2bbb31cd8dd9554063`（PR #65）。
 >
@@ -101,6 +101,8 @@ Media3 官方支持通过 `ResolvingDataSource` 针对每个 `DataSpec` 注入�
 
 错误处理继续沿用现有语义：保留 HTTP 403 / 404 / 503 分类、非音频 Content-Type 识别、网络错误安全摘要；链接失效时仍只允许现有的一次清缓存 / 重新解析尝试。诊断不得记录 Cookie、Token、完整敏感 URL 或其查询签名。
 
+PR #67 将分类结果、无敏感内容的摘要、当前曲目 sourceKey 与 `retryRecommended` 写入 MediaSession extras。远端网络流错误只有在非本地曲目且 `retryCount < 1` 时才建议刷新；本地 SAF 不触发刷新。实际清缓存 / 复用当前 Provider 重新解析由 #68 的 app-side resolver 消费该一次性信号完成，Service 本身不选择音源、不改变平台，也不会向其他 Provider 回退。
+
 ## 4. 目标状态所有权和 Service 架构
 
 ### 4.1 唯一播放器
@@ -192,7 +194,7 @@ Service 的队列协调器先通过该策略决定下一首，再按明确的顺
 | PR | 分支 | 单一目标 | 退出条件 |
 |---|---|---|---|
 | #66 | `refactor/phase-2-media3-foundation` | 本架构文件、路线图进度、Media3 1.9.4 依赖；零播放器运行时改动 | 最终 HEAD 的单测 / Debug / Release CI 全绿；确认默认仍为 AndroidPreviewPlayer |
-| #67 | `refactor/phase-2-playback-service` | 新建唯一 `MusicMetaPlaybackService`（MediaSessionService + ExoPlayer）、数据源、错误和队列 adapter | 服务独立可编译 / 单测；新旧运行时通过显式隔离开关验证；唯一通知与媒体按键行为可验证 |
+| #67 | `refactor/phase-2-playback-service` | 新建并行 `MusicMetaPlaybackService`（MediaSessionService + ExoPlayer）、OkHttp / SAF 数据源、同 host Cookie 保护、错误恢复信号与 PlaybackQueuePolicy adapter | 最终 HEAD 的单测与 Debug / Release CI 全绿；服务可由系统发现；标准媒体按键与悬浮窗自定义动作保留；当前 UI 仍默认走旧播放器，无双通知 |
 | #68 | `refactor/phase-2-media-controller-connection` | PlayerConnection / MediaController；MiniPlayer、NowPlayingSheet、Playlist / Local UI 接入 | Activity 不再持有 Player；连接、断开、重连、seek、异步候选解析与歧义选择测试通过 |
 | #69 | `refactor/phase-2-floating-overlay-bridge` | 悬浮窗读取 Service Snapshot 并把命令发给 Service | 逐条对照本文件第 6 节不变量；三窗口视觉 / 交互真机回归 |
 | #70 | `docs/phase-2-closeout` | 安全删除旧 MediaPlayer / MediaPlaybackService 胶水、文档和分支快照收口 | 全套 CI、无旧 Player 引用 / 重复通知；Phase 2 真机清单完整且设备结果单列 |
@@ -205,6 +207,7 @@ Service 的队列协调器先通过该策略决定下一首，再按明确的顺
 
 - 队列：最近播放排除、过短队列回退、分页定位、queued-next、手动前后曲目和循环 / 随机状态。
 - Header / 重定向：Cookie 同 host 才发送、跨 host 删除 Cookie、UA / Referer 保留、并发请求间头信息隔离。
+- Media3 数据源：每个 MediaItem 独立请求头、MockWebServer 跨 host 重定向、SAF ContentDataSource 路径保留、403 / 404 / 503 与非音频响应分类、网络失败只建议一次远端重新解析。
 - DataSource：HTTP 200 / 403 / 404 / 503、HTML / JSON / 非音频 Content-Type、FLAC MIME、content URI、SAF 授权失效、取消与资源释放。
 - Service / Controller：连接生命周期、断开重连、单一 Session / Notification、play / pause / seek / next / previous / stop、自定义悬浮窗动作、AudioFocus 与 BecomingNoisy。
 - 试听源衔接：当前选定 Provider、唯一匹配、歧义时必须用户手动选择、失效 URL 最多一次重新解析。
@@ -213,12 +216,21 @@ Service 的队列协调器先通过该策略决定下一首，再按明确的顺
 
 Gramophone、InnerTune、Rhythm 等项目只用于比较架构 / 生命周期思路；本项目 MIT 许可，不复制它们的 GPL / AGPL 源代码、片段、资源或衍生实现。只按 AndroidX / Media3 官方 API 自行实现。
 
-## 9. PR #66 代码范围审计
+## 9. 分 PR 代码范围审计
 
-预期仅变更以下三个文件：
+### PR #66
 
-1. `app/build.gradle.kts`：接入 Media3 1.9.4 四个模块。
-2. `docs/refactor/README.md`：补全 Phase 1C 实施状态并记录本次 Media3 兼容版本核查。
-3. `docs/refactor/phase-2-media3-architecture.md`：本文。
+只变更 `app/build.gradle.kts`、`docs/refactor/README.md` 与本文：接入 Media3 1.9.4 四个模块并记录架构。没有触碰 Kotlin 源码、Manifest、Service 或 CI workflow。
 
-不触碰 Kotlin 源码、AndroidManifest、Gradle wrapper、CI workflow、Provider、SharedPreferences、SAF 授权、缓存、播放队列、通知或悬浮窗实现。PR #66 CI 通过后，只能得出“依赖可解析、项目可编译、现有单测通过”；尚不能得出 Media3 播放已实现或真机播放已通过。
+### PR #67
+
+预期仅变更以下内容：
+
+- `MusicMetaPlaybackService.kt`：MediaSessionService 与唯一 ExoPlayer；MediaSession 标准上一首 / 播放暂停 / 下一首及悬浮窗自定义动作；本应用 UID 才能提交播放队列。
+- `Media3PlaybackDataSource.kt`：每个 MediaItem 独立请求头、OkHttp 重定向 Cookie host 检查、HTTP / Content URI DataSource 适配及无敏感信息错误分类。
+- `Media3PlaybackQueue.kt`：由现有 PlaybackQueuePolicy 驱动的随机候选、最近历史和 ForwardingSimpleBasePlayer 命令适配。
+- `AndroidManifest.xml`：声明 Media3 SessionService，保留旧 MediaPlaybackService 与 FloatingMiniPlayerService 声明。
+- `app/build.gradle.kts`：只增加 MockWebServer 测试依赖；Media3 版本仍锁定 1.9.4。
+- 两个新增 JVM 测试文件：请求头 / 重定向 / 错误恢复与队列策略测试。
+
+不改 `PreviewPlayer`、`MediaPlaybackService`、`FloatingMiniPlayerService`、`MusicMetaAppState`、`MusicMetaAppStateEffects`、Provider、SharedPreferences、SAF 授权或下载管道。新 Service 未被 UI 选用，故不会与旧服务并行显示第二条运行中媒体通知。CI 只证明代码可编译和测试通过；仍需 #68 控制器接入及真机回归。
