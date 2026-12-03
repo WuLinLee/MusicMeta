@@ -69,6 +69,13 @@ class MusicMetaPlaybackService : MediaSessionService() {
             item.trackId?.let { putLong(EXTRA_TRACK_ID, it) }
             putInt(EXTRA_RETRY_COUNT, item.retryCount.coerceAtLeast(0))
         }
+
+        /** Explicit same-process queue payload for the app-owned MediaController. */
+        internal fun playQueueArgs(items: List<Media3PlaybackItem>, startIndex: Int): Bundle =
+            Bundle().apply {
+                putParcelableArrayList(EXTRA_ITEMS, ArrayList(items.map(::toBundle)))
+                putInt(EXTRA_START_INDEX, startIndex.coerceAtLeast(0))
+            }
     }
 
     private lateinit var exoPlayer: ExoPlayer
