@@ -63,7 +63,6 @@ internal class MusicMetaAppState(context: Context) {
     val previewPositionMs = mutableStateOf(0)
     val previewDurationMs = mutableStateOf(0)
     val fallbackMiniPlayerDismissedForSession = mutableStateOf(false)
-    val previewPlayer = mutableStateOf<PreviewPlayer?>(null)
     val playPreviewRef = mutableStateOf<(FlacSiteSong) -> Unit>({})
     val previewPlaybackGeneration = mutableStateOf(0L)
     val previewUrlRetryAttemptedSongKey = mutableStateOf<String?>(null)
@@ -93,8 +92,4 @@ internal class MusicMetaAppState(context: Context) {
         return initialSize
     }
 
-    fun releasePreviewPlayer() {
-        runCatching { previewPlayer.value?.release() }
-        previewPlayer.value = null
-    }
 }
