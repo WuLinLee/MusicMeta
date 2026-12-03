@@ -211,6 +211,8 @@ PR #57 完成状态所有权与生命周期审计，新增 `docs/refactor/phase-
 | 3. MiniPlayer / NowPlayingSheet | [#63](https://github.com/WuLinLee/MusicMeta/pull/63) / `refactor/phase-1c-mini-player-and-sheet` | `e3e7cde91e82ff850144fd853c6e104ee3a6b07f` | [Run #829 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47043066095) | 共享播放状态驱动 MiniPlayer 与正在播放面板；歌词时间轴复用 `LyricsTimeline.kt` 的 LRC parser / 当前行映射 |
 | 4. 多选 / 批量下载 / 批量标签 | [#64](https://github.com/WuLinLee/MusicMeta/pull/64) / `refactor/phase-1c-batch-operations` | `68fdb522ab5f2c43e234906d94fdb52836b75b7d` | [Run #875 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47047101286) | 歌单 / 本地 / 搜源多选；逐首唯一匹配下载；SAF/MediaStore 授权、私有临时副本、回滚、取消与逐项反馈 |
 
+- 文档收尾 PR [#65](https://github.com/WuLinLee/MusicMeta/pull/65)（`docs/phase-1c-closeout`）只更新 README、分支快照与真机回归清单，不改变应用代码；它是 Phase 1C 文档交付，不替代前四个功能 PR 的 CI 证据。
+
 ### Debug 工件
 
 - Phase 1C 最终功能 PR #64 的 Debug 工件：[MusicMeta-v1.72-debug ZIP](https://github.com/WuLinLee/MusicMeta/actions/runs/47047101286/artifacts/15691605416)（10,502,313 字节）。
@@ -223,7 +225,7 @@ CI 成功不代表真实设备验收。Phase 1C 尚未获得实际设备回归�
 
 ### Phase 1C 保护边界复核
 
-- PR #47–#64 全部保持 Open、未合并；任何合并 / 关闭 / 分支删除仍须单独授权。
+- PR #47–#65 全部保持 Open、未合并；任何合并 / 关闭 / 分支删除仍须单独授权。
 - 没有更改 Navigation Compose 2.9.8；没有切换 Provider、平台、音质、歌单顺序/匹配、下载命名或底层下载协调器。
 - `FloatingMiniPlayerService` 三窗口、手势、放置和五秒长按未改；`FloatingMiniPlayerBridge` 协议与 `MediaPlaybackService` / MediaSession 未改；没有把 MediaPlayer 替换为 Media3。
 - 没有清除 SharedPreferences、缓存或既有 SAF 持久授权。批量标签写入只有在确认弹窗及系统写入授权后才尝试替换文件。
