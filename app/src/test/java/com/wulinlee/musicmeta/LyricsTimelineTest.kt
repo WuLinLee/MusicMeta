@@ -60,8 +60,8 @@ class LyricsTimelineTest {
 
     @Test
     fun timelineUsesOriginalLrcTimesForUntimedTranslationRows() {
-        val original = "[00:01.00]First\\n[00:05.00]Second\\n[00:09.00]Third\\n[00:13.00]Fourth"
-        val translated = "译文一\\n译文二"
+        val original = "[00:01.00]First\n[00:05.00]Second\n[00:09.00]Third\n[00:13.00]Fourth"
+        val translated = "译文一\n译文二"
         val rows = lyricsTimelineLines(translated, original, isTranslation = true)
         assertEquals(listOf("译文一", "译文二"), rows.map { it.text })
         assertEquals(listOf(1_000, 9_000), rows.map { it.timeMs })
@@ -69,14 +69,14 @@ class LyricsTimelineTest {
 
     @Test
     fun timelineRetainsTimestampRowsFromSelectedTranslation() {
-        val translated = "[00:02.00]译文一\\n[00:06.00]译文二"
+        val translated = "[00:02.00]译文一\n[00:06.00]译文二"
         val rows = lyricsTimelineLines(translated, "", isTranslation = true)
         assertEquals(listOf(2_000, 6_000), rows.map { it.timeMs })
     }
 
     @Test
     fun timelineKeepsPlainLyricsReadableWithoutInventingTimestamps() {
-        val rows = lyricsTimelineLines("First line\\nSecond line", "", isTranslation = false)
+        val rows = lyricsTimelineLines("First line\nSecond line", "", isTranslation = false)
         assertEquals(listOf("First line", "Second line"), rows.map { it.text })
         assertEquals(listOf(-1, -1), rows.map { it.timeMs })
     }
