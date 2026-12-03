@@ -392,6 +392,7 @@ class FloatingMiniPlayerService : LifecycleService() {
         const val EXTRA_TRANSLATED_LYRICS = "translated_lyrics"
         const val EXTRA_DURATION_MS = "duration_ms"
         const val EXTRA_POSITION_MS = "position_ms"
+        const val EXTRA_MEDIA_ID = "media_id"
         const val EXTRA_IS_PLAYING = "is_playing"
         const val EXTRA_IS_LOADING = "is_loading"
         const val EXTRA_EXPANDED = "expanded"
@@ -423,6 +424,7 @@ class FloatingMiniPlayerService : LifecycleService() {
 
         fun showOrUpdate(
             context: Context,
+            mediaId: String,
             coverUrl: String,
             title: String,
             artist: String,
@@ -443,6 +445,7 @@ class FloatingMiniPlayerService : LifecycleService() {
             if (!Settings.canDrawOverlays(context)) return
             val intent = Intent(context, FloatingMiniPlayerService::class.java)
                 .setAction(ACTION_UPDATE)
+                .putExtra(EXTRA_MEDIA_ID, mediaId)
                 .putExtra(EXTRA_COVER_URL, coverUrl)
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_ARTIST, artist)
@@ -465,11 +468,12 @@ class FloatingMiniPlayerService : LifecycleService() {
             context.startService(intent)
         }
 
-        fun updatePosition(context: Context, positionMs: Int) {
-            if (!serviceAlive) return
+        fun updatePosition(context: Context, mediaId: String, positionMs: Int) {
+            if (!serviceAlive || mediaId.isBlank()) return
             context.startService(
                 Intent(context, FloatingMiniPlayerService::class.java)
                     .setAction(ACTION_PROGRESS)
+                    .putExtra(EXTRA_MEDIA_ID, mediaId)
                     .putExtra(EXTRA_POSITION_MS, positionMs.coerceAtLeast(0)),
             )
         }
@@ -499,6 +503,7 @@ class FloatingMiniPlayerService : LifecycleService() {
     private var lyricsPanelOverlayParams: WindowManager.LayoutParams? = null
     private val sideControlsWidthDp = 28
 
+    private var playbackMediaId by mutableStateOf("")
     private var coverUrl by mutableStateOf("")
     private var title by mutableStateOf("")
     private var artist by mutableStateOf("")
@@ -575,7 +580,11 @@ class FloatingMiniPlayerService : LifecycleService() {
         }
 
         if (intent?.action == ACTION_PROGRESS) {
-            if (intent.hasExtra(EXTRA_POSITION_MS)) {
+            val incomingMediaId = intent.getStringExtra(EXTRA_MEDIA_ID).orEmpty()
+            if (
+                shouldApplyOverlayProgress(playbackMediaId, incomingMediaId) &&
+                intent.hasExtra(EXTRA_POSITION_MS)
+            ) {
                 positionMs = intent.getIntExtra(EXTRA_POSITION_MS, positionMs).coerceAtLeast(0)
             }
             return START_NOT_STICKY
@@ -613,6 +622,7 @@ class FloatingMiniPlayerService : LifecycleService() {
     }
 
     private fun applyUpdate(intent: Intent) {
+        if (intent.hasExtra(EXTRA_MEDIA_ID)) playbackMediaId = intent.getStringExtra(EXTRA_MEDIA_ID).orEmpty()
         if (intent.hasExtra(EXTRA_COVER_URL)) coverUrl = intent.getStringExtra(EXTRA_COVER_URL).orEmpty()
         if (intent.hasExtra(EXTRA_TITLE)) title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         if (intent.hasExtra(EXTRA_ARTIST)) artist = intent.getStringExtra(EXTRA_ARTIST).orEmpty()
@@ -1019,6 +1029,7 @@ class FloatingMiniPlayerService : LifecycleService() {
     private fun closeCompletely() {
         // Ask the activity to release playback and exit; stop the media notification service directly too.
         sendCommand(this, COMMAND_CLOSE_APP)
+        stopService(Intent(this, MusicMetaPlaybackService::class.java))
         MediaPlaybackService.stop(this)
         removeOverlayViews()
         stopSelf()
