@@ -1113,6 +1113,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         album = song.album,
                         coverUrl = artworkSong.coverUrl,
                         durationMs = song.durationMs.coerceAtLeast(0L),
+                        platform = song.platform,
                         requestHeaders = requestHeaders,
                         playlistMode = recentPlaylistMode.takeIf { recentPlaylist != null && recentPlaylistTrack != null },
                         playlistId = recentPlaylist?.id,
@@ -1661,17 +1662,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     LaunchedEffect(playerConnection) {
         playerConnection.snapshot.collect { snapshot ->
             val currentId = snapshot.mediaId
-            if (
-                previewSong == null &&
-                snapshot.isConnected &&
-                !currentId.isNullOrBlank() &&
-                snapshot.playbackState != androidx.media3.common.Player.STATE_IDLE
-            ) {
-                val separator = currentId.lastIndexOf(':')
-                if (separator > 0 && separator < currentId.lastIndex) {
+            if (previewSong == null && shouldRestorePlaybackUi(snapshot) && !currentId.isNullOrBlank()) {
+                val platformPrefix = snapshot.platform + ":"
+                if (currentId.startsWith(platformPrefix) && currentId.length > platformPrefix.length) {
                     val restoredSong = FlacSiteSong(
-                        id = currentId.substring(separator + 1),
-                        platform = currentId.substring(0, separator),
+                        id = currentId.removePrefix(platformPrefix),
+                        platform = snapshot.platform,
                         title = snapshot.title,
                         artist = snapshot.artist,
                         album = snapshot.album,
