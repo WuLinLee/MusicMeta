@@ -2570,6 +2570,64 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         },
         bottomBar = {
             Column {
+                val showSelectionToolbar =
+                    (currentMainTab == MusicMetaMainTab.PLAYLIST && batchSelectionMode in setOf("playlist", "source")) ||
+                        (currentMainTab == MusicMetaMainTab.LOCAL && batchSelectionMode == "local")
+                val selectedCount = when (batchSelectionMode) {
+                    "playlist" -> selectedPlaylistTrackIds.size
+                    "source" -> selectedSourceKeys.size
+                    "local" -> selectedLocalUris.size
+                    else -> 0
+                }
+                val visibleSelectionCount = when (batchSelectionMode) {
+                    "playlist" -> visiblePlaylistSelectionTracks.size
+                    "source" -> visibleSourceSelectionSongs.size
+                    "local" -> visibleLocalSelectionTracks.size
+                    else -> 0
+                }
+                val anyBatchRunning = isPreparingPlaylistBatch || downloadBatchState.isRunning || localTagBatchRunning
+                if (showSelectionToolbar) {
+                    BatchSelectionToolbar(
+                        title = when (batchSelectionMode) {
+                            "playlist" -> "歌单多选"
+                            "source" -> "搜歌候选多选"
+                            else -> "本地曲库多选"
+                        },
+                        selectedCount = selectedCount,
+                        visibleCount = visibleSelectionCount,
+                        isRunning = anyBatchRunning,
+                        progressMessage = when {
+                            isPreparingPlaylistBatch -> status
+                            downloadBatchState.isRunning -> downloadUiState.progressMessage
+                            localTagBatchRunning -> status
+                            else -> null
+                        },
+                        onSelectAll = {
+                            when (batchSelectionMode) {
+                                "playlist" -> selectedPlaylistTrackIds = visiblePlaylistSelectionTracks.map { it.id }.toSet()
+                                "source" -> selectedSourceKeys = visibleSourceSelectionSongs.map { sourceSelectionKey(it) }.toSet()
+                                "local" -> selectedLocalUris = visibleLocalSelectionTracks.map { it.uri.toString() }.toSet()
+                            }
+                        },
+                        onClear = {
+                            when (batchSelectionMode) {
+                                "playlist" -> selectedPlaylistTrackIds = emptySet()
+                                "source" -> selectedSourceKeys = emptySet()
+                                "local" -> selectedLocalUris = emptySet()
+                            }
+                        },
+                        onExit = clearBatchSelection,
+                        onBatchDownload = if (batchSelectionMode in setOf("playlist", "source")) startSelectedBatchDownload else null,
+                        onBatchTagWrite = if (batchSelectionMode == "local") {
+                            { showLocalTagConfirmation = true }
+                        } else null,
+                        onCancel = if (anyBatchRunning) {
+                            {
+                                if (localTagBatchRunning) localTagJob?.cancel() else stopSelectedBatch()
+                            }
+                        } else null,
+                    )
+                }
                 previewSong?.let { song ->
                     MiniPlayer(
                         song = song,
