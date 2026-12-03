@@ -32,10 +32,6 @@
             </intent-filter>
         </service>
         <service
-            android:name=".MediaPlaybackService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
-        <service
             android:name=".FloatingMiniPlayerService"
             android:exported="false" />
     </application>
