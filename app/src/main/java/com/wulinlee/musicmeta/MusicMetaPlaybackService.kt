@@ -220,15 +220,24 @@ class MusicMetaPlaybackService : MediaSessionService() {
                         else -> null
                     }
                     if (navigationAction != null) {
-                        mediaSession.getConnectedControllers()
-                            .firstOrNull { it.uid == android.os.Process.myUid() }
-                            ?.let { appController ->
-                                mediaSession.sendCustomCommand(
-                                    appController,
-                                    SessionCommand(navigationAction, Bundle.EMPTY),
-                                    Bundle.EMPTY,
-                                )
-                            }
+                        val currentIndex = exoPlayer.currentMediaItemIndex
+                        val hasQueuedServiceItem = when (navigationAction) {
+                            CUSTOM_ACTION_REQUEST_PREVIOUS -> currentIndex > 0
+                            CUSTOM_ACTION_REQUEST_NEXT -> currentIndex >= 0 &&
+                                currentIndex + 1 < exoPlayer.mediaItemCount
+                            else -> false
+                        }
+                        if (!hasQueuedServiceItem && controller.uid != android.os.Process.myUid()) {
+                            mediaSession.getConnectedControllers()
+                                .firstOrNull { it.uid == android.os.Process.myUid() }
+                                ?.let { appController ->
+                                    mediaSession.sendCustomCommand(
+                                        appController,
+                                        SessionCommand(navigationAction, Bundle.EMPTY),
+                                        Bundle.EMPTY,
+                                    )
+                                }
+                        }
                     }
                     return SessionResult.RESULT_SUCCESS
                 }
