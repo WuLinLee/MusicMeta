@@ -60,6 +60,34 @@ class Media3PlaybackQueueTest {
     }
 
     @Test
+    fun automaticShuffleAdvanceUsesHistoryBeforeRecordingSequentialTransition() {
+        val queue = Media3PlaybackQueueCoordinator(Random(10))
+        queue.setQueue((0..5).map { item(it) }, startIndex = 0)
+        queue.setShuffleEnabled(true)
+        queue.onMediaItemTransition(1)
+
+        val candidatesBeforeAutoTransition = queue.shuffleCandidateIndices()
+        val sequentialIndex = 2
+        val policyTarget = queue.automaticAdvanceTarget(sequentialIndex)
+
+        assertTrue(candidatesBeforeAutoTransition.contains(policyTarget))
+        assertFalse(policyTarget == 0 || policyTarget == 1)
+        assertEquals(1, queue.currentIndex)
+    }
+
+    @Test
+    fun automaticAdvanceDoesNotOverrideSequentialModeOrChosenNextItem() {
+        val sequential = Media3PlaybackQueueCoordinator(Random(11))
+        sequential.setQueue((0..2).map { item(it) }, startIndex = 0)
+        assertEquals(null, sequential.automaticAdvanceTarget(1))
+
+        val shuffle = Media3PlaybackQueueCoordinator(Random(12))
+        shuffle.setQueue((0..1).map { item(it) }, startIndex = 0)
+        shuffle.setShuffleEnabled(true)
+        assertEquals(null, shuffle.automaticAdvanceTarget(1))
+    }
+
+    @Test
     fun queueRetainsPlaylistIdentityAndDoesNotCreateAnExtraNextItem() {
         val queue = Media3PlaybackQueueCoordinator(Random(5))
         queue.setQueue(listOf(item(10, playlistTrackId = 12L)), startIndex = 0)
