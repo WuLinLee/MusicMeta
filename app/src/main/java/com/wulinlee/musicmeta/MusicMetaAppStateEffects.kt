@@ -156,6 +156,9 @@ internal fun MusicMetaAppStateEffects(
                 appState.previewDurationMs.value = snapshot.durationMs
             }
             if (snapshot.connectionError != null) {
+                appState.isPreviewLoading.value = false
+                appState.isPreviewPlaying.value = false
+                appState.isPreviewLyricsLoading.value = false
                 appState.status.value = snapshot.connectionError
             }
         }
