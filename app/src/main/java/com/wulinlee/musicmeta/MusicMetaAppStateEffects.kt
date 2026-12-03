@@ -78,6 +78,7 @@ internal fun MusicMetaAppStateEffects(
         if (floatingOverlayEnabled && !floatingOverlayDismissedForSession && song != null && Settings.canDrawOverlays(context)) {
             FloatingMiniPlayerService.showOrUpdate(
                 context = context,
+                mediaId = song.platform + ":" + song.id,
                 coverUrl = previewCoverUrl.ifBlank { song.coverUrl },
                 title = song.title,
                 artist = song.artist,
@@ -105,10 +106,14 @@ internal fun MusicMetaAppStateEffects(
         }
     }
 
-    LaunchedEffect(floatingOverlayEnabled, previewSong?.id, previewPositionMs) {
+    LaunchedEffect(floatingOverlayEnabled, previewSong?.platform, previewSong?.id, previewPositionMs) {
         val song = previewSong
         if (floatingOverlayEnabled && !floatingOverlayDismissedForSession && song != null && Settings.canDrawOverlays(context)) {
-            FloatingMiniPlayerService.updatePosition(context, previewPositionMs)
+            FloatingMiniPlayerService.updatePosition(
+                context = context,
+                mediaId = song.platform + ":" + song.id,
+                positionMs = previewPositionMs,
+            )
         }
     }
 
