@@ -2351,6 +2351,16 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             previewingSourceKey = previewSong?.let(sourceSongKey),
                             isPreviewPlaying = isPreviewPlaying,
                             isPreviewLoading = isPreviewLoading,
+                            selectionMode = batchSelectionMode == "source",
+                            selectedSourceKeys = selectedSourceKeys,
+                            onEnterSelection = { song ->
+                                batchSelectionMode = "source"
+                                selectedSourceKeys = selectedSourceKeys + sourceSelectionKey(song)
+                            },
+                            onToggleSelection = { song ->
+                                val key = sourceSelectionKey(song)
+                                selectedSourceKeys = if (key in selectedSourceKeys) selectedSourceKeys - key else selectedSourceKeys + key
+                            },
                         )
                     }
                 }
@@ -2459,6 +2469,16 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         onFindAndPlay = { track -> searchTrackSource(track, true) },
                         onQueueNext = { track -> queueTrackForNext(track) },
                         onCopyTrack = { track -> copySongAndArtist(track.title, track.artists) },
+                        selectionMode = batchSelectionMode == "playlist",
+                        selectedTrackIds = selectedPlaylistTrackIds,
+                        onEnterSelection = { track ->
+                            batchSelectionMode = "playlist"
+                            selectedPlaylistTrackIds = selectedPlaylistTrackIds + track.id
+                        },
+                        onToggleSelection = { track ->
+                            selectedPlaylistTrackIds = if (track.id in selectedPlaylistTrackIds) selectedPlaylistTrackIds - track.id
+                                else selectedPlaylistTrackIds + track.id
+                        },
                         inlineSearchResultsContent = { _ ->
                             InlineSourceResultsContent(
                                 isSearchingFlac = isSearchingFlac,
@@ -2481,6 +2501,17 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                 onCopy = { song -> copySongAndArtist(song.title, song.artist) },
                                 onDownload = { song -> downloadManualSearchResult(song) },
                                 coverResolver = resolveSourceCoverUrl,
+                                selectionMode = batchSelectionMode == "source",
+                                selectedSourceKeys = selectedSourceKeys,
+                                onEnterSelection = { song ->
+                                    batchSelectionMode = "source"
+                                    selectedSourceKeys = selectedSourceKeys + sourceSelectionKey(song)
+                                },
+                                onToggleSelection = { song ->
+                                    val key = sourceSelectionKey(song)
+                                    selectedSourceKeys = if (key in selectedSourceKeys) selectedSourceKeys - key
+                                        else selectedSourceKeys + key
+                                },
                             )
                         },
                     )
@@ -2559,6 +2590,16 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                         },
                                         onCopyTrack = { title, artist ->
                                             copySongAndArtist(title, artist)
+                                        },
+                                        selectionMode = batchSelectionMode == "local",
+                                        selectedTrackUris = selectedLocalUris,
+                                        onEnterSelection = { track ->
+                                            batchSelectionMode = "local"
+                                            selectedLocalUris = selectedLocalUris + track.uri.toString()
+                                        },
+                                        onToggleSelection = { track ->
+                                            val key = track.uri.toString()
+                                            selectedLocalUris = if (key in selectedLocalUris) selectedLocalUris - key else selectedLocalUris + key
                                         },
                                     )
                     
