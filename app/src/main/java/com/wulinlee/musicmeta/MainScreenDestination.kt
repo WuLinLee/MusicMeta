@@ -1329,13 +1329,18 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 }
                 FloatingMiniPlayerService.COMMAND_TOGGLE_PLAY -> previewSong?.let { playPreview(it) }
                 FloatingMiniPlayerService.COMMAND_MEDIA_PLAY -> {
+                    val currentSong = previewSong
+                    val currentState = playerConnection.snapshot.value.playbackState
                     when {
                         isPreviewLoading -> Unit
-                        previewSong != null && playerConnection.isCurrent(previewSong?.let { it.platform + ":" + it.id }.orEmpty()) -> {
+                        currentSong != null &&
+                            playerConnection.isCurrent(currentSong.platform + ":" + currentSong.id) &&
+                            currentState != androidx.media3.common.Player.STATE_IDLE &&
+                            currentState != androidx.media3.common.Player.STATE_ENDED -> {
                             playerConnection.play()
-                            status = "正在播放《" + previewSong?.title.orEmpty() + "》。"
+                            status = "正在播放《" + currentSong.title + "》。"
                         }
-                        previewSong != null -> playPreviewRef.value(previewSong!!)
+                        currentSong != null -> playPreviewRef.value(currentSong)
                     }
                 }
                 FloatingMiniPlayerService.COMMAND_MEDIA_PAUSE -> {
