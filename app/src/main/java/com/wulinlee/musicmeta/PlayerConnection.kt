@@ -236,6 +236,32 @@ internal class PlayerConnection(context: Context) {
         return true
     }
 
+    /** Submit the already-resolved next item; source lookup and URL resolution stay in UI/Provider. */
+    fun queueNext(item: Media3PlaybackItem): Boolean {
+        val connected = _controller.value ?: return false
+        val command = SessionCommand(MusicMetaPlaybackService.CUSTOM_ACTION_QUEUE_NEXT, Bundle.EMPTY)
+        if (!connected.isSessionCommandAvailable(command)) return false
+        val future = connected.sendCustomCommand(
+            command,
+            MusicMetaPlaybackService.playQueueArgs(listOf(item), 0),
+        )
+        future.addListener({
+            runCatching {
+                val result = future.get()
+                if (result.resultCode != androidx.media3.session.SessionResult.RESULT_SUCCESS) {
+                    _snapshot.value = _snapshot.value.copy(
+                        connectionError = "播放服务未接受下一首排队请求（${result.resultCode}）",
+                    )
+                }
+            }.onFailure { error ->
+                _snapshot.value = _snapshot.value.copy(
+                    connectionError = error.message?.takeIf(String::isNotBlank) ?: "提交下一首排队请求失败",
+                )
+            }
+        }, mainExecutor)
+        return true
+    }
+
     fun togglePlayPause() {
         val current = _controller.value ?: return
         if (current.isPlaying) current.pause() else current.play()
