@@ -544,6 +544,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             when (event) {
                 is PlaylistEvent.SyncCompleted -> {
                     selectedTrack = null
+                    selectedPlaylistTrackIds = emptySet()
+                    selectedSourceKeys = emptySet()
+                    batchSelectionMode = null
                     musicSearchViewModel.clearResults()
                     setCurrentPage(1)
                     jumpPageInput = "1"
@@ -883,6 +886,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             status = "当前任务还没完成，请稍候。"
         } else {
             selectedTrack = null
+            batchSelectionMode = null
+            selectedSourceKeys = emptySet()
             manualSourceSearchActive = true
             musicSearchViewModel.clearResults()
             status = "正在搜索音源《" + keyword + "》……"
@@ -2321,6 +2326,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         } else if (mode in setOf("playlist", "liked", "search") && mode != inputMode && !busy) {
             focusManager.clearFocus()
             inputMode = mode
+            batchSelectionMode = null
+            selectedPlaylistTrackIds = emptySet()
+            selectedSourceKeys = emptySet()
+            selectedLocalUris = emptySet()
             appState.lastPlaylistInputMode.value = mode
             folderPreferences.edit().putString("input_mode", mode).apply()
             jumpPageInput = (if (mode == "liked") likedCurrentPage else publicCurrentPage).toString()
