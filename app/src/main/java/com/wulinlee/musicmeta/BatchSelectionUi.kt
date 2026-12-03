@@ -89,9 +89,11 @@ internal fun DownloadBatchResultsDialog(
             if (state.isRunning) TextButton(onClick = onCancel) { Text("取消剩余任务") }
             else TextButton(onClick = onDismiss) { Text("完成") }
         },
-        dismissButton = if (state.isRunning) null else ({
-            TextButton(onClick = onDismiss) { Text("关闭") }
-        }),
+        dismissButton = {
+            if (!state.isRunning) {
+                TextButton(onClick = onDismiss) { Text("关闭") }
+            }
+        },
     )
 }
 
@@ -159,9 +161,11 @@ internal fun LocalTagBatchResultsDialog(
             if (isRunning) TextButton(onClick = onCancel) { Text("取消剩余任务") }
             else TextButton(onClick = onDismiss) { Text("完成") }
         },
-        dismissButton = if (isRunning) null else ({
-            TextButton(onClick = onDismiss) { Text("关闭") }
-        }),
+        dismissButton = {
+            if (!isRunning) {
+                TextButton(onClick = onDismiss) { Text("关闭") }
+            }
+        },
     )
 }
 
