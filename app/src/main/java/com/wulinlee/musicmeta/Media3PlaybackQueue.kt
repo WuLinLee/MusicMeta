@@ -18,6 +18,7 @@ internal class Media3PlaybackQueueCoordinator(
     private var items: List<Media3PlaybackItem> = emptyList()
     private var recentPositionOrder: List<Int> = emptyList()
     private var recentTrackKeys: List<String> = emptyList()
+    private var queuedNextIndex: Int? = null
 
     var currentIndex: Int = C.INDEX_UNSET
         private set
@@ -29,6 +30,7 @@ internal class Media3PlaybackQueueCoordinator(
         items = queue.toList()
         recentPositionOrder = emptyList()
         recentTrackKeys = emptyList()
+        queuedNextIndex = null
         currentIndex = if (items.isEmpty()) C.INDEX_UNSET else startIndex.coerceIn(items.indices)
         rememberCurrent()
     }
@@ -51,12 +53,14 @@ internal class Media3PlaybackQueueCoordinator(
             updated.add(item)
         }
         items = updated
+        queuedNextIndex = nextIndex
         recentPositionOrder = recentPositionOrder.filter { it in items.indices }
     }
 
     fun onMediaItemTransition(index: Int) {
         if (index !in items.indices) return
         currentIndex = index
+        if (queuedNextIndex == index) queuedNextIndex = null
         rememberCurrent()
     }
 
@@ -73,6 +77,7 @@ internal class Media3PlaybackQueueCoordinator(
 
     fun nextIndex(): Int? {
         if (items.isEmpty() || currentIndex !in items.indices) return items.indices.firstOrNull()
+        queuedNextIndex?.takeIf { it in items.indices && it > currentIndex }?.let { return it }
         return if (shuffleEnabled) {
             shuffleCandidateIndices().takeIf { it.isNotEmpty() }?.random(random)
         } else {
