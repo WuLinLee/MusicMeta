@@ -112,4 +112,19 @@ class Media3PlaybackQueueTest {
         assertEquals(1, queue.currentIndex)
         assertEquals(null, queue.nextIndex())
     }
+
+    @Test
+    fun queuedNextTakesPriorityOverShuffleUntilItStarts() {
+        val queue = Media3PlaybackQueueCoordinator(Random(99))
+        queue.setQueue((0..5).map { item(it) }, startIndex = 0)
+        queue.setShuffleEnabled(true)
+        queue.setQueuedNext(item(9))
+
+        assertEquals(1, queue.nextIndex())
+        assertEquals(null, queue.automaticAdvanceTarget(1))
+
+        queue.onMediaItemTransition(1)
+        assertEquals(null, queue.nextIndex())
+        assertTrue(queue.shuffleEnabled)
+    }
 }
