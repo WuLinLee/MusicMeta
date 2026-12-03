@@ -81,10 +81,7 @@ internal fun MusicMetaAppStateEffects(
             FloatingMiniPlayerService.showOrUpdate(
                 context = context,
                 mediaId = floatingPlaybackInstanceId(
-                    mediaId = floatingPlaybackInstanceId(
                     mediaId = song.platform + ":" + song.id,
-                    playbackGeneration = previewPlaybackGeneration,
-                ),
                     playbackGeneration = previewPlaybackGeneration,
                 ),
                 coverUrl = previewCoverUrl.ifBlank { song.coverUrl },
@@ -125,7 +122,10 @@ internal fun MusicMetaAppStateEffects(
         if (floatingOverlayEnabled && !floatingOverlayDismissedForSession && song != null && Settings.canDrawOverlays(context)) {
             FloatingMiniPlayerService.updatePosition(
                 context = context,
-                mediaId = song.platform + ":" + song.id,
+                mediaId = floatingPlaybackInstanceId(
+                    mediaId = song.platform + ":" + song.id,
+                    playbackGeneration = previewPlaybackGeneration,
+                ),
                 positionMs = previewPositionMs,
             )
         }
