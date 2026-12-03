@@ -33,6 +33,8 @@ class MusicMetaPlaybackService : MediaSessionService() {
     companion object {
         const val CUSTOM_ACTION_TOGGLE_OVERLAY = "com.wulinlee.musicmeta.media3.TOGGLE_OVERLAY"
         const val CUSTOM_ACTION_PLAY_QUEUE = "com.wulinlee.musicmeta.media3.PLAY_QUEUE"
+        const val CUSTOM_ACTION_REQUEST_PREVIOUS = "com.wulinlee.musicmeta.media3.REQUEST_PREVIOUS"
+        const val CUSTOM_ACTION_REQUEST_NEXT = "com.wulinlee.musicmeta.media3.REQUEST_NEXT"
         const val EXTRA_ITEMS = "musicmeta_media3_items"
         const val EXTRA_START_INDEX = "musicmeta_media3_start_index"
 
@@ -91,6 +93,8 @@ class MusicMetaPlaybackService : MediaSessionService() {
 
     private val toggleOverlayCommand = SessionCommand(CUSTOM_ACTION_TOGGLE_OVERLAY, Bundle.EMPTY)
     private val playQueueCommand = SessionCommand(CUSTOM_ACTION_PLAY_QUEUE, Bundle.EMPTY)
+    private val requestPreviousCommand = SessionCommand(CUSTOM_ACTION_REQUEST_PREVIOUS, Bundle.EMPTY)
+    private val requestNextCommand = SessionCommand(CUSTOM_ACTION_REQUEST_NEXT, Bundle.EMPTY)
 
     override fun onCreate() {
         super.onCreate()
@@ -186,12 +190,42 @@ class MusicMetaPlaybackService : MediaSessionService() {
                         .buildUpon()
                         .add(toggleOverlayCommand)
                     if (controller.uid == android.os.Process.myUid()) {
-                        commandBuilder.add(playQueueCommand)
+                        commandBuilder
+                            .add(playQueueCommand)
+                            .add(requestPreviousCommand)
+                            .add(requestNextCommand)
                     }
                     val commands = commandBuilder.build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(mediaSession)
                         .setAvailableSessionCommands(commands)
                         .build()
+                }
+
+                @Suppress("DEPRECATION")
+                override fun onPlayerCommandRequest(
+                    mediaSession: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    playerCommand: Int,
+                ): Int {
+                    val navigationAction = when (playerCommand) {
+                        Player.COMMAND_SEEK_TO_PREVIOUS,
+                        Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> CUSTOM_ACTION_REQUEST_PREVIOUS
+                        Player.COMMAND_SEEK_TO_NEXT,
+                        Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> CUSTOM_ACTION_REQUEST_NEXT
+                        else -> null
+                    }
+                    if (navigationAction != null) {
+                        mediaSession.getConnectedControllers()
+                            .firstOrNull { it.uid == android.os.Process.myUid() }
+                            ?.let { appController ->
+                                mediaSession.sendCustomCommand(
+                                    appController,
+                                    SessionCommand(navigationAction, Bundle.EMPTY),
+                                    Bundle.EMPTY,
+                                )
+                            }
+                    }
+                    return SessionResult.RESULT_SUCCESS
                 }
 
                 override fun onCustomCommand(
