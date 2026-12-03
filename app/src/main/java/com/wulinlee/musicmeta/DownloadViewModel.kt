@@ -106,7 +106,7 @@ internal class DownloadViewModel(
 
     /** Serial batch execution through the same selected provider, URL resolver and coordinator. */
     fun startBatch(items: List<DownloadBatchWorkItem>) {
-        if (items.isEmpty() || _state.value.isResolvingUrl || _state.value.isDownloading) return
+        if (items.isEmpty() || activeJob?.isActive == true || _state.value.isResolvingUrl || _state.value.isDownloading) return
         _batchState.value = DownloadBatchUiState(isRunning = true, total = items.size)
 
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
@@ -293,7 +293,7 @@ internal class DownloadViewModel(
         initialProgressMessage: String,
         createRequest: suspend () -> DownloadWorkflowRequest,
     ) {
-        if (_state.value.isResolvingUrl || _state.value.isDownloading) return
+        if (activeJob?.isActive == true || _batchState.value.isRunning || _state.value.isResolvingUrl || _state.value.isDownloading) return
         _state.update {
             it.copy(
                 isResolvingUrl = resolving,
