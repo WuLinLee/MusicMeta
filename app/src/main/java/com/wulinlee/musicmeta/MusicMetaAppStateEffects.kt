@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 internal fun MusicMetaAppStateEffects(
     appState: MusicMetaAppState,
     playlistViewModel: PlaylistViewModel,
+    playerConnection: PlayerConnection,
 ) {
     val context = LocalContext.current
     val folderPreferences = context.getSharedPreferences("music_meta_settings", android.content.Context.MODE_PRIVATE)
@@ -40,7 +41,6 @@ internal fun MusicMetaAppStateEffects(
     val showTranslatedPreviewLyric by appState.showTranslatedPreviewLyric
     val previewPositionMs by appState.previewPositionMs
     val previewDurationMs by appState.previewDurationMs
-    val previewPlayer by appState.previewPlayer
 
     val mediaNotificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -124,40 +124,6 @@ internal fun MusicMetaAppStateEffects(
         }
     }
 
-    LaunchedEffect(
-        previewSong?.id,
-        previewSong?.title,
-        previewSong?.artist,
-        previewCoverUrl,
-        previewDurationMs,
-        isPreviewPlaying,
-        isPreviewLoading,
-        floatingOverlayEnabled,
-        playbackMode,
-    ) {
-        val song = previewSong
-        if (song == null) {
-            MediaPlaybackService.stop(context)
-        } else {
-            MediaPlaybackService.update(
-                context = context,
-                title = song.title,
-                artist = song.artist,
-                coverUri = previewCoverUrl.ifBlank { song.coverUrl },
-                durationMs = previewDurationMs,
-                positionMs = previewPositionMs,
-                isPlaying = isPreviewPlaying,
-                isLoading = isPreviewLoading,
-                overlayEnabled = floatingOverlayEnabled,
-                playbackMode = playbackMode,
-            )
-        }
-    }
-
-    LaunchedEffect(previewSong?.id, previewPositionMs, previewDurationMs) {
-        if (previewSong != null) MediaPlaybackService.updatePosition(context, previewPositionMs, previewDurationMs)
-    }
-
     LaunchedEffect(previewSong?.id) {
         if (
             previewSong != null &&
@@ -179,17 +145,31 @@ internal fun MusicMetaAppStateEffects(
         appState.fallbackMiniPlayerDismissedForSession.value = false
     }
 
-    LaunchedEffect(previewSong, isPreviewPlaying) {
-        while (isPreviewPlaying) {
-            val player = previewPlayer
-            if (player != null) {
-                runCatching {
-                    val duration = player.duration
-                    if (duration > 0) appState.previewDurationMs.value = duration
-                    appState.previewPositionMs.value = player.currentPosition.coerceAtLeast(0)
+    LaunchedEffect(playerConnection, previewSong?.platform, previewSong?.id) {
+        var lastCompletedMediaId: String? = null
+        playerConnection.snapshot.collect { snapshot ->
+            val song = appState.previewSong.value
+            val expectedMediaId = song?.let { it.platform + ":" + it.id }
+            if (expectedMediaId != null && snapshot.mediaId == expectedMediaId) {
+                appState.isPreviewPlaying.value = snapshot.isPlaying
+                appState.isPreviewLoading.value = snapshot.isLoading
+                appState.previewPositionMs.value = snapshot.positionMs
+                appState.previewDurationMs.value = snapshot.durationMs
+                if (snapshot.playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                    if (lastCompletedMediaId != snapshot.mediaId) {
+                        lastCompletedMediaId = snapshot.mediaId
+                        appState.previewNavigationHandler.value?.invoke(1, true)
+                    }
+                } else {
+                    lastCompletedMediaId = null
                 }
+            } else if (snapshot.connectionError != null) {
+                appState.status.value = snapshot.connectionError
             }
-            kotlinx.coroutines.delay(250)
         }
+    }
+
+    LaunchedEffect(playerConnection, playbackMode) {
+        playerConnection.setPlaybackMode(playbackMode)
     }
 }
