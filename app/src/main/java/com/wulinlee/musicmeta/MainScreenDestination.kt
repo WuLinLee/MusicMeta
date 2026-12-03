@@ -1801,9 +1801,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     }
                 }
             } else if (
-                previewSong == null &&
                 shouldRestorePlaybackUi(snapshot) &&
-                !currentId.isNullOrBlank()
+                !currentId.isNullOrBlank() &&
+                !isPreviewLoading &&
+                previewSong?.let { it.platform + ":" + it.id } != currentId
             ) {
                 val platformPrefix = snapshot.platform + ":"
                 if (currentId.startsWith(platformPrefix) && currentId.length > platformPrefix.length) {
