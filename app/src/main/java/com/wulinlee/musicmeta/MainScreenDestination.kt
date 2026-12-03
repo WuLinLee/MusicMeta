@@ -1051,7 +1051,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             showTranslatedPreviewLyric = floatingLyricsTranslatedByDefault
             previewPositionMs = 0
             previewDurationMs = 0
-            miniPlayerOffset = Offset.Zero
             isPreviewPlaying = false
             isPreviewLoading = true
             isPreviewLyricsLoading = true
