@@ -32,6 +32,9 @@ internal data class Media3PlaybackItem(
     val sourceKey: String,
     val title: String,
     val artist: String,
+    val album: String = "",
+    val coverUrl: String = "",
+    val durationMs: Long = 0L,
     val requestHeaders: Map<String, String> = emptyMap(),
     val playlistMode: String? = null,
     val playlistId: Long? = null,
@@ -39,9 +42,21 @@ internal data class Media3PlaybackItem(
     val retryCount: Int = 0,
 ) {
     fun toMediaItem(): MediaItem {
+        val metadataExtras = android.os.Bundle().apply {
+            putString(EXTRA_METADATA_MEDIA_ID, mediaId)
+            putString(EXTRA_METADATA_SOURCE_KEY, sourceKey)
+            putString(EXTRA_METADATA_ALBUM, album)
+            putString(EXTRA_METADATA_COVER_URL, coverUrl)
+            putLong(EXTRA_METADATA_DURATION_MS, durationMs.coerceAtLeast(0L))
+            putString(EXTRA_METADATA_PLAYLIST_MODE, playlistMode)
+            playlistId?.let { putLong(EXTRA_METADATA_PLAYLIST_ID, it) }
+            trackId?.let { putLong(EXTRA_METADATA_TRACK_ID, it) }
+        }
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(artist)
+            .setAlbumTitle(album)
+            .setExtras(metadataExtras)
             .build()
         return MediaItem.Builder()
             .setMediaId(mediaId)
@@ -51,6 +66,15 @@ internal data class Media3PlaybackItem(
             .build()
     }
 }
+
+private const val EXTRA_METADATA_MEDIA_ID = "musicmeta_media_id"
+private const val EXTRA_METADATA_SOURCE_KEY = "musicmeta_source_key"
+private const val EXTRA_METADATA_ALBUM = "musicmeta_album"
+private const val EXTRA_METADATA_COVER_URL = "musicmeta_cover_url"
+private const val EXTRA_METADATA_DURATION_MS = "musicmeta_duration_ms"
+private const val EXTRA_METADATA_PLAYLIST_MODE = "musicmeta_playlist_mode"
+private const val EXTRA_METADATA_PLAYLIST_ID = "musicmeta_playlist_id"
+private const val EXTRA_METADATA_TRACK_ID = "musicmeta_track_id"
 
 internal data class Media3RequestTag(
     val headers: Map<String, String>,
