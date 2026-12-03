@@ -141,7 +141,7 @@ PR #57 完成状态所有权与生命周期审计，新增 `docs/refactor/phase-
 - MediaSession 自定义动作须继续支持悬浮窗开关；通知栏 / 锁屏只保留一条媒体通知。
 
 
-**实施状态（2026-12-03）：** PR #66 已完成并保持 Open / 未合并，最终 HEAD `b6296819a84d1f32ecffbc1110cfe76000b72382` 的 Actions Run #881 Success；PR #67 正在 `refactor/phase-2-playback-service` 上基于该精确 HEAD 并行实现 MediaSessionService、OkHttp / SAF 数据源、请求头策略、队列适配与错误诊断。当前 UI 仍默认使用 AndroidPreviewPlayer，PR #67 未切换运行时；真机播放验证尚未开始。
+**实施状态（2026-12-04）：** PR #66（Media3 1.9.4 依赖与架构基线）及 PR #67（独立 `MusicMetaPlaybackService` / ExoPlayer / MediaSession、OkHttp / SAF 数据源、同域 Cookie 保护、失败分类与 `PlaybackQueuePolicy` 适配）均已完成对应精确 HEAD 的 CI，保持 Open / 未合并。PR #68 正在 `refactor/phase-2-media-controller-connection` 上基于 PR #67 最终 HEAD `d2e187fb39e1b290390fd5852de09d5f59f7bbfe` 推进：新增根级 `PlayerConnection`，将 Activity / Compose 播放控制、状态与进度读取改为 MediaController；保留现有 Provider 搜索、歧义候选手选、试听 URL 解析和请求头策略；系统上一首 / 下一首转发给既有队列导航，随机候选仍由 `PlaybackQueuePolicy` 决定；Activity 重建时从 Service 元数据恢复当前曲目。PR #68 的最终 HEAD CI 尚待核验。悬浮窗服务源文件尚未改动，真机播放、蓝牙与悬浮窗回归均未验收。
 
 **验收：** Activity 重建或退到后台不丢播放；系统媒体卡片、蓝牙控制、进度 Seek、上下曲、循环 / 随机和悬浮窗使用同一队列；真机长时间播放与服务重连通过。
 
