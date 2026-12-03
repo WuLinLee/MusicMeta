@@ -3,7 +3,6 @@
 package com.wulinlee.musicmeta
 
 import android.content.Context
-import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.datasource.DataSpec
@@ -28,7 +27,7 @@ import java.net.UnknownHostException
  */
 internal data class Media3PlaybackItem(
     val mediaId: String,
-    val uri: Uri,
+    val uri: String,
     val sourceKey: String,
     val title: String,
     val artist: String,
