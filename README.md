@@ -292,7 +292,6 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `MusicMetaPlaybackService.kt` / `Media3PlaybackDataSource.kt` / `Media3PlaybackQueue.kt` | 唯一 ExoPlayer / MediaSession、HTTP 与 SAF 数据源、PlaybackQueuePolicy 服务端适配 |
 | `LyricsTimeline.kt` / `LrcMerger.kt` / `EmbeddedLyricsParser.kt` | 时间轴歌词、YRC / LRC 规范化、原文 / 译文合并和内嵌歌词保守拆分 |
 | `FloatingMiniPlayerService.kt` | 三个独立 ComposeView 悬浮窗口、拖动 / 画圈 / 长按手势、窗口布局和命令转发 |
-
 | `MusicModels.kt` / `LocalMusicSort.kt` / `MusicSourceSearchCache.kt` | 数据模型、本地歌曲排序和短期搜索缓存 |
 | `app/src/test/java/com/wulinlee/musicmeta/` | JVM 单元测试：音源协议 / 配置、歌词、队列、本地排序和悬浮窗布局 |
 | `app/src/main/AndroidManifest.xml` | 应用组件、权限和 Android 网络安全策略 |
