@@ -34,7 +34,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -96,7 +95,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -108,7 +106,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -117,7 +114,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wulinlee.musicmeta.ui.theme.MusicMetaTheme
@@ -480,7 +476,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var showTranslatedPreviewLyric by appState.showTranslatedPreviewLyric
     var previewPositionMs by appState.previewPositionMs
     var previewDurationMs by appState.previewDurationMs
-    var miniPlayerOffset by appState.miniPlayerOffset
     var fallbackMiniPlayerDismissedForSession by appState.fallbackMiniPlayerDismissedForSession
     val previewPlayer = appState.previewPlayer
     val playPreviewRef = appState.playPreviewRef
@@ -994,7 +989,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         showTranslatedPreviewLyric = floatingLyricsTranslatedByDefault
         previewPositionMs = 0
         previewDurationMs = 0
-        miniPlayerOffset = Offset.Zero
     }
     val playPreview: (FlacSiteSong) -> Unit = { song ->
         val songKey = sourceSongKey(song)
@@ -2941,11 +2935,6 @@ internal fun SourceCoverImage(
         modifier = Modifier.size(size).clip(RoundedCornerShape(10.dp)).background(SoftAccent),
         contentScale = ContentScale.Crop,
     )
-}
-
-private fun formatPreviewTime(milliseconds: Int): String {
-    val totalSeconds = milliseconds.coerceAtLeast(0) / 1000
-    return (totalSeconds / 60).toString() + ":" + (totalSeconds % 60).toString().padStart(2, '0')
 }
 
 @Composable
