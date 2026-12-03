@@ -1,0 +1,208 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.wulinlee.musicmeta
+
+import android.content.Context
+import android.net.Uri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import java.io.IOException
+import java.net.URI
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+
+/**
+ * In-memory playback description. Request headers are carried in MediaItem's local tag only;
+ * they are not copied into public MediaMetadata extras or persisted.
+ */
+internal data class Media3PlaybackItem(
+    val mediaId: String,
+    val uri: Uri,
+    val sourceKey: String,
+    val title: String,
+    val artist: String,
+    val requestHeaders: Map<String, String> = emptyMap(),
+    val playlistMode: String? = null,
+    val playlistId: Long? = null,
+    val trackId: Long? = null,
+) {
+    fun toMediaItem(): MediaItem {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist)
+            .build()
+        return MediaItem.Builder()
+            .setMediaId(mediaId)
+            .setUri(uri)
+            .setMediaMetadata(metadata)
+            .setTag(Media3RequestTag(requestHeaders.toMap()))
+            .build()
+    }
+}
+
+private data class Media3RequestTag(val headers: Map<String, String>)
+
+/** Pure request-header policy used by the Media3 adapter and its tests. */
+internal fun media3RequestHeaders(
+    scheme: String?,
+    host: String?,
+    suppliedHeaders: Map<String, String>,
+): Map<String, String> = previewHttpRequestHeaders(scheme, host, suppliedHeaders)
+
+/**
+ * Network interceptors see each HTTP exchange, including redirect follow-up exchanges. This
+ * removes a Referer-scoped Cookie whenever the current hop has moved to a different host.
+ */
+internal class SameOriginCookieNetworkInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
+        val request = chain.request()
+        if (request.header("Cookie") == null) return chain.proceed(request)
+
+        val refererHost = request.header("Referer")
+            ?.let { value -> runCatching { URI(value).host }.getOrNull() }
+        val safeRequest = if (refererHost.isNullOrBlank() ||
+            !refererHost.equals(request.url.host, ignoreCase = true)
+        ) {
+            request.newBuilder().removeHeader("Cookie").build()
+        } else {
+            request
+        }
+        return chain.proceed(safeRequest)
+    }
+}
+
+/** Build per-item data sources without putting credentials in a process-wide default header map. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal class MusicMetaMediaSourceFactory(
+    context: Context,
+    private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .addNetworkInterceptor(SameOriginCookieNetworkInterceptor())
+        .build(),
+) : MediaSource.Factory {
+    private val appContext = context.applicationContext
+    private var drmSessionManagerProvider: DrmSessionManagerProvider? = null
+    private var loadErrorHandlingPolicy: LoadErrorHandlingPolicy? = null
+    private val supportedTypes = DefaultMediaSourceFactory(appContext).supportedTypes
+
+    override fun getSupportedTypes(): IntArray = supportedTypes
+
+    override fun setDrmSessionManagerProvider(
+        drmSessionManagerProvider: DrmSessionManagerProvider,
+    ): MediaSource.Factory {
+        this.drmSessionManagerProvider = drmSessionManagerProvider
+        return this
+    }
+
+    override fun setLoadErrorHandlingPolicy(
+        loadErrorHandlingPolicy: LoadErrorHandlingPolicy,
+    ): MediaSource.Factory {
+        this.loadErrorHandlingPolicy = loadErrorHandlingPolicy
+        return this
+    }
+
+    override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+        val suppliedHeaders = (mediaItem.localConfiguration?.tag as? Media3RequestTag)
+            ?.headers.orEmpty()
+        val resolvingFactory = ResolvingDataSource.Factory(
+            OkHttpDataSource.Factory(okHttpClient),
+        ) { dataSpec: DataSpec ->
+            val safeHeaders = media3RequestHeaders(
+                dataSpec.uri.scheme,
+                dataSpec.uri.host,
+                suppliedHeaders,
+            )
+            if (safeHeaders.isEmpty()) dataSpec else dataSpec.withRequestHeaders(safeHeaders)
+        }
+        val defaultDataSourceFactory = DefaultDataSource.Factory(appContext, resolvingFactory)
+        val delegate = DefaultMediaSourceFactory(defaultDataSourceFactory)
+        drmSessionManagerProvider?.let(delegate::setDrmSessionManagerProvider)
+        loadErrorHandlingPolicy?.let(delegate::setLoadErrorHandlingPolicy)
+        return delegate.createMediaSource(mediaItem)
+    }
+}
+
+internal enum class Media3PlaybackFailureKind {
+    HTTP_FORBIDDEN,
+    HTTP_NOT_FOUND,
+    HTTP_UNAVAILABLE,
+    NON_AUDIO_RESPONSE,
+    NETWORK,
+    DECODER,
+    UNKNOWN,
+}
+
+internal data class Media3PlaybackFailure(
+    val kind: Media3PlaybackFailureKind,
+    val httpStatus: Int? = null,
+    val contentType: String? = null,
+) {
+    fun safeSummary(): String = when (kind) {
+        Media3PlaybackFailureKind.HTTP_FORBIDDEN -> "HTTP 403：试听地址被拒绝"
+        Media3PlaybackFailureKind.HTTP_NOT_FOUND -> "HTTP 404：试听地址不存在或已失效"
+        Media3PlaybackFailureKind.HTTP_UNAVAILABLE -> "HTTP 503：远端服务暂不可用"
+        Media3PlaybackFailureKind.NON_AUDIO_RESPONSE -> "远端返回非音频内容（${contentType.orEmpty()}）"
+        Media3PlaybackFailureKind.NETWORK -> "网络连接或流读取失败"
+        Media3PlaybackFailureKind.DECODER -> "音频格式或解码器不支持"
+        Media3PlaybackFailureKind.UNKNOWN -> "未知播放错误"
+    }
+}
+
+/** Classify Media3 failures without including source URLs, query tokens, cookies or header values. */
+internal fun classifyMedia3PlaybackFailure(
+    httpStatus: Int? = null,
+    contentType: String? = null,
+    isNetworkFailure: Boolean = false,
+    isDecoderFailure: Boolean = false,
+): Media3PlaybackFailure {
+    val normalizedType = contentType?.substringBefore(';')?.trim()?.lowercase()
+    val kind = when {
+        httpStatus == 403 -> Media3PlaybackFailureKind.HTTP_FORBIDDEN
+        httpStatus == 404 -> Media3PlaybackFailureKind.HTTP_NOT_FOUND
+        httpStatus == 503 -> Media3PlaybackFailureKind.HTTP_UNAVAILABLE
+        normalizedType != null &&
+            !normalizedType.startsWith("audio/") &&
+            normalizedType != "application/octet-stream" -> Media3PlaybackFailureKind.NON_AUDIO_RESPONSE
+        isNetworkFailure -> Media3PlaybackFailureKind.NETWORK
+        isDecoderFailure -> Media3PlaybackFailureKind.DECODER
+        else -> Media3PlaybackFailureKind.UNKNOWN
+    }
+    return Media3PlaybackFailure(kind, httpStatus, normalizedType)
+}
+
+internal fun classifyMedia3PlaybackException(error: Throwable): Media3PlaybackFailure {
+    val causes = generateSequence(error) { it.cause }.take(16).toList()
+    val response = causes.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+    val content = causes.filterIsInstance<HttpDataSource.InvalidContentTypeException>().firstOrNull()
+    val status = response?.responseCode
+    val contentType = content?.contentType ?: response?.headerFields
+        ?.entries?.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+        ?.value?.firstOrNull()
+    val networkFailure = causes.any {
+        it is UnknownHostException || it is SocketTimeoutException || it is IOException
+    }
+    return classifyMedia3PlaybackFailure(
+        httpStatus = status,
+        contentType = contentType,
+        isNetworkFailure = networkFailure,
+    )
+}
+
+/** The existing preview URL refresh remains strictly one-shot and online-only. */
+internal fun shouldRetryMedia3OnlineStream(
+    failure: Media3PlaybackFailure,
+    isLocalMedia: Boolean,
+    retryCount: Int,
+): Boolean = !isLocalMedia &&
+    retryCount < MAX_AUTOMATIC_PREVIEW_URL_RETRIES &&
+    failure.kind == Media3PlaybackFailureKind.NETWORK
