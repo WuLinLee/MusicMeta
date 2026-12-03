@@ -1883,6 +1883,124 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         modifiedAtMs = { it.modifiedAtMs },
         title = { it.title },
     )
+    val selectedPlaylistBatchTracks = filteredKnownTracks.filter { it.id in selectedPlaylistTrackIds }
+    val selectedSourceBatchSongs = flacResults.filter { sourceSelectionKey(it) in selectedSourceKeys }
+    val selectedLocalBatchTracks = filteredLocalMusicTracks.filter { it.uri.toString() in selectedLocalUris }
+
+    val buildDownloadSourceRequest: (FlacSiteSong, MusicTrack?, PublicPlaylist?) -> DownloadSourceRequest = { song, track, playlistSnapshot ->
+        DownloadSourceRequest(
+            song = song,
+            cookie = readFlacSiteCookieHeader(),
+            userAgent = fallbackUserAgent,
+            track = track ?: metadataTrackForSource(song),
+            namingFormat = namingFormat,
+            selectedQuality = selectedQuality,
+            writeAudioTags = writeAudioTags,
+            downloadLyrics = downloadLyrics,
+            saveWordByWordLyrics = saveWordByWordLyrics,
+            saveTranslatedLyrics = saveTranslatedLyrics,
+            saveRomanizationLyrics = saveRomanizationLyrics,
+            folderRule = folderRule,
+            playlist = playlistSnapshot,
+            destinationTreeUri = destinationTreeUri,
+        )
+    }
+
+    var isPreparingPlaylistBatch by remember { mutableStateOf(false) }
+    var playlistBatchPreparationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    val startSelectedBatchDownload: () -> Unit = {
+        if (isPreparingPlaylistBatch || downloadBatchState.isRunning || isResolvingUrl || isDownloading) {
+            status = "当前已有批量或下载任务正在执行。"
+        } else {
+            when (batchSelectionMode) {
+                "source" -> {
+                    val items = selectedSourceBatchSongs.map { song ->
+                        DownloadBatchWorkItem(
+                            title = song.title,
+                            request = buildDownloadSourceRequest(song, selectedTrack, playlist),
+                        )
+                    }
+                    activeDownloadDestinationName = destinationFolderName
+                    downloadViewModel.startBatch(items)
+                    status = "已开始批量下载 " + items.size + " 个音源候选。"
+                }
+                "playlist" -> {
+                    val tracks = selectedPlaylistBatchTracks
+                    if (tracks.isEmpty()) {
+                        status = "请先选择已加载的歌单歌曲。"
+                    } else {
+                        isPreparingPlaylistBatch = true
+                        status = "正在为 " + tracks.size + " 首已选歌曲逐首核对音源……"
+                        playlistBatchPreparationJob = scope.launch {
+                            val items = mutableListOf<DownloadBatchWorkItem>()
+                            try {
+                                for ((index, track) in tracks.withIndex()) {
+                                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                    status = "正在核对批量下载音源 " + (index + 1) + "/" + tracks.size + "：《" + track.title + "》"
+                                    try {
+                                        val keyword = listOf(track.title, track.artists)
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" ")
+                                        val matches = musicSearchViewModel.search(
+                                            MusicSearchRequest(
+                                                keyword = keyword,
+                                                platform = flacPlatform,
+                                                backend = sourceProvider,
+                                                cookie = readFlacSiteCookieHeader(),
+                                                userAgent = fallbackUserAgent,
+                                                fallbackKeyword = track.title,
+                                            ),
+                                        ).await()
+                                        val match = bestFlacTrackMatch(track, matches)
+                                        if (match == null) {
+                                            items += DownloadBatchWorkItem(
+                                                title = track.title,
+                                                skippedReason = if (matches.isEmpty()) {
+                                                    "没有找到可用音源，已跳过。"
+                                                } else {
+                                                    "候选版本无法确认唯一匹配项，为避免下载错歌已跳过。"
+                                                },
+                                            )
+                                        } else {
+                                            items += DownloadBatchWorkItem(
+                                                title = track.title,
+                                                request = buildDownloadSourceRequest(match.song, track, playlist),
+                                            )
+                                        }
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (error: Exception) {
+                                        items += DownloadBatchWorkItem(
+                                            title = track.title,
+                                            failedReason = error.message?.takeIf { it.isNotBlank() } ?: "音源搜索失败。",
+                                        )
+                                    }
+                                }
+                                musicSearchViewModel.clearResults()
+                                activeDownloadDestinationName = destinationFolderName
+                                downloadViewModel.startBatch(items)
+                                status = "音源核对完成，开始逐首批量下载 " + items.size + " 项。"
+                            } catch (error: CancellationException) {
+                                status = "批量音源核对已取消，尚未开始下载。"
+                            } finally {
+                                isPreparingPlaylistBatch = false
+                                playlistBatchPreparationJob = null
+                            }
+                        }
+                    }
+                }
+                else -> status = "请选择歌单歌曲或搜歌候选后再批量下载。"
+            }
+        }
+    }
+
+    val stopSelectedBatch: () -> Unit = {
+        if (isPreparingPlaylistBatch) playlistBatchPreparationJob?.cancel()
+        if (downloadBatchState.isRunning) downloadViewModel.cancel()
+        status = "正在取消批量任务……"
+    }
+
     val pageItemCount = if (inputMode == "local") filteredLocalMusicTracks.size
         else if (filterText.isBlank()) playlist?.totalTrackCount ?: 0 else filteredKnownTracks.size
     val pageCount = maxOf(1, (pageItemCount + pageSize - 1) / pageSize)
