@@ -67,7 +67,7 @@ internal data class Media3PlaybackItem(
     }
 }
 
-private const val EXTRA_METADATA_MEDIA_ID = "musicmeta_media_id"
+internal const val EXTRA_METADATA_MEDIA_ID = "musicmeta_media_id"
 private const val EXTRA_METADATA_SOURCE_KEY = "musicmeta_source_key"
 private const val EXTRA_METADATA_ALBUM = "musicmeta_album"
 private const val EXTRA_METADATA_COVER_URL = "musicmeta_cover_url"
