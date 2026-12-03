@@ -1930,9 +1930,16 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             when (batchSelectionMode) {
                 "source" -> {
                     val items = selectedSourceBatchSongs.map { song ->
+                        val matchedPlaylistTrack = selectedTrack?.takeIf { track ->
+                            bestFlacTrackMatch(track, listOf(song)) != null
+                        }
                         DownloadBatchWorkItem(
                             title = song.title,
-                            request = buildDownloadSourceRequest(song, selectedTrack, playlist),
+                            request = buildDownloadSourceRequest(
+                                song,
+                                matchedPlaylistTrack ?: metadataTrackForSource(song),
+                                if (matchedPlaylistTrack != null) playlist else null,
+                            ),
                         )
                     }
                     activeDownloadDestinationName = destinationFolderName
