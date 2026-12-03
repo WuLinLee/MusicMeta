@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -23,6 +25,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import coil.compose.AsyncImage
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
@@ -96,7 +106,7 @@ internal fun MiniPlayer(
                 IconButton(onClick = onNext, enabled = !isLoading) {
                     Icon(painterResource(R.drawable.lucide_skip_forward), contentDescription = "下一首", tint = Accent)
                 }
-                IconButton(onClick = onStop) {
+                IconButton(onClick = onStop, modifier = Modifier.semantics { contentDescription = "停止播放" }) {
                     Text("×", color = SubInk, fontSize = 21.sp)
                 }
             }
@@ -147,9 +157,17 @@ internal fun NowPlayingSheet(
     onToggleTranslation: () -> Unit,
     onStop: () -> Unit,
 ) {
+    val initialFraction = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+    var sliderFraction by remember(song.platform, song.id) { mutableFloatStateOf(initialFraction) }
+    var isScrubbing by remember(song.platform, song.id) { mutableStateOf(false) }
+    LaunchedEffect(positionMs, durationMs, isScrubbing) {
+        if (!isScrubbing) {
+            sliderFraction = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+        }
+    }
     ModalBottomSheet(onDismissRequest = onDismissRequest) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -177,11 +195,16 @@ internal fun NowPlayingSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Slider(
-                    value = if (durationMs > 0) {
-                        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                    } else 0f,
+                    value = sliderFraction,
                     onValueChange = { fraction ->
-                        if (durationMs > 0) onSeek((fraction * durationMs).toInt())
+                        if (durationMs > 0) {
+                            isScrubbing = true
+                            sliderFraction = fraction
+                        }
+                    },
+                    onValueChangeFinished = {
+                        if (durationMs > 0) onSeek((sliderFraction * durationMs).toInt())
+                        isScrubbing = false
                     },
                     enabled = durationMs > 0 && !isLoading,
                 )
