@@ -140,6 +140,9 @@ PR #57 完成状态所有权与生命周期审计，新增 `docs/refactor/phase-
 - 保留三窗口结构、WindowManager 布局、`FloatingOverlayPlacement`、`Choreographer`、小数拖动余量、画圈定位、5 秒长按关闭、Seek 区域触摸屏蔽和歌词显示提前量。
 - MediaSession 自定义动作须继续支持悬浮窗开关；通知栏 / 锁屏只保留一条媒体通知。
 
+
+**实施状态（2026-12-03）：** PR #66 已完成并保持 Open / 未合并，最终 HEAD `b6296819a84d1f32ecffbc1110cfe76000b72382` 的 Actions Run #881 Success；PR #67 正在 `refactor/phase-2-playback-service` 上基于该精确 HEAD 并行实现 MediaSessionService、OkHttp / SAF 数据源、请求头策略、队列适配与错误诊断。当前 UI 仍默认使用 AndroidPreviewPlayer，PR #67 未切换运行时；真机播放验证尚未开始。
+
 **验收：** Activity 重建或退到后台不丢播放；系统媒体卡片、蓝牙控制、进度 Seek、上下曲、循环 / 随机和悬浮窗使用同一队列；真机长时间播放与服务重连通过。
 
 ### Phase 3 — 音源 Provider 插件化（先内置，后声明式配置）
