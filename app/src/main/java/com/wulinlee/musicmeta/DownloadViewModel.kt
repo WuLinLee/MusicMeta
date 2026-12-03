@@ -43,6 +43,7 @@ internal data class DownloadBatchWorkItem(
     val request: DownloadSourceRequest? = null,
     val skippedReason: String? = null,
     val failedReason: String? = null,
+    val failedReason: String? = null,
 )
 
 internal enum class DownloadBatchStatus { SUCCESS, SKIPPED, FAILED, CANCELED }
