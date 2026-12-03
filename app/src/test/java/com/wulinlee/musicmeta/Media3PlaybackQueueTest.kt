@@ -94,4 +94,22 @@ class Media3PlaybackQueueTest {
         assertTrue(queue.currentIndex == 0)
         assertEquals(null, queue.nextIndex())
     }
+
+    @Test
+    fun queuedNextIsAddedAfterCurrentAndCanBeReplaced() {
+        val queue = Media3PlaybackQueueCoordinator(Random(6))
+        queue.setQueue(listOf(item(1)), startIndex = 0)
+
+        queue.setQueuedNext(item(2))
+        assertEquals(0, queue.currentIndex)
+        assertEquals(1, queue.nextIndex())
+
+        queue.setQueuedNext(item(3))
+        assertEquals(0, queue.currentIndex)
+        assertEquals(1, queue.nextIndex())
+
+        queue.onMediaItemTransition(1)
+        assertEquals(1, queue.currentIndex)
+        assertEquals(null, queue.nextIndex())
+    }
 }
