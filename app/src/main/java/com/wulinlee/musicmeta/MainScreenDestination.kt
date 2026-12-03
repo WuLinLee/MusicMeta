@@ -3437,7 +3437,7 @@ private fun ManualSourceSearchPanel(
                                         checked = sourceSelectionKey(song) in selectedSourceKeys,
                                         onCheckedChange = { onToggleSelection(song) },
                                     )
-                                } else {
+                                }
                                 SourceCoverImage(
                                     song = song,
                                     size = 42.dp,
@@ -3453,35 +3453,36 @@ private fun ManualSourceSearchPanel(
                                         Text("GD Studio · " + MusicSourceConfig.labelForPlatform(song.platform.removePrefix("gd:")), color = Accent, fontSize = 9.sp)
                                     }
                                 }
-                                IconButton(
-                                    onClick = { onPlay(song) },
-                                    enabled = !isPreviewLoading && !isResolvingUrl && !isDownloading,
-                                    modifier = Modifier.size(30.dp).semantics { contentDescription = "播放音源" },
-                                ) {
-                                    PlayGlyph(
-                                        isPlaying = previewingSourceKey == song.platform + ":" + song.id && isPreviewPlaying,
-                                        isLoading = previewingSourceKey == song.platform + ":" + song.id && isPreviewLoading,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onCopy(song) },
-                                    modifier = Modifier.size(28.dp).semantics {
-                                        contentDescription = "复制歌曲名和艺人"
-                                    },
-                                ) { CopyGlyph() }
-                                Button(
-                                    onClick = { onDownload(song) },
-                                    enabled = !isResolvingUrl && !isDownloading,
-                                    shape = RoundedCornerShape(11.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
-                                ) {
-                                    if (isResolvingUrl) {
-                                        CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp, color = Color.White)
-                                    } else {
-                                        Text("下载", fontSize = 11.sp)
+                                if (!selectionMode) {
+                                    IconButton(
+                                        onClick = { onPlay(song) },
+                                        enabled = !isPreviewLoading && !isResolvingUrl && !isDownloading,
+                                        modifier = Modifier.size(30.dp).semantics { contentDescription = "播放音源" },
+                                    ) {
+                                        PlayGlyph(
+                                            isPlaying = previewingSourceKey == song.platform + ":" + song.id && isPreviewPlaying,
+                                            isLoading = previewingSourceKey == song.platform + ":" + song.id && isPreviewLoading,
+                                        )
                                     }
-                                }
-                                }
+                                    IconButton(
+                                        onClick = { onCopy(song) },
+                                        modifier = Modifier.size(28.dp).semantics {
+                                            contentDescription = "复制歌曲名和艺人"
+                                        },
+                                    ) { CopyGlyph() }
+                                    Button(
+                                        onClick = { onDownload(song) },
+                                        enabled = !isResolvingUrl && !isDownloading,
+                                        shape = RoundedCornerShape(11.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                                    ) {
+                                        if (isResolvingUrl) {
+                                            CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp, color = Color.White)
+                                        } else {
+                                            Text("下载", fontSize = 11.sp)
+                                        }
+                                    }
+                                }               }
                             }
                         }
                     }
