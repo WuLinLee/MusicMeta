@@ -63,6 +63,16 @@ internal class Media3PlaybackQueueCoordinator(
         }
     }
 
+    /**
+     * ExoPlayer's internal shuffle stays disabled. When it naturally advances the playlist,
+     * choose the policy-owned target using the history as it stood before that auto transition.
+     * A null result means sequential mode is active or the natural next item is the chosen one.
+     */
+    fun automaticAdvanceTarget(sequentialIndex: Int): Int? {
+        if (!shuffleEnabled || sequentialIndex !in items.indices) return null
+        return nextIndex()?.takeIf { it != sequentialIndex }
+    }
+
     fun previousIndex(): Int? = (currentIndex - 1).takeIf { it in items.indices }
 
     private fun rememberCurrent() {
