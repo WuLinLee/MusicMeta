@@ -5,7 +5,6 @@ package com.wulinlee.musicmeta
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -20,6 +19,7 @@ import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import java.net.URI
 
 /**
  * Parallel Media3 playback engine for the Phase 2 migration.
@@ -193,9 +193,9 @@ class MusicMetaPlaybackService : MediaSessionService() {
         @Suppress("DEPRECATION")
         val itemBundles = args.getParcelableArrayList<Bundle>(EXTRA_ITEMS).orEmpty()
         return itemBundles.mapNotNull { item ->
-            val uri = runCatching { Uri.parse(item.getString(EXTRA_URI).orEmpty()) }.getOrNull()
-                ?: return@mapNotNull null
-            if (uri.scheme !in setOf("http", "https", "content", "file")) return@mapNotNull null
+            val uri = item.getString(EXTRA_URI).orEmpty()
+            val scheme = runCatching { URI(uri).scheme?.lowercase() }.getOrNull()
+            if (scheme !in setOf("http", "https", "content", "file")) return@mapNotNull null
             val mediaId = item.getString(EXTRA_MEDIA_ID).orEmpty()
             val sourceKey = item.getString(EXTRA_SOURCE_KEY).orEmpty()
             if (mediaId.isBlank() || sourceKey.isBlank()) return@mapNotNull null
