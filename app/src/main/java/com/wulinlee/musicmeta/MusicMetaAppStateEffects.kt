@@ -146,7 +146,6 @@ internal fun MusicMetaAppStateEffects(
     }
 
     LaunchedEffect(playerConnection, previewSong?.platform, previewSong?.id) {
-        var lastCompletedMediaId: String? = null
         playerConnection.snapshot.collect { snapshot ->
             val song = appState.previewSong.value
             val expectedMediaId = song?.let { it.platform + ":" + it.id }
@@ -155,15 +154,8 @@ internal fun MusicMetaAppStateEffects(
                 appState.isPreviewLoading.value = snapshot.isLoading
                 appState.previewPositionMs.value = snapshot.positionMs
                 appState.previewDurationMs.value = snapshot.durationMs
-                if (snapshot.playbackState == androidx.media3.common.Player.STATE_ENDED) {
-                    if (lastCompletedMediaId != snapshot.mediaId) {
-                        lastCompletedMediaId = snapshot.mediaId
-                        appState.previewNavigationHandler.value?.invoke(1, true)
-                    }
-                } else {
-                    lastCompletedMediaId = null
-                }
-            } else if (snapshot.connectionError != null) {
+            }
+            if (snapshot.connectionError != null) {
                 appState.status.value = snapshot.connectionError
             }
         }
