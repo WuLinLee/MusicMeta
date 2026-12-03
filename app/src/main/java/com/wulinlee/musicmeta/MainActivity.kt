@@ -305,7 +305,6 @@ class MainActivity : ComponentActivity() {
             ),
         ).get(LocalMusicViewModel::class.java)
         val downloadProvider = FlacMusicProvider()
-        val previewPlayerFactory = AndroidPreviewPlayerFactory()
         val downloadViewModel = ViewModelProvider(
             this,
             DownloadViewModelFactory(
@@ -326,7 +325,6 @@ class MainActivity : ComponentActivity() {
                     playlistViewModel = playlistViewModel,
                     musicSearchViewModel = musicSearchViewModel,
                     downloadViewModel = downloadViewModel,
-                    previewPlayerFactory = previewPlayerFactory,
                 )
             }
         }
