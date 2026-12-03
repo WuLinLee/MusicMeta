@@ -857,7 +857,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                     userAgent = fallbackUserAgent,
                                 )
                             }
-                            if (previewSong?.let(sourceSongKey) != currentKey || !playerConnection.isCurrent(currentKey)) {
+                            if (previewSong?.let { it.platform + ":" + it.id } != currentKey || !playerConnection.isCurrent(currentKey)) {
                                 status = "当前播放曲目已变化，未覆盖新的下一首排队请求。"
                                 return@launch
                             }
