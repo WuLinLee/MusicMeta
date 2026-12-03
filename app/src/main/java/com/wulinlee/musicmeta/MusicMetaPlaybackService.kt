@@ -41,6 +41,9 @@ class MusicMetaPlaybackService : MediaSessionService() {
         private const val EXTRA_SOURCE_KEY = "source_key"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_ARTIST = "artist"
+        private const val EXTRA_ALBUM = "album"
+        private const val EXTRA_COVER_URL = "cover_url"
+        private const val EXTRA_DURATION_MS = "duration_ms"
         private const val EXTRA_HEADERS = "headers"
         private const val EXTRA_PLAYLIST_MODE = "playlist_mode"
         private const val EXTRA_PLAYLIST_ID = "playlist_id"
@@ -61,6 +64,9 @@ class MusicMetaPlaybackService : MediaSessionService() {
             putString(EXTRA_SOURCE_KEY, item.sourceKey)
             putString(EXTRA_TITLE, item.title)
             putString(EXTRA_ARTIST, item.artist)
+            putString(EXTRA_ALBUM, item.album)
+            putString(EXTRA_COVER_URL, item.coverUrl)
+            putLong(EXTRA_DURATION_MS, item.durationMs.coerceAtLeast(0L))
             putBundle(EXTRA_HEADERS, Bundle().apply {
                 item.requestHeaders.forEach { (key, value) -> putString(key, value) }
             })
@@ -282,6 +288,9 @@ class MusicMetaPlaybackService : MediaSessionService() {
                 sourceKey = sourceKey,
                 title = item.getString(EXTRA_TITLE).orEmpty(),
                 artist = item.getString(EXTRA_ARTIST).orEmpty(),
+                album = item.getString(EXTRA_ALBUM).orEmpty(),
+                coverUrl = item.getString(EXTRA_COVER_URL).orEmpty(),
+                durationMs = item.getLong(EXTRA_DURATION_MS, 0L).coerceAtLeast(0L),
                 requestHeaders = headers,
                 playlistMode = item.getString(EXTRA_PLAYLIST_MODE),
                 playlistId = item.getLong(EXTRA_PLAYLIST_ID).takeIf { item.containsKey(EXTRA_PLAYLIST_ID) },
