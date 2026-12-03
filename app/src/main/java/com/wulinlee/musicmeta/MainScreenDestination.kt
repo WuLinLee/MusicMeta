@@ -388,6 +388,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var localTagResults by remember { mutableStateOf<List<LocalTagBatchItemResult>>(emptyList()) }
     var localTagBatchRunning by remember { mutableStateOf(false) }
     var localTagJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var isPreparingPlaylistBatch by remember { mutableStateOf(false) }
+    var playlistBatchPreparationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var sourceProvider by remember {
         mutableStateOf(MusicSourceConfig.normalizeBackend(folderPreferences.getString("source_provider", MusicSourceConfig.DEFAULT_BACKEND)))
     }
@@ -734,7 +736,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
 
-    val busy = isRestoringCaches || isSyncing || isLoadingPage || isSearchingFlac || isResolvingUrl || isDownloading || downloadBatchState.isRunning || localTagBatchRunning
+    val busy = isRestoringCaches || isSyncing || isLoadingPage || isSearchingFlac || isResolvingUrl || isDownloading || downloadBatchState.isRunning || localTagBatchRunning || isPreparingPlaylistBatch
 
     val syncPlaylist: () -> Unit = {
         focusManager.clearFocus()
@@ -1920,11 +1922,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         )
     }
 
-    var isPreparingPlaylistBatch by remember { mutableStateOf(false) }
-    var playlistBatchPreparationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     val startSelectedBatchDownload: () -> Unit = {
-        if (isPreparingPlaylistBatch || downloadBatchState.isRunning || localTagBatchRunning || isResolvingUrl || isDownloading) {
+        if (isPreparingPlaylistBatch || downloadBatchState.isRunning || localTagBatchRunning || isSearchingFlac || isResolvingUrl || isDownloading) {
             status = "当前已有批量或下载任务正在执行。"
         } else {
             when (batchSelectionMode) {
@@ -2005,6 +2005,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             } catch (error: CancellationException) {
                                 status = "批量音源核对已取消，尚未开始下载。"
                             } finally {
+                                musicSearchViewModel.clearResults()
                                 isPreparingPlaylistBatch = false
                                 playlistBatchPreparationJob = null
                             }
