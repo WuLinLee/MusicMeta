@@ -155,6 +155,7 @@ internal fun NowPlayingSheet(
     onSeek: (Int) -> Unit,
     onCyclePlaybackMode: () -> Unit,
     onToggleTranslation: () -> Unit,
+    onLocateTrack: () -> Unit,
     onStop: () -> Unit,
 ) {
     val initialFraction = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
@@ -268,6 +269,16 @@ internal fun NowPlayingSheet(
                     OutlinedButton(onClick = onToggleTranslation) {
                         Text(if (showTranslation) "显示原文" else "显示译文")
                     }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(onClick = onLocateTrack) {
+                    Text("定位到歌单 / 本地曲库")
                 }
             }
 
