@@ -1,4 +1,27 @@
-# GitHub 实时分支快照（2026-12-03，Phase 1C 收尾）
+# GitHub 分支快照与 Phase 2 追加记录（历史快照：2026-12-03；追加核对：2026-12-04）
+
+## 2026-12-04 — Phase 2 PR stack 当前状态追加
+
+> 以下为 2026-12-04 对 PR #66–#69 及 Phase 2 收尾分支的再次核对记录。下方 2026-12-03 的 71 分支 / PR #47–#65 数据保留作历史快照，不把旧分支数量当作当前计数。此追加表只列本次核对过的 Phase 2 分支，不声称覆盖仓库所有远程分支。
+
+| PR | 分支 | 精确 HEAD | Base | GitHub 状态 |
+|---:|---|---|---|---|
+| #66 | `refactor/phase-2-media3-foundation` | `b6296819a84d1f32ecffbc1110cfe76000b72382` | `docs/phase-1c-closeout` | Open / 未合并 |
+| #67 | `refactor/phase-2-playback-service` | `d2e187fb39e1b290390fd5852de09d5f59f7bbfe` | #66 | Open / 未合并 |
+| #68 | `refactor/phase-2-media-controller-connection` | `7174fe950a413265c44203f25be693548a9ad371` | #67 | Open / 未合并 |
+| #69 | `refactor/phase-2-floating-overlay-bridge` | `415c72c17a8a1a7bfe43b8d9d5a45dcbc1ab2ba4` | #68 | Open / 未合并 |
+| #70 | `docs/phase-2-closeout` | `6065d360ea683a73cc68db331d3f7b2523eb890f`（PR 尚待创建） | #69 | 分支已建立；PR 创建后再记录状态 |
+
+### Phase 2 CI 记录
+
+- PR #68：精确 HEAD `7174fe950a413265c44203f25be693548a9ad371`，PR Actions Run [#998 / 47168800428](https://github.com/WuLinLee/MusicMeta/actions/runs/47168800428) — Success。
+- PR #69：精确 HEAD `415c72c17a8a1a7bfe43b8d9d5a45dcbc1ab2ba4`，PR Actions Run [#1012 / 47170313697](https://github.com/WuLinLee/MusicMeta/actions/runs/47170313697) — Success。
+- PR #66 / #67：其精确 HEAD 的 CI 已在各自 PR 记录中核实为 Success；Phase 2 的所有 PR 仍保持 Open / 未合并。
+- Phase 2 真机回归尚未执行；清单位于 `docs/refactor/phase-2-device-regression-checklist.md`。CI Success 不能视为设备验收。
+
+---
+
+
 
 > 数据来源：本次直接读取 GitHub 的 `branches?per_page=100` 和 PR #47–#64。以下状态是本次读取时的快照，不代表日后仍会保持不变。旧的阶段性快照保留在本文后续部分作为历史记录。
 
