@@ -16,6 +16,14 @@ class PlayerConnectionPolicyTest {
     }
 
     @Test
+    fun shuffleFlagMapsOnlyTheApplicationShuffleMode() {
+        assertFalse(musicMetaShuffleModeEnabled(0))
+        assertTrue(musicMetaShuffleModeEnabled(1))
+        assertFalse(musicMetaShuffleModeEnabled(2))
+        assertFalse(musicMetaShuffleModeEnabled(-1))
+    }
+
+    @Test
     fun playbackRestorationRequiresConnectedNonIdleMediaWithPlatformIdentity() {
         assertFalse(shouldRestorePlaybackUi(PlayerConnectionSnapshot()))
 
