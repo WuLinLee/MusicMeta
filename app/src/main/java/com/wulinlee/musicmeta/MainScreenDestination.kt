@@ -525,6 +525,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         localMusicViewModel.events.collect { event ->
             when (event) {
                 is LocalMusicEvent.ScanCompleted -> {
+                    if (batchSelectionMode == "local") {
+                        batchSelectionMode = null
+                        selectedLocalUris = emptySet()
+                    }
                     folderPreferences.edit().putInt("local_artwork_migration_version", 2).apply()
                     localCurrentPage = 1
                     folderPreferences.edit().putInt("local_current_page", 1).apply()
@@ -1893,9 +1897,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     val visiblePlaylistSelectionTracks = filteredKnownTracks.drop(currentSelectionPageOffset).take(pageSize)
     val visibleSourceSelectionSongs = flacResults
     val visibleLocalSelectionTracks = filteredLocalMusicTracks.drop(currentSelectionPageOffset).take(pageSize)
-    val selectedPlaylistBatchTracks = filteredKnownTracks.filter { it.id in selectedPlaylistTrackIds }
+    val selectedPlaylistBatchTracks = knownTracks.filter { it.id in selectedPlaylistTrackIds }
     val selectedSourceBatchSongs = flacResults.filter { sourceSelectionKey(it) in selectedSourceKeys }
-    val selectedLocalBatchTracks = filteredLocalMusicTracks.filter { it.uri.toString() in selectedLocalUris }
+    val selectedLocalBatchTracks = localMusicTracks.filter { it.uri.toString() in selectedLocalUris }
 
     val buildDownloadSourceRequest: (FlacSiteSong, MusicTrack?, PublicPlaylist?) -> DownloadSourceRequest = { song, track, playlistSnapshot ->
         DownloadSourceRequest(
