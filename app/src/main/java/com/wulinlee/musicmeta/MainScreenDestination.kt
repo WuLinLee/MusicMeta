@@ -837,18 +837,65 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         }
                     } else {
                         manualSourceSearchActive = false
-                        if (previewSong == null || !playerConnection.isCurrent(previewSong?.let { it.platform + ":" + it.id }.orEmpty())) {
+                        val currentSong = previewSong
+                        val currentKey = currentSong?.let(sourceSongKey)
+                        if (currentSong == null || currentKey == null || !playerConnection.isCurrent(currentKey)) {
                             selectedTrack = track
                             previewCurrentTrack = track
                             previewCurrentPlaylistId = requestedPlaylistId
                             status = "当前没有正在播放的歌曲，立即开始播放《${track.title}》（${match.basis.label}）。"
                             playPreviewRef.value(match.song)
                         } else {
+                            status = "已确认《${track.title}》的唯一匹配版本，正在解析下一首试听地址……"
+                            val queueCookie = readFlacSiteCookieHeader()
+                            val (nextAudioUrl, usedGdStudio) = withContext(Dispatchers.IO) {
+                                downloadUrlRepository.resolveDownloadUrl(
+                                    song = match.song,
+                                    format = PREVIEW_AUDIO_FORMAT,
+                                    bitrate = PREVIEW_AUDIO_BITRATE,
+                                    cookie = queueCookie,
+                                    userAgent = fallbackUserAgent,
+                                )
+                            }
+                            if (previewSong?.let(sourceSongKey) != currentKey || !playerConnection.isCurrent(currentKey)) {
+                                status = "当前播放曲目已变化，未覆盖新的下一首排队请求。"
+                                return@launch
+                            }
+                            val nextReferer = if (usedGdStudio) "https://music.gdstudio.xyz/" else FLAC_SITE_HOME
+                            val nextHeaders = mutableMapOf(
+                                "User-Agent" to fallbackUserAgent,
+                                "Referer" to nextReferer,
+                            )
+                            if (!queueCookie.isNullOrBlank() && !usedGdStudio) {
+                                nextHeaders["Cookie"] = queueCookie
+                            }
+                            val nextSongKey = sourceSongKey(match.song)
+                            val nextPlaybackItem = Media3PlaybackItem(
+                                mediaId = nextSongKey,
+                                uri = nextAudioUrl,
+                                sourceKey = nextSongKey,
+                                title = match.song.title,
+                                artist = match.song.artist,
+                                album = match.song.album,
+                                coverUrl = preferPlaylistTrackCover(match.song, track.coverUrl),
+                                durationMs = match.song.durationMs.coerceAtLeast(0L),
+                                platform = match.song.platform,
+                                requestHeaders = nextHeaders,
+                                playlistMode = requestedMode,
+                                playlistId = requestedPlaylistId,
+                                trackId = track.id,
+                                retryCount = if (previewUrlRetryAttemptedSongKey == nextSongKey) {
+                                    MAX_AUTOMATIC_PREVIEW_URL_RETRIES
+                                } else 0,
+                            )
+                            if (!playerConnection.queueNext(nextPlaybackItem)) {
+                                throw IOException("播放服务尚未准备好，无法提交下一首排队请求。")
+                            }
                             queuedNextPreview = match.song
                             queuedNextTrack = track
                             queuedNextPlaylistId = requestedPlaylistId
                             queuedNextMode = requestedMode
-                            status = "已将《${track.title}》的匹配版本设为下一首；当前歌曲播放结束后自动切换。"
+                            status = "已将《${track.title}》的匹配版本排入播放服务，当前歌曲结束后自动切换。"
                         }
                     }
                 } catch (error: CancellationException) {
@@ -873,11 +920,27 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             status = "当前没有正在播放的歌曲，立即开始播放本地歌曲《${track.title}》。"
             playPreviewRef.value(nextItem)
         } else {
-            queuedNextPreview = nextItem
-            queuedNextTrack = null
-            queuedNextPlaylistId = null
-            queuedNextMode = "local"
-            status = "已将本地歌曲《${track.title}》设为下一首；当前歌曲结束后播放。"
+            val nextKey = sourceSongKey(nextItem)
+            val nextPlaybackItem = Media3PlaybackItem(
+                mediaId = nextKey,
+                uri = track.uri.toString(),
+                sourceKey = nextKey,
+                title = track.title,
+                artist = track.artist,
+                album = track.album,
+                coverUrl = track.coverUri,
+                durationMs = track.durationMs.coerceAtLeast(0L),
+                platform = "local",
+            )
+            if (playerConnection.queueNext(nextPlaybackItem)) {
+                queuedNextPreview = nextItem
+                queuedNextTrack = null
+                queuedNextPlaylistId = null
+                queuedNextMode = "local"
+                status = "已将本地歌曲《${track.title}》排入播放服务，当前歌曲结束后播放。"
+            } else {
+                status = "播放服务尚未准备好，未能排入本地下一首。"
+            }
         }
     }
 
