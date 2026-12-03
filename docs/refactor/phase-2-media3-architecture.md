@@ -243,10 +243,11 @@ PR #68 在 PR #67 精确 HEAD 上增加根级 `PlayerConnection`，由 `MusicMet
 - `MainActivity` 不再创建 / 注入 `AndroidPreviewPlayerFactory`；`MusicMetaAppState` 不再持有 `PreviewPlayer`。歌单曲目匹配、歧义候选手动选择、下载站 Cookie 读取、同一已选 Provider 的试听 URL 解析仍由原 UI / Repository 流程完成。
 - 解析成功后，UI 将该曲目的 URI、原请求头、标题 / 歌手 / 专辑 / 封面、源平台和现有歌单定位信息封装为 `Media3PlaybackItem`，通过仅允许本应用 UID 使用的 `PLAY_QUEUE` 自定义 SessionCommand 发给 Service。敏感请求头只保存在 MediaItem 本地 tag / DataSource 路径，不放入公开 MediaMetadata extras。
 - MiniPlayer、NowPlayingSheet、播放 / 暂停 / Seek、播放状态与进度均通过 MediaController 执行或读取。播放进度快照从 Controller 的当前位置采样；没有另建独立播放时钟。歌词仍沿用原 `LyricsTimeline`，180ms 提前量保持不变。
-- Media3 Session 的系统上一首 / 下一首请求经 `onPlayerCommandRequest` 转发给本应用 MediaController，由原有歌单 / 本地 / 搜源队列导航处理；随机候选仍由 `PlaybackQueuePolicy` 计算，连接层明确关闭 ExoPlayer 内建 Shuffle。
+- MediaSession 的系统上一首 / 下一首请求经 `onPlayerCommandRequest` 转发给本应用 MediaController；如果 Service 队列已有对应前后项，系统 / 应用 / 悬浮窗控制直接操作服务队列，否则回退到原有歌单 / 本地 / 搜源队列导航。
+- UI 的顺序 / 乱序 / 单曲循环模式通过 MediaController 的 `repeatMode` / `shuffleModeEnabled` 命令同步。Service 侧 `MusicMetaQueueAwarePlayer` 把随机模式状态映射到 `PlaybackQueuePolicy` 候选协调器，真实 ExoPlayer delegate 仍保持内建 Shuffle 关闭；手动 `QUEUE_NEXT` 的待播项优先于随机候选，不会被随机选择跳过。
 - Service 错误摘要、来源 key 与单次重试建议通过 Session extras 回传。UI 只在当前 source key 匹配时消费；刷新失败 URL 仍调用既有 `DownloadUrlRepository.invalidateDownloadUrl`，并保持原平台 / Provider，不跨源重试。重试次数随 MediaItem tag 传递，Service 不负责重新选择音源。
 - MediaItem 的非敏感展示元数据可随 MediaController 快照恢复。Activity / Compose 重建后，若 Service 仍有有效当前曲目，UI 从媒体 ID 与 metadata extras 恢复歌曲展示和进度；用户显式停止时清空当前 media item，避免下次重建复活已停止曲目。
 - “下一首排队”现在也经 MediaController 的 `QUEUE_NEXT` 自定义命令提交：Provider 搜索与唯一候选匹配仍在原 UI / Repository 流程完成；在线候选继续通过当前选定 Provider 解析试听 URL 并携带同一请求头策略，本地候选直接使用原 SAF / MediaStore URI。Service 把已解析 MediaItem 放到当前曲目之后，并替换旧的单个 queued-next；切歌时 Controller 快照驱动 UI 更新当前曲目、歌词与悬浮窗状态。
 - 应用内及系统上一首 / 下一首在 Service 队列已有前后项时直接操作 MediaController 队列；不存在 Service 队列项时，通知 / 蓝牙请求再转发给根级 UI 导航，由原 `PlaybackQueuePolicy` 决定下一首并按原流程解析。不会把 Provider 匹配或随机候选决策迁入 ExoPlayer。
 - 旧 `MediaPlaybackService` 的 UI 更新路径不再运行，避免与 Media3 Session 同时发布媒体通知；悬浮窗三窗口服务本身没有在 #68 修改，继续通过根级 AppState 的同一 Controller 快照更新显示与发送操作。
-- PR #68 自动化覆盖重复模式映射与恢复条件。当前步骤的 CI 仍需对最终 HEAD 单独核验；MediaController 重连、系统通知 / 蓝牙实体设备行为、旋转与进程死亡、真实 FLAC / MP3 / SAF 播放均不能仅凭 JVM CI 判定通过。
+- PR #68 自动化覆盖重复 / 随机模式映射、恢复条件与服务队列 queued-next 替换 / 优先级。Controller 异步连接完成后会重新应用当前播放模式。最终 HEAD 的 CI 仍需单独核验；MediaController 重连、系统通知 / 蓝牙实体设备行为、旋转与进程死亡、真实 FLAC / MP3 / SAF 播放均不能仅凭 JVM CI 判定通过。
