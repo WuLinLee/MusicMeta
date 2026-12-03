@@ -58,6 +58,10 @@ internal fun LazyListScope.playlistTrackListContent(
     onQueueNext: (MusicTrack) -> Unit,
     onCopyTrack: (MusicTrack) -> Unit,
     inlineSearchResultsContent: @Composable (MusicTrack) -> Unit,
+    selectionMode: Boolean = false,
+    selectedTrackIds: Set<Long> = emptySet(),
+    onEnterSelection: (MusicTrack) -> Unit = {},
+    onToggleSelection: (MusicTrack) -> Unit = {},
 ) {
     playlistHeaderContent(
         coverUrl = playlist.coverUrl,
@@ -167,6 +171,10 @@ internal fun LazyListScope.playlistTrackListContent(
                     onQueueNext = { onQueueNext(track) },
                     onCopy = { onCopyTrack(track) },
                     highlightLabel = rowHighlightLabel,
+                    selectionMode = selectionMode,
+                    isSelected = track.id in selectedTrackIds,
+                    onEnterSelection = { onEnterSelection(track) },
+                    onToggleSelection = { onToggleSelection(track) },
                 )
                 if (selectedTrackId == track.id) {
                     inlineSearchResultsContent(track)
