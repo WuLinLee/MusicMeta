@@ -41,6 +41,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 - [悬浮迷你播放器](#悬浮迷你播放器)
 - [技术架构与源码地图](#技术架构与源码地图)
 - [重构路线与基线](docs/refactor/README.md)
+- [Phase 2 真机回归验收清单](docs/refactor/phase-2-device-regression-checklist.md)
 - [分支管理与分支清单](docs/BRANCHES.md)
 - [数据源与使用边界](#数据源与使用边界)
 - [开发环境与构建](#开发环境与构建)
