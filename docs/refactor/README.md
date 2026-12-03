@@ -128,9 +128,12 @@ PR #57 完成状态所有权与生命周期审计，新增 `docs/refactor/phase-
 
 **验收：** 三个主入口功能完整；批量操作可取消并反馈逐项结果；旧用户配置不变。
 
+**实施状态（2026-12-03）：** Phase 1C 的四个功能切片 PR #61–#64 与文档收尾 PR #65 均已建立，保持 Open / 未合并；对应最终提交的 Actions Run #810、#815、#829、#875、#876 均 Success。PR #65 精确 HEAD 为 `1357bd56e8d0d6428434fa2bbb31cd8dd9554063`。代码 / CI 收尾已完成，但真实 Android 设备回归仍未执行；逐项清单见 `phase-1c-device-regression-checklist.md`。详细 SHA、Run 和改动范围见文末 Phase 1C 收尾表。
+
 ### Phase 2 — Media3 播放服务与悬浮窗连接改造
 
-- 以 Media3 ExoPlayer + MediaSessionService 作为目标播放底座；开始实施前确认官方稳定版本、设备兼容性和 FLAC 解码方案。
+- 以 Media3 ExoPlayer + MediaSessionService 作为目标播放底座；依赖版本必须按实施时官方发布页与 AAR compileSdk 要求核实，不能只按最新版本号选取。
+- 本次核查（2026-12-03）：官方最新稳定版为 1.11.1，1.12.0-rc01 仍是候选版；1.11.x 工具链要求 compileSdk 36 / Kotlin 2.2，而项目保持 compileSdk 35 / Kotlin 2.0.21，因此 Phase 2 使用已核实支持 compileSdk 35 的稳定版 1.9.4。依据与细节见 `phase-2-media3-architecture.md`。
 - 播放服务拥有唯一 Player、队列、当前曲目、播放状态和进度；Activity 不再拥有 Player。
 - UI 和悬浮窗通过 MediaController / 统一播放控制抽象连接服务。
 - 保留 `PlaybackQueuePolicy` 的最近播放历史和随机候选策略，不直接用 ExoPlayer 默认 Shuffle 替换。
@@ -182,7 +185,7 @@ PR #57 完成状态所有权与生命周期审计，新增 `docs/refactor/phase-
 - [Background playback with MediaSessionService](https://developer.android.com/media/media3/session/background-playback)：Player 与 MediaSession 放入独立服务，由 MediaController 连接 UI。
 - [User-initiated data transfer](https://developer.android.com/develop/background-work/background-tasks/uidt)：Android 14+ 用户主动发起的长时间下载 / 传输任务。
 - [Support for long-running workers](https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/long-running)：Android 16 上，长时间 Worker 可能消耗 JobScheduler 配额，应按任务类型选择执行机制。
-- [Media3 release notes](https://developer.android.com/jetpack/androidx/releases/media3)：实施 Phase 2 时重新确认稳定版，不在现在提前锁定未来版本。2026-11-30 查询时稳定版为 1.11.1，1.12.0-rc01 仍是预览版本。
+- [Media3 release notes](https://developer.android.com/jetpack/androidx/releases/media3)：2026-12-03 核实最新稳定版 1.11.1、候选版 1.12.0-rc01；本项目因 compileSdk 35 / Kotlin 2.0.21 固定，当前选择兼容稳定版 1.9.4。详细兼容证据见 [Phase 2 架构文档](phase-2-media3-architecture.md)。
 
 ## 每个 PR 的交付格式
 
@@ -202,7 +205,7 @@ PR #57 完成状态所有权与生命周期审计，新增 `docs/refactor/phase-
 
 ## Phase 1C — 实施收尾进度（2026-12-03）
 
-**代码切片已完成，四个功能 PR 均已对各自最终精确 HEAD 跑通 GitHub Actions；真机回归仍待执行。** 所有 PR 保持 Open / 未合并，没有创建正式 Release。
+**四个功能 PR 与一个文档收尾 PR 均已完成，各自最终精确 HEAD 的 GitHub Actions 均 Success；真机回归仍待执行。** PR #47–#65 在本次收尾快照中保持 Open / 未合并，没有创建正式 Release。
 
 | 步骤 | PR / 分支 | 最终 HEAD | PR Actions | 内容 |
 |---|---|---|---|---|
@@ -210,8 +213,9 @@ PR #57 完成状态所有权与生命周期审计，新增 `docs/refactor/phase-
 | 2. 歌单 / 本地 / 设置三入口 | [#62](https://github.com/WuLinLee/MusicMeta/pull/62) / `refactor/phase-1c-three-tab-navigation` | `3513d9170b548002554c382a7ccc294581a1b5b7` | [Run #815 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47041688236) | 三个真实 destination；设置包含诊断；父级屏幕壳和 Activity-scoped ViewModel 保持常驻 |
 | 3. MiniPlayer / NowPlayingSheet | [#63](https://github.com/WuLinLee/MusicMeta/pull/63) / `refactor/phase-1c-mini-player-and-sheet` | `e3e7cde91e82ff850144fd853c6e104ee3a6b07f` | [Run #829 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47043066095) | 共享播放状态驱动 MiniPlayer 与正在播放面板；歌词时间轴复用 `LyricsTimeline.kt` 的 LRC parser / 当前行映射 |
 | 4. 多选 / 批量下载 / 批量标签 | [#64](https://github.com/WuLinLee/MusicMeta/pull/64) / `refactor/phase-1c-batch-operations` | `68fdb522ab5f2c43e234906d94fdb52836b75b7d` | [Run #875 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47047101286) | 歌单 / 本地 / 搜源多选；逐首唯一匹配下载；SAF/MediaStore 授权、私有临时副本、回滚、取消与逐项反馈 |
+| 5. Phase 1C 文档收尾 | [#65](https://github.com/WuLinLee/MusicMeta/pull/65) / `docs/phase-1c-closeout` | `1357bd56e8d0d6428434fa2bbb31cd8dd9554063` | [Run #876 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47047818697) | 记录 #61–#64 最终状态、71 个分支快照和完整真机回归清单；纯文档改动 |
 
-- 文档收尾 PR [#65](https://github.com/WuLinLee/MusicMeta/pull/65)（`docs/phase-1c-closeout`）只更新 README、分支快照与真机回归清单，不改变应用代码；它是 Phase 1C 文档交付，不替代前四个功能 PR 的 CI 证据。
+- PR #61–#65 在该快照全部 Open / 未合并；#65 是纯文档收尾，不改变应用代码，也不替代真机验收。
 
 ### Debug 工件
 
