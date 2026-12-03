@@ -727,7 +727,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
 
-    val busy = isRestoringCaches || isSyncing || isLoadingPage || isSearchingFlac || isResolvingUrl || isDownloading
+    val busy = isRestoringCaches || isSyncing || isLoadingPage || isSearchingFlac || isResolvingUrl || isDownloading || downloadBatchState.isRunning
 
     val syncPlaylist: () -> Unit = {
         focusManager.clearFocus()
