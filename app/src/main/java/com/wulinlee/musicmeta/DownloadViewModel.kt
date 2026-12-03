@@ -36,6 +36,28 @@ internal data class DownloadSourceRequest(
     val destinationTreeUri: Uri?,
 )
 
+internal data class DownloadBatchWorkItem(
+    val title: String,
+    val request: DownloadSourceRequest? = null,
+    val skippedReason: String? = null,
+)
+
+internal enum class DownloadBatchStatus { SUCCESS, SKIPPED, FAILED, CANCELED }
+
+internal data class DownloadBatchItemResult(
+    val title: String,
+    val status: DownloadBatchStatus,
+    val message: String,
+    val outputFileName: String? = null,
+)
+
+internal data class DownloadBatchUiState(
+    val isRunning: Boolean = false,
+    val total: Int = 0,
+    val completed: Int = 0,
+    val results: List<DownloadBatchItemResult> = emptyList(),
+)
+
 internal data class DownloadUiState(
     val isResolvingUrl: Boolean = false,
     val isDownloading: Boolean = false,
@@ -61,6 +83,8 @@ internal class DownloadViewModel(
 
     private val eventsChannel = Channel<DownloadEvent>(Channel.BUFFERED)
     val events = eventsChannel.receiveAsFlow()
+    private val _batchState = MutableStateFlow(DownloadBatchUiState())
+    val batchState: StateFlow<DownloadBatchUiState> = _batchState.asStateFlow()
     private var activeJob: Job? = null
 
     fun start(request: DownloadWorkflowRequest) {
@@ -74,56 +98,168 @@ internal class DownloadViewModel(
         launchWorkflow(
             resolving = true,
             initialProgressMessage = "正在解析《" + request.song.title + "》的下载地址……",
-        ) {
-            val repository = downloadUrlRepository
-                ?: throw IllegalStateException("Download URL resolver is not configured.")
-            val format = if (request.selectedQuality == "FLAC") "flac" else "mp3"
-            val bitrate = when (request.selectedQuality) {
-                "128k" -> "128"
-                "320k" -> "320"
-                else -> "2000"
-            }
-            val (directUrl, usedGdStudio) = withContext(ioDispatcher) {
-                repository.resolveDownloadUrl(
-                    song = request.song,
-                    format = format,
-                    bitrate = bitrate,
-                    cookie = request.cookie,
-                    userAgent = request.userAgent,
-                )
-            }
-            val directUri = runCatching { URI(directUrl) }.getOrNull()
-            require(
-                directUri != null &&
-                    directUri.scheme?.lowercase() in setOf("http", "https") &&
-                    !directUri.host.isNullOrBlank()
-            ) {
-                "这不是有效的音频下载地址，请重新获取音源。"
-            }
-            eventsChannel.trySend(DownloadEvent.SourceResolved(usedGdStudio))
+        ) { resolveSourceRequest(request, emitSourceResolved = true) }
+    }
 
-            DownloadWorkflowRequest(
-                url = directUrl,
+    /** Serial batch execution through the same selected provider, URL resolver and coordinator. */
+    fun startBatch(items: List<DownloadBatchWorkItem>) {
+        if (items.isEmpty() || _state.value.isResolvingUrl || _state.value.isDownloading) return
+        _batchState.value = DownloadBatchUiState(isRunning = true, total = items.size)
+
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val results = mutableListOf<DownloadBatchItemResult>()
+            try {
+                for ((index, item) in items.withIndex()) {
+                    if (item.skippedReason != null || item.request == null) {
+                        results += DownloadBatchItemResult(
+                            title = item.title,
+                            status = DownloadBatchStatus.SKIPPED,
+                            message = item.skippedReason ?: "没有唯一匹配的音源。",
+                        )
+                        _batchState.value = DownloadBatchUiState(
+                            isRunning = true,
+                            total = items.size,
+                            completed = results.size,
+                            results = results.toList(),
+                        )
+                        continue
+                    }
+
+                    try {
+                        _state.update {
+                            it.copy(
+                                isResolvingUrl = true,
+                                isDownloading = false,
+                                progressMessage = "批量下载 ${index + 1}/${items.size}：正在解析《${item.title}》……",
+                            )
+                        }
+                        val workflowRequest = resolveSourceRequest(item.request, emitSourceResolved = false)
+                        _state.update {
+                            it.copy(
+                                isResolvingUrl = false,
+                                isDownloading = true,
+                                progressMessage = "批量下载 ${index + 1}/${items.size}：正在准备《${item.title}》……",
+                            )
+                        }
+                        val result = workflow.execute(
+                            request = workflowRequest,
+                            onProgress = { message ->
+                                _state.update {
+                                    it.copy(progressMessage = "批量下载 ${index + 1}/${items.size}：$message")
+                                }
+                            },
+                            onMetadataError = { error ->
+                                eventsChannel.trySend(DownloadEvent.MetadataWarning(error))
+                            },
+                        )
+                        results += DownloadBatchItemResult(
+                            title = item.title,
+                            status = DownloadBatchStatus.SUCCESS,
+                            message = "已保存 ${result.outputFileName}" +
+                                if (result.writeAudioTags && !result.tagWriteSucceeded) "（标签写入失败）" else "",
+                            outputFileName = result.outputFileName,
+                        )
+                    } catch (error: CancellationException) {
+                        results += DownloadBatchItemResult(
+                            title = item.title,
+                            status = DownloadBatchStatus.CANCELED,
+                            message = "已取消；当前文件清理已完成。",
+                        )
+                        items.drop(index + 1).forEach { remaining ->
+                            results += DownloadBatchItemResult(
+                                title = remaining.title,
+                                status = DownloadBatchStatus.CANCELED,
+                                message = "批量任务已取消，尚未开始。",
+                            )
+                        }
+                        break
+                    } catch (error: Exception) {
+                        results += DownloadBatchItemResult(
+                            title = item.title,
+                            status = DownloadBatchStatus.FAILED,
+                            message = error.message?.takeIf { it.isNotBlank() } ?: "下载或解析失败。",
+                        )
+                    } finally {
+                        _state.update {
+                            it.copy(isResolvingUrl = false, isDownloading = false)
+                        }
+                    }
+                    _batchState.value = DownloadBatchUiState(
+                        isRunning = true,
+                        total = items.size,
+                        completed = results.size,
+                        results = results.toList(),
+                    )
+                }
+            } finally {
+                _state.update {
+                    it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null)
+                }
+                _batchState.value = DownloadBatchUiState(
+                    isRunning = false,
+                    total = items.size,
+                    completed = results.size,
+                    results = results.toList(),
+                )
+                activeJob = null
+            }
+        }
+        activeJob = job
+        job.start()
+    }
+
+    private suspend fun resolveSourceRequest(
+        request: DownloadSourceRequest,
+        emitSourceResolved: Boolean,
+    ): DownloadWorkflowRequest {
+        val repository = downloadUrlRepository
+            ?: throw IllegalStateException("Download URL resolver is not configured.")
+        val format = if (request.selectedQuality == "FLAC") "flac" else "mp3"
+        val bitrate = when (request.selectedQuality) {
+            "128k" -> "128"
+            "320k" -> "320"
+            else -> "2000"
+        }
+        val (directUrl, usedGdStudio) = withContext(ioDispatcher) {
+            repository.resolveDownloadUrl(
+                song = request.song,
+                format = format,
+                bitrate = bitrate,
+                cookie = request.cookie,
                 userAgent = request.userAgent,
-                disposition = null,
-                mimeTypeHint = if (format == "flac") "audio/flac" else "audio/mpeg",
-                referer = if (usedGdStudio) GD_STUDIO_HOME else FLAC_SITE_HOME,
-                cookie = if (usedGdStudio) null else request.cookie,
-                fallbackUserAgent = request.userAgent,
-                track = request.track,
-                sourceSong = request.song,
-                namingFormat = request.namingFormat,
-                selectedQuality = request.selectedQuality,
-                writeAudioTags = request.writeAudioTags,
-                downloadLyrics = request.downloadLyrics,
-                saveWordByWordLyrics = request.saveWordByWordLyrics,
-                saveTranslatedLyrics = request.saveTranslatedLyrics,
-                saveRomanizationLyrics = request.saveRomanizationLyrics,
-                folderRule = request.folderRule,
-                playlist = request.playlist,
-                destinationTreeUri = request.destinationTreeUri,
             )
         }
+        val directUri = runCatching { URI(directUrl) }.getOrNull()
+        require(
+            directUri != null &&
+                directUri.scheme?.lowercase() in setOf("http", "https") &&
+                !directUri.host.isNullOrBlank()
+        ) {
+            "这不是有效的音频下载地址，请重新获取音源。"
+        }
+        if (emitSourceResolved) eventsChannel.trySend(DownloadEvent.SourceResolved(usedGdStudio))
+
+        return DownloadWorkflowRequest(
+            url = directUrl,
+            userAgent = request.userAgent,
+            disposition = null,
+            mimeTypeHint = if (format == "flac") "audio/flac" else "audio/mpeg",
+            referer = if (usedGdStudio) GD_STUDIO_HOME else FLAC_SITE_HOME,
+            cookie = if (usedGdStudio) null else request.cookie,
+            fallbackUserAgent = request.userAgent,
+            track = request.track,
+            sourceSong = request.song,
+            namingFormat = request.namingFormat,
+            selectedQuality = request.selectedQuality,
+            writeAudioTags = request.writeAudioTags,
+            downloadLyrics = request.downloadLyrics,
+            saveWordByWordLyrics = request.saveWordByWordLyrics,
+            saveTranslatedLyrics = request.saveTranslatedLyrics,
+            saveRomanizationLyrics = request.saveRomanizationLyrics,
+            folderRule = request.folderRule,
+            playlist = request.playlist,
+            destinationTreeUri = request.destinationTreeUri,
+        )
     }
 
     private fun launchWorkflow(
