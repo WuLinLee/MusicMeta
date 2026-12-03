@@ -278,7 +278,6 @@ internal fun InlineSourceResultsContent(
             }
         }
     }
-}
 
 internal fun sourceSelectionKey(song: FlacSiteSong): String = song.platform + ":" + song.id
 
