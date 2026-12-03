@@ -30,6 +30,8 @@ import java.util.concurrent.ExecutionException
 internal fun musicMetaRepeatMode(mode: Int): Int =
     if (mode == 2) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
 
+internal fun musicMetaShuffleModeEnabled(mode: Int): Boolean = mode == 1
+
 internal fun shouldRestorePlaybackUi(snapshot: PlayerConnectionSnapshot): Boolean =
     snapshot.isConnected &&
         !snapshot.mediaId.isNullOrBlank() &&
@@ -307,9 +309,11 @@ internal class PlayerConnection(context: Context) {
         if (current.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE)) {
             current.repeatMode = musicMetaRepeatMode(mode)
         }
-        // Random candidate choice remains in MusicMeta's PlaybackQueuePolicy caller.
-        // ExoPlayer's internal shuffle is deliberately never used by this connection.
-        if (current.shuffleModeEnabled) current.shuffleModeEnabled = false
+        // MusicMetaQueueAwarePlayer maps this MediaSession command to PlaybackQueuePolicy.
+        // Its ExoPlayer delegate remains shuffle-disabled; only the service coordinator changes.
+        if (current.isCommandAvailable(Player.COMMAND_SET_SHUFFLE_MODE)) {
+            current.shuffleModeEnabled = musicMetaShuffleModeEnabled(mode)
+        }
     }
 
     fun stop() {
