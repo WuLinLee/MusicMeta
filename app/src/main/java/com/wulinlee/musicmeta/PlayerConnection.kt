@@ -27,6 +27,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ExecutionException
 
+internal fun musicMetaRepeatMode(mode: Int): Int =
+    if (mode == 2) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+
+internal fun shouldRestorePlaybackUi(snapshot: PlayerConnectionSnapshot): Boolean =
+    snapshot.isConnected &&
+        !snapshot.mediaId.isNullOrBlank() &&
+        snapshot.platform.isNotBlank() &&
+        snapshot.playbackState != Player.STATE_IDLE
+
 internal data class PlayerConnectionSnapshot(
     val isConnected: Boolean = false,
     val mediaId: String? = null,
@@ -35,6 +44,7 @@ internal data class PlayerConnectionSnapshot(
     val album: String = "",
     val coverUrl: String = "",
     val sourceKey: String? = null,
+    val platform: String = "",
     val playlistMode: String? = null,
     val playlistId: Long? = null,
     val trackId: Long? = null,
@@ -249,7 +259,7 @@ internal class PlayerConnection(context: Context) {
     fun setPlaybackMode(mode: Int) {
         val current = _controller.value ?: return
         if (current.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE)) {
-            current.repeatMode = if (mode == 2) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            current.repeatMode = musicMetaRepeatMode(mode)
         }
         // Random candidate choice remains in MusicMeta's PlaybackQueuePolicy caller.
         // ExoPlayer's internal shuffle is deliberately never used by this connection.
@@ -295,6 +305,7 @@ internal class PlayerConnection(context: Context) {
                 .ifBlank { extras.getString(EXTRA_METADATA_ALBUM).orEmpty() },
             coverUrl = extras.getString(EXTRA_METADATA_COVER_URL).orEmpty(),
             sourceKey = extras.getString(EXTRA_METADATA_SOURCE_KEY),
+            platform = extras.getString(EXTRA_METADATA_PLATFORM).orEmpty(),
             playlistMode = extras.getString(EXTRA_METADATA_PLAYLIST_MODE),
             playlistId = extras.getLong(EXTRA_METADATA_PLAYLIST_ID).takeIf { extras.containsKey(EXTRA_METADATA_PLAYLIST_ID) },
             trackId = extras.getLong(EXTRA_METADATA_TRACK_ID).takeIf { extras.containsKey(EXTRA_METADATA_TRACK_ID) },
