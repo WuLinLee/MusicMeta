@@ -70,13 +70,14 @@ internal data class Media3PlaybackItem(
 }
 
 internal const val EXTRA_METADATA_MEDIA_ID = "musicmeta_media_id"
-private const val EXTRA_METADATA_SOURCE_KEY = "musicmeta_source_key"
-private const val EXTRA_METADATA_ALBUM = "musicmeta_album"
-private const val EXTRA_METADATA_COVER_URL = "musicmeta_cover_url"
-private const val EXTRA_METADATA_DURATION_MS = "musicmeta_duration_ms"
-private const val EXTRA_METADATA_PLAYLIST_MODE = "musicmeta_playlist_mode"
-private const val EXTRA_METADATA_PLAYLIST_ID = "musicmeta_playlist_id"
-private const val EXTRA_METADATA_TRACK_ID = "musicmeta_track_id"
+internal const val EXTRA_METADATA_SOURCE_KEY = "musicmeta_source_key"
+internal const val EXTRA_METADATA_PLATFORM = "musicmeta_platform"
+internal const val EXTRA_METADATA_ALBUM = "musicmeta_album"
+internal const val EXTRA_METADATA_COVER_URL = "musicmeta_cover_url"
+internal const val EXTRA_METADATA_DURATION_MS = "musicmeta_duration_ms"
+internal const val EXTRA_METADATA_PLAYLIST_MODE = "musicmeta_playlist_mode"
+internal const val EXTRA_METADATA_PLAYLIST_ID = "musicmeta_playlist_id"
+internal const val EXTRA_METADATA_TRACK_ID = "musicmeta_track_id"
 
 internal data class Media3RequestTag(
     val headers: Map<String, String>,
