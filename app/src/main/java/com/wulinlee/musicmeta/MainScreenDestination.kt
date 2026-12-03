@@ -1338,8 +1338,16 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         status = "播放已暂停。"
                     }.onFailure { status = "暂停播放失败：" + (it.message ?: "请重试") }
                 }
-                FloatingMiniPlayerService.COMMAND_PREVIOUS -> previewNavigationHandler?.invoke(-1, false)
-                FloatingMiniPlayerService.COMMAND_NEXT -> previewNavigationHandler?.invoke(1, false)
+                FloatingMiniPlayerService.COMMAND_PREVIOUS -> {
+                    if (!playerConnection.playQueuedPrevious()) {
+                        previewNavigationHandler?.invoke(-1, false)
+                    }
+                }
+                FloatingMiniPlayerService.COMMAND_NEXT -> {
+                    if (!playerConnection.playQueuedNext()) {
+                        previewNavigationHandler?.invoke(1, false)
+                    }
+                }
                 FloatingMiniPlayerService.COMMAND_TOGGLE_DETAILS -> showPreviewDetails = !showPreviewDetails
                 FloatingMiniPlayerService.COMMAND_TOGGLE_TRANSLATION -> showTranslatedPreviewLyric = !showTranslatedPreviewLyric
                 FloatingMiniPlayerService.COMMAND_TOGGLE_PLAYBACK_MODE -> cyclePlaybackMode()
