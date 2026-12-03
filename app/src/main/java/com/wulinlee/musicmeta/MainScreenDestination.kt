@@ -3132,6 +3132,48 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         )
     }
 
+    if (showLocalTagConfirmation) {
+        LocalTagBatchConfirmationDialog(
+            targetFolder = localMusicFolderUri?.let { uri ->
+                runCatching { DocumentFile.fromTreeUri(context, uri)?.name }.getOrNull()
+            } ?: "设备音乐媒体库（MediaStore）",
+            tracks = selectedLocalBatchTracks,
+            onConfirm = {
+                showLocalTagConfirmation = false
+                beginLocalTagBatchAfterConsent()
+            },
+            onDismiss = { showLocalTagConfirmation = false },
+        )
+    }
+
+    if (showDownloadBatchResults) {
+        DownloadBatchResultsDialog(
+            state = downloadBatchState,
+            onDismiss = {
+                showDownloadBatchResults = false
+                clearBatchSelection()
+            },
+            onCancel = stopSelectedBatch,
+        )
+    }
+
+    if (showLocalTagResults) {
+        LocalTagBatchResultsDialog(
+            results = localTagResults,
+            isRunning = localTagBatchRunning,
+            completed = localTagBatchCompleted,
+            total = localTagBatchTotal,
+            onDismiss = {
+                showLocalTagResults = false
+                localTagResults = emptyList()
+                localTagBatchTotal = 0
+                localTagBatchCompleted = 0
+                clearBatchSelection()
+            },
+            onCancel = { localTagJob?.cancel() },
+        )
+    }
+
     if (showDownloadSettings) {
         DownloadSettingsDialog(
             sourceProvider = sourceProvider,
