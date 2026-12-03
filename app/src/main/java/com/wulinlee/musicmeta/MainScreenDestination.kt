@@ -2812,6 +2812,10 @@ private fun ManualSourceSearchPanel(
     previewingSourceKey: String?,
     isPreviewPlaying: Boolean,
     isPreviewLoading: Boolean,
+    selectionMode: Boolean = false,
+    selectedSourceKeys: Set<String> = emptySet(),
+    onEnterSelection: (FlacSiteSong) -> Unit = {},
+    onToggleSelection: (FlacSiteSong) -> Unit = {},
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -2892,12 +2896,23 @@ private fun ManualSourceSearchPanel(
                             Row(
                                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
                                     .background(PageBackground).padding(9.dp)
-                                    .pointerInput(song.id, song.platform) {
-                                        detectTapGestures(onLongPress = { onCopy(song) })
+                                    .pointerInput(song.id, song.platform, selectionMode) {
+                                        detectTapGestures(
+                                            onTap = { if (selectionMode) onToggleSelection(song) },
+                                            onLongPress = {
+                                                if (selectionMode) onToggleSelection(song) else onEnterSelection(song)
+                                            },
+                                        )
                                     },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                if (selectionMode) {
+                                    Checkbox(
+                                        checked = sourceSelectionKey(song) in selectedSourceKeys,
+                                        onCheckedChange = { onToggleSelection(song) },
+                                    )
+                                } else {
                                 SourceCoverImage(
                                     song = song,
                                     size = 42.dp,
@@ -2940,6 +2955,7 @@ private fun ManualSourceSearchPanel(
                                     } else {
                                         Text("下载", fontSize = 11.sp)
                                     }
+                                }
                                 }
                             }
                         }
