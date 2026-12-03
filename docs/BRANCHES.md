@@ -2,8 +2,8 @@
 
 > 数据来源：本次直接读取 GitHub 的 `branches?per_page=100` 和 PR #47–#64。以下状态是本次读取时的快照，不代表日后仍会保持不变。旧的阶段性快照保留在本文后续部分作为历史记录。
 
-- **仓库分支总数：70**（包含 `main`）；非 main 分支：69。
-- **PR #47–#64：18 个全部 Open、全部未合并**。Phase 1B / 1C 堆叠依赖链仍完整。
+- **仓库分支总数：71**（包含 `main`）；非 main 分支：70。
+- **PR #47–#65：19 个全部 Open、全部未合并**。Phase 1B / 1C 堆叠依赖链仍完整。
 - **Phase 1C 当前四条功能分支：**
   - #61 `refactor/phase-1c-shared-app-state` — HEAD `b44d8fdbeb70549bc6621b181ebc6d2d908c950b` — Open / unmerged
   - #62 `refactor/phase-1c-three-tab-navigation` — HEAD `3513d9170b548002554c382a7ccc294581a1b5b7` — Open / unmerged
@@ -32,17 +32,18 @@
 | #62 | `refactor/phase-1c-three-tab-navigation` | #61 分支 | Open / 未合并 |
 | #63 | `refactor/phase-1c-mini-player-and-sheet` | #62 分支 | Open / 未合并 |
 | #64 | `refactor/phase-1c-batch-operations` | #63 分支 | Open / 未合并 |
+| #65 | `docs/phase-1c-closeout` | #64 分支 | Open / 未合并 |
 
 ## Phase 1C 新增分支（与历史非 PR 分支区分）
 
-本次新建的四个 Phase 1C 分支各自对应独立 PR，依次堆叠，不覆盖前序分支：
+本次新建的四个 Phase 1C 功能分支各自对应独立 PR，依次堆叠，不覆盖前序分支：
 
 - `refactor/phase-1c-shared-app-state` → PR #61
 - `refactor/phase-1c-three-tab-navigation` → PR #62
 - `refactor/phase-1c-mini-player-and-sheet` → PR #63
 - `refactor/phase-1c-batch-operations` → PR #64
 
-历史分支和历史快照仍保留在下文；这里没有删除、重命名或改写它们。任何分支的清理都需要单独审计与授权。
+历史分支和历史快照仍保留在下文；这里没有删除、重命名或改写它们。文档收尾分支 `docs/phase-1c-closeout` 对应 PR #65。任何分支的清理都需要单独审计与授权。
 
 ---
 
