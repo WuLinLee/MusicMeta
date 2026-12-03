@@ -5,6 +5,7 @@ package com.wulinlee.musicmeta
 import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
@@ -190,10 +191,18 @@ internal fun classifyMedia3PlaybackException(error: Throwable): Media3PlaybackFa
     val networkFailure = causes.any {
         it is UnknownHostException || it is SocketTimeoutException || it is IOException
     }
+    val errorCode = causes.filterIsInstance<PlaybackException>().firstOrNull()?.errorCode
+    val decoderFailure = errorCode in setOf(
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED,
+    )
     return classifyMedia3PlaybackFailure(
         httpStatus = status,
         contentType = contentType,
         isNetworkFailure = networkFailure,
+        isDecoderFailure = decoderFailure,
     )
 }
 
