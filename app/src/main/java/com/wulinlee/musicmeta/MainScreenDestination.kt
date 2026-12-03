@@ -838,7 +838,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     } else {
                         manualSourceSearchActive = false
                         val currentSong = previewSong
-                        val currentKey = currentSong?.let(sourceSongKey)
+                        val currentKey = currentSong?.let { it.platform + ":" + it.id }
                         if (currentSong == null || currentKey == null || !playerConnection.isCurrent(currentKey)) {
                             selectedTrack = track
                             previewCurrentTrack = track
@@ -869,7 +869,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             if (!queueCookie.isNullOrBlank() && !usedGdStudio) {
                                 nextHeaders["Cookie"] = queueCookie
                             }
-                            val nextSongKey = sourceSongKey(match.song)
+                            val nextSongKey = match.song.platform + ":" + match.song.id
                             val nextPlaybackItem = Media3PlaybackItem(
                                 mediaId = nextSongKey,
                                 uri = nextAudioUrl,
@@ -920,7 +920,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             status = "当前没有正在播放的歌曲，立即开始播放本地歌曲《${track.title}》。"
             playPreviewRef.value(nextItem)
         } else {
-            val nextKey = sourceSongKey(nextItem)
+            val nextKey = nextItem.platform + ":" + nextItem.id
             val nextPlaybackItem = Media3PlaybackItem(
                 mediaId = nextKey,
                 uri = track.uri.toString(),
