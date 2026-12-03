@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.net.URI
 
@@ -40,6 +42,7 @@ internal data class DownloadBatchWorkItem(
     val title: String,
     val request: DownloadSourceRequest? = null,
     val skippedReason: String? = null,
+    val failedReason: String? = null,
 )
 
 internal enum class DownloadBatchStatus { SUCCESS, SKIPPED, FAILED, CANCELED }
@@ -110,6 +113,21 @@ internal class DownloadViewModel(
             val results = mutableListOf<DownloadBatchItemResult>()
             try {
                 for ((index, item) in items.withIndex()) {
+                    currentCoroutineContext().ensureActive()
+                    if (item.failedReason != null) {
+                        results += DownloadBatchItemResult(
+                            title = item.title,
+                            status = DownloadBatchStatus.FAILED,
+                            message = item.failedReason,
+                        )
+                        _batchState.value = DownloadBatchUiState(
+                            isRunning = true,
+                            total = items.size,
+                            completed = results.size,
+                            results = results.toList(),
+                        )
+                        continue
+                    }
                     if (item.skippedReason != null || item.request == null) {
                         results += DownloadBatchItemResult(
                             title = item.title,
