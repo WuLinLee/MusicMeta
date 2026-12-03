@@ -1884,6 +1884,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         modifiedAtMs = { it.modifiedAtMs },
         title = { it.title },
     )
+    val currentSelectionPageOffset = (currentPage - 1).coerceAtLeast(0) * pageSize
+    val visiblePlaylistSelectionTracks = filteredKnownTracks.drop(currentSelectionPageOffset).take(pageSize)
+    val visibleSourceSelectionSongs = flacResults
+    val visibleLocalSelectionTracks = filteredLocalMusicTracks.drop(currentSelectionPageOffset).take(pageSize)
     val selectedPlaylistBatchTracks = filteredKnownTracks.filter { it.id in selectedPlaylistTrackIds }
     val selectedSourceBatchSongs = flacResults.filter { sourceSelectionKey(it) in selectedSourceKeys }
     val selectedLocalBatchTracks = filteredLocalMusicTracks.filter { it.uri.toString() in selectedLocalUris }
