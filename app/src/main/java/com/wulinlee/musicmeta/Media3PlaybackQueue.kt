@@ -37,6 +37,23 @@ internal class Media3PlaybackQueueCoordinator(
         shuffleEnabled = enabled
     }
 
+    /** Replace the current item's single queued successor without changing prior history. */
+    fun setQueuedNext(item: Media3PlaybackItem) {
+        if (items.isEmpty() || currentIndex !in items.indices) {
+            setQueue(listOf(item))
+            return
+        }
+        val nextIndex = currentIndex + 1
+        val updated = items.toMutableList()
+        if (nextIndex in updated.indices) {
+            updated[nextIndex] = item
+        } else {
+            updated.add(item)
+        }
+        items = updated
+        recentPositionOrder = recentPositionOrder.filter { it in items.indices }
+    }
+
     fun onMediaItemTransition(index: Int) {
         if (index !in items.indices) return
         currentIndex = index
