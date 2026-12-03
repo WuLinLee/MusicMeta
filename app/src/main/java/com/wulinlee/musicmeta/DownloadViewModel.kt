@@ -209,6 +209,14 @@ internal class DownloadViewModel(
                         results = results.toList(),
                     )
                 }
+            } catch (error: CancellationException) {
+                items.drop(results.size).forEach { remaining ->
+                    results += DownloadBatchItemResult(
+                        title = remaining.title,
+                        status = DownloadBatchStatus.CANCELED,
+                        message = "批量任务已取消，尚未开始。",
+                    )
+                }
             } finally {
                 _state.update {
                     it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null)
