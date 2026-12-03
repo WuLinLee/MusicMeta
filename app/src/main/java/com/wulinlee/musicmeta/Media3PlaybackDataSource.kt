@@ -47,7 +47,7 @@ internal data class Media3PlaybackItem(
             .setMediaId(mediaId)
             .setUri(uri)
             .setMediaMetadata(metadata)
-            .setTag(Media3RequestTag(requestHeaders.toMap(), sourceKey, uri.startsWith("content:") || uri.startsWith("file:"), retryCount))
+            .setTag(Media3RequestTag(requestHeaders.toMap(), sourceKey, uri.startsWith("content:", ignoreCase = true) || uri.startsWith("file:", ignoreCase = true), retryCount))
             .build()
     }
 }
