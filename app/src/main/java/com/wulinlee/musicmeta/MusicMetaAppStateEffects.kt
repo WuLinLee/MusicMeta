@@ -170,9 +170,13 @@ internal fun MusicMetaAppStateEffects(
     }
 
     LaunchedEffect(playerConnection, playbackMode) {
+        var modeAppliedForCurrentConnection = false
         playerConnection.snapshot.collect { snapshot ->
-            if (snapshot.isConnected) {
+            if (!snapshot.isConnected) {
+                modeAppliedForCurrentConnection = false
+            } else if (!modeAppliedForCurrentConnection) {
                 playerConnection.setPlaybackMode(playbackMode)
+                modeAppliedForCurrentConnection = true
             }
         }
     }
