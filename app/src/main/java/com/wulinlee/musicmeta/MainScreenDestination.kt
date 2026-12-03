@@ -2003,7 +2003,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
 
     var localTagBatchTotal by remember { mutableStateOf(0) }
     var localTagBatchCompleted by remember { mutableStateOf(0) }
-    var writableLocalTreeUri by remember { mutableStateOf<Uri?>(null) }
+    var writableLocalTreeUri by remember(localMusicFolderUri) { mutableStateOf<Uri?>(null) }
     var pendingLocalTagWritableTracks by remember { mutableStateOf<List<LocalAudioTrack>>(emptyList()) }
     var pendingMediaStoreTagTracks by remember { mutableStateOf<List<LocalAudioTrack>>(emptyList()) }
     var pendingLocalTagSkipResults by remember { mutableStateOf<List<LocalTagBatchItemResult>>(emptyList()) }
@@ -2016,7 +2016,11 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             fileUri.scheme == "content" &&
                 treeUri.scheme == "content" &&
                 fileUri.authority == treeUri.authority &&
-                DocumentsContract.getDocumentId(fileUri).startsWith(DocumentsContract.getTreeDocumentId(treeUri))
+                run {
+                    val documentId = DocumentsContract.getDocumentId(fileUri)
+                    val treeId = DocumentsContract.getTreeDocumentId(treeUri)
+                    documentId == treeId || documentId.startsWith(treeId + "/")
+                }
         }.getOrDefault(false)
     }
     val hasPersistedWriteGrant: (Uri) -> Boolean = { treeUri ->
@@ -2201,7 +2205,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         val baseSkipped = skippedResults + unsupportedResults
 
         if (needsSafGrant) {
-            pendingLocalTagTracks = tracks
+            pendingLocalTagTracks = tracks.filterNot { track -> unsupportedTracks.any { it.uri == track.uri } }
             pendingLocalTagSkipResults = baseSkipped
             localTagTreeWritePicker.launch(tree)
         } else {
