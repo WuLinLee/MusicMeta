@@ -45,8 +45,11 @@ class MusicMetaPlaybackService : MediaSessionService() {
         private const val EXTRA_PLAYLIST_MODE = "playlist_mode"
         private const val EXTRA_PLAYLIST_ID = "playlist_id"
         private const val EXTRA_TRACK_ID = "track_id"
+        private const val EXTRA_RETRY_COUNT = "retry_count"
         const val EXTRA_PLAYBACK_FAILURE_KIND = "musicmeta_playback_failure_kind"
         const val EXTRA_PLAYBACK_FAILURE_SUMMARY = "musicmeta_playback_failure_summary"
+        const val EXTRA_PLAYBACK_SOURCE_KEY = "musicmeta_playback_source_key"
+        const val EXTRA_PLAYBACK_RETRY_RECOMMENDED = "musicmeta_playback_retry_recommended"
 
         fun sessionToken(context: android.content.Context): SessionToken =
             SessionToken(context, ComponentName(context, MusicMetaPlaybackService::class.java))
@@ -64,6 +67,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
             putString(EXTRA_PLAYLIST_MODE, item.playlistMode)
             item.playlistId?.let { putLong(EXTRA_PLAYLIST_ID, it) }
             item.trackId?.let { putLong(EXTRA_TRACK_ID, it) }
+            putInt(EXTRA_RETRY_COUNT, item.retryCount.coerceAtLeast(0))
         }
     }
 
@@ -182,9 +186,21 @@ class MusicMetaPlaybackService : MediaSessionService() {
         exoPlayer.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 val failure = classifyMedia3PlaybackException(error)
+                val requestTag = exoPlayer.currentMediaItem
+                    ?.localConfiguration
+                    ?.tag as? Media3RequestTag
+                val retryRecommended = requestTag?.let {
+                    shouldRetryMedia3OnlineStream(
+                        failure = failure,
+                        isLocalMedia = it.isLocalMedia,
+                        retryCount = it.retryCount,
+                    )
+                } ?: false
                 session.setSessionExtras(Bundle().apply {
                     putString(EXTRA_PLAYBACK_FAILURE_KIND, failure.kind.name)
                     putString(EXTRA_PLAYBACK_FAILURE_SUMMARY, failure.safeSummary())
+                    putString(EXTRA_PLAYBACK_SOURCE_KEY, requestTag?.sourceKey)
+                    putBoolean(EXTRA_PLAYBACK_RETRY_RECOMMENDED, retryRecommended)
                 })
             }
         })
@@ -226,6 +242,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
                 playlistMode = item.getString(EXTRA_PLAYLIST_MODE),
                 playlistId = item.getLong(EXTRA_PLAYLIST_ID).takeIf { item.containsKey(EXTRA_PLAYLIST_ID) },
                 trackId = item.getLong(EXTRA_TRACK_ID).takeIf { item.containsKey(EXTRA_TRACK_ID) },
+                retryCount = item.getInt(EXTRA_RETRY_COUNT, 0).coerceAtLeast(0),
             )
         }
     }
