@@ -41,6 +41,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
         private const val EXTRA_URI = "uri"
         private const val EXTRA_MEDIA_ID = "media_id"
         private const val EXTRA_SOURCE_KEY = "source_key"
+        private const val EXTRA_PLATFORM = "platform"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_ARTIST = "artist"
         private const val EXTRA_ALBUM = "album"
@@ -64,6 +65,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
             putString(EXTRA_URI, item.uri.toString())
             putString(EXTRA_MEDIA_ID, item.mediaId)
             putString(EXTRA_SOURCE_KEY, item.sourceKey)
+            putString(EXTRA_PLATFORM, item.platform)
             putString(EXTRA_TITLE, item.title)
             putString(EXTRA_ARTIST, item.artist)
             putString(EXTRA_ALBUM, item.album)
@@ -320,6 +322,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
                 mediaId = mediaId,
                 uri = uri,
                 sourceKey = sourceKey,
+                platform = item.getString(EXTRA_PLATFORM).orEmpty(),
                 title = item.getString(EXTRA_TITLE).orEmpty(),
                 artist = item.getString(EXTRA_ARTIST).orEmpty(),
                 album = item.getString(EXTRA_ALBUM).orEmpty(),
