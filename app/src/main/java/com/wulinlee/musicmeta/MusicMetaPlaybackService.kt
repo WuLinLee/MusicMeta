@@ -74,6 +74,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
     private lateinit var exoPlayer: ExoPlayer
     private lateinit var session: MediaSession
     private lateinit var queueCoordinator: Media3PlaybackQueueCoordinator
+    private var shuffleEndAdvancePending = false
 
     private val toggleOverlayCommand = SessionCommand(CUSTOM_ACTION_TOGGLE_OVERLAY, Bundle.EMPTY)
     private val playQueueCommand = SessionCommand(CUSTOM_ACTION_PLAY_QUEUE, Bundle.EMPTY)
@@ -96,7 +97,36 @@ class MusicMetaPlaybackService : MediaSessionService() {
         exoPlayer.setShuffleModeEnabled(false)
         exoPlayer.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                queueCoordinator.onMediaItemTransition(exoPlayer.currentMediaItemIndex)
+                shuffleEndAdvancePending = false
+                val sequentialIndex = exoPlayer.currentMediaItemIndex
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                    exoPlayer.repeatMode != Player.REPEAT_MODE_ONE
+                ) {
+                    val policyTarget = queueCoordinator.automaticAdvanceTarget(sequentialIndex)
+                    if (policyTarget != null) {
+                        // Correct ExoPlayer's natural sequential transition before recording it
+                        // as played. The queue policy must see the previous track as current.
+                        exoPlayer.seekTo(policyTarget, C.TIME_UNSET)
+                        return
+                    }
+                }
+                queueCoordinator.onMediaItemTransition(sequentialIndex)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState != Player.STATE_ENDED ||
+                    !queueCoordinator.shuffleEnabled ||
+                    exoPlayer.repeatMode == Player.REPEAT_MODE_ONE ||
+                    shuffleEndAdvancePending
+                ) return
+
+                // The last item has no natural next transition to intercept. Ask the same
+                // recent-history policy for its next candidate instead of ending the queue.
+                val nextIndex = queueCoordinator.nextIndex() ?: return
+                shuffleEndAdvancePending = true
+                exoPlayer.seekTo(nextIndex, 0L)
+                exoPlayer.prepare()
+                exoPlayer.play()
             }
         })
 
@@ -212,6 +242,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
         if (items.isEmpty()) return
         val selectedIndex = startIndex.coerceIn(items.indices)
         session.setSessionExtras(Bundle.EMPTY)
+        shuffleEndAdvancePending = false
         queueCoordinator.setQueue(items, selectedIndex)
         exoPlayer.setMediaItems(items.map(Media3PlaybackItem::toMediaItem), selectedIndex, C.TIME_UNSET)
         exoPlayer.prepare()
@@ -221,13 +252,19 @@ class MusicMetaPlaybackService : MediaSessionService() {
     private fun parseQueueItems(args: Bundle): List<Media3PlaybackItem> {
         @Suppress("DEPRECATION")
         val itemBundles = args.getParcelableArrayList<Bundle>(EXTRA_ITEMS).orEmpty()
-        return itemBundles.mapNotNull { item ->
+        val parsed = itemBundles.map { item ->
             val uri = item.getString(EXTRA_URI).orEmpty()
-            val scheme = runCatching { URI(uri).scheme?.lowercase() }.getOrNull()
-            if (scheme !in setOf("http", "https", "content", "file")) return@mapNotNull null
+            val parsedUri = runCatching { URI(uri) }.getOrNull()
+            val scheme = parsedUri?.scheme?.lowercase()
+            val validUri = when (scheme) {
+                "http", "https" -> !parsedUri?.host.isNullOrBlank()
+                "content", "file" -> parsedUri?.isOpaque == false
+                else -> false
+            }
             val mediaId = item.getString(EXTRA_MEDIA_ID).orEmpty()
             val sourceKey = item.getString(EXTRA_SOURCE_KEY).orEmpty()
-            if (mediaId.isBlank() || sourceKey.isBlank()) return@mapNotNull null
+            if (!validUri || mediaId.isBlank() || sourceKey.isBlank()) return emptyList()
+
             val headersBundle = item.getBundle(EXTRA_HEADERS) ?: Bundle.EMPTY
             val headers = headersBundle.keySet().associateWith { key ->
                 headersBundle.getString(key).orEmpty()
@@ -245,6 +282,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
                 retryCount = item.getInt(EXTRA_RETRY_COUNT, 0).coerceAtLeast(0),
             )
         }
+        return parsed
     }
 
     override fun onDestroy() {
