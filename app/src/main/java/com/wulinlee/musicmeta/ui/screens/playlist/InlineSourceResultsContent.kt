@@ -198,7 +198,7 @@ internal fun InlineSourceResultsContent(
                                         checked = sourceSelectionKey(song) in selectedSourceKeys,
                                         onCheckedChange = { onToggleSelection(song) },
                                     )
-                                } else {
+                                }
                                 SourceCoverImage(
                                     song = song,
                                     size = 46.dp,
@@ -235,41 +235,42 @@ internal fun InlineSourceResultsContent(
                                         Text("备用源 · flac.music.hi.cn", color = Accent, fontSize = 10.sp)
                                     }
                                 }
-                                IconButton(
-                                    onClick = { onPlay(song) },
-                                    enabled = !isPreviewLoading && !isResolvingUrl && !isDownloading,
-                                    modifier = Modifier.size(32.dp).semantics {
-                                        contentDescription = "播放音源"
-                                    },
-                                ) {
-                                    PlayGlyph(
-                                        isPlaying = previewingSourceKey == song.platform + ":" + song.id && isPreviewPlaying,
-                                        isLoading = previewingSourceKey == song.platform + ":" + song.id && isPreviewLoading,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onCopy(song) },
-                                    modifier = Modifier.size(30.dp).semantics {
-                                        contentDescription = "复制歌曲名和艺人"
-                                    },
-                                ) { CopyGlyph() }
-                                Button(
-                                    onClick = { onDownload(song) },
-                                    enabled = !isResolvingUrl && !isDownloading,
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                ) {
-                                    if (isResolvingUrl) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            strokeWidth = 2.dp,
-                                            color = Color.White,
+                                if (!selectionMode) {
+                                    IconButton(
+                                        onClick = { onPlay(song) },
+                                        enabled = !isPreviewLoading && !isResolvingUrl && !isDownloading,
+                                        modifier = Modifier.size(32.dp).semantics {
+                                            contentDescription = "播放音源"
+                                        },
+                                    ) {
+                                        PlayGlyph(
+                                            isPlaying = previewingSourceKey == song.platform + ":" + song.id && isPreviewPlaying,
+                                            isLoading = previewingSourceKey == song.platform + ":" + song.id && isPreviewLoading,
                                         )
-                                    } else {
-                                        Text("下载", fontSize = 12.sp)
                                     }
-                                }
-                                }
+                                    IconButton(
+                                        onClick = { onCopy(song) },
+                                        modifier = Modifier.size(30.dp).semantics {
+                                            contentDescription = "复制歌曲名和艺人"
+                                        },
+                                    ) { CopyGlyph() }
+                                    Button(
+                                        onClick = { onDownload(song) },
+                                        enabled = !isResolvingUrl && !isDownloading,
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    ) {
+                                        if (isResolvingUrl) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(14.dp),
+                                                strokeWidth = 2.dp,
+                                                color = Color.White,
+                                            )
+                                        } else {
+                                            Text("下载", fontSize = 12.sp)
+                                        }
+                                    }
+                                }               }
                             }
                         }
                     }
