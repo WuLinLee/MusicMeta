@@ -230,7 +230,11 @@ internal class PlayerConnection(context: Context) {
     }
 
     fun stop() {
-        _controller.value?.stop()
+        val current = _controller.value ?: return
+        current.stop()
+        if (current.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) {
+            current.clearMediaItems()
+        }
     }
 
     fun release() {
