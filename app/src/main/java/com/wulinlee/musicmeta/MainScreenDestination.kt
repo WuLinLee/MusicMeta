@@ -1652,6 +1652,136 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     SideEffect {
         previewNavigationHandler = navigatePreviewAction
     }
+
+    LaunchedEffect(playerConnection, previewSong?.platform, previewSong?.id) {
+        var lastCompletedMediaId: String? = null
+        var lastStartedMediaId: String? = null
+        var lastFailureEventId = 0L
+        playerConnection.snapshot.collect { snapshot ->
+            val activeSong = previewSong
+            val activeKey = activeSong?.let(sourceSongKey)
+            if (activeSong == null || activeKey == null || snapshot.mediaId != activeKey) {
+                lastCompletedMediaId = null
+                lastStartedMediaId = null
+                return@collect
+            }
+
+            if (snapshot.isPlaying && lastStartedMediaId != activeKey) {
+                lastStartedMediaId = activeKey
+                recentlyPlayedKeys = rememberRecentTrackKeys(
+                    previousKeys = recentlyPlayedKeys,
+                    sourceKey = activeKey,
+                    playlistMode = inputMode.takeIf { previewCurrentTrack != null && previewCurrentPlaylistId != null },
+                    playlistId = previewCurrentPlaylistId,
+                    trackId = previewCurrentTrack?.id,
+                )
+                val activePlaylist = when (previewCurrentPlaylistId) {
+                    likedPlaylist?.id -> likedPlaylist
+                    publicPlaylist?.id -> publicPlaylist
+                    else -> null
+                }
+                val activeTrack = previewCurrentTrack
+                val position = if (activePlaylist != null && activeTrack != null) {
+                    findPlaylistTrackPosition(activeTrack.id, activePlaylist, pageCache, inputMode)
+                } else null
+                if (activePlaylist != null && position != null) {
+                    val positionKey = "$inputMode:${activePlaylist.id}"
+                    recentPlaylistPositions = recentPlaylistPositions.toMutableMap().apply {
+                        val updated = (get(positionKey).orEmpty().filterNot { it == position } + position).takeLast(12)
+                        put(positionKey, updated)
+                    }
+                }
+                status = "正在播放《${activeSong.title}》。"
+            }
+
+            if (snapshot.failureEventId > lastFailureEventId &&
+                snapshot.failureSourceKey == activeKey &&
+                !snapshot.failureKind.isNullOrBlank()
+            ) {
+                lastFailureEventId = snapshot.failureEventId
+                val summary = snapshot.failureSummary?.takeIf { it.isNotBlank() } ?: "音源播放失败"
+                isPreviewPlaying = false
+                isPreviewLoading = false
+                if (snapshot.retryRecommended && previewUrlRetryAttemptedSongKey != activeKey) {
+                    previewUrlRetryAttemptedSongKey = activeKey
+                    status = "试听流读取失败，正在刷新直链并自动重试一次……"
+                    playbackScope.launch {
+                        try {
+                            downloadUrlRepository.invalidateDownloadUrl(
+                                activeSong, PREVIEW_AUDIO_FORMAT, PREVIEW_AUDIO_BITRATE,
+                            )
+                            if (previewSong?.let(sourceSongKey) == activeKey) {
+                                isPreviewLoading = false
+                                playPreviewRef.value(activeSong)
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            if (previewSong?.let(sourceSongKey) == activeKey) {
+                                isPreviewLoading = false
+                                status = "刷新试听直链失败：" +
+                                    (error.message?.takeIf { it.isNotBlank() } ?: "请稍后重试")
+                                captureError("刷新试听直链", error)
+                            }
+                        }
+                    }
+                } else {
+                    status = "试听失败：" + summary
+                    RecentOperationTrace.record(
+                        RecentOperationTrace.start(), "Media3", inputMode,
+                        "试听", "MediaController", "播放失败", if (activeSong.platform == "local") "本地文件" else "在线试听流",
+                    )
+                    captureError("试听音源", IOException(summary))
+                }
+            }
+
+            if (snapshot.playbackState == androidx.media3.common.Player.STATE_ENDED &&
+                lastCompletedMediaId != activeKey &&
+                playbackMode != 2
+            ) {
+                lastCompletedMediaId = activeKey
+                isPreviewPlaying = false
+                isPreviewLoading = false
+                previewPositionMs = previewDurationMs
+                val pendingNext = queuedNextPreview
+                if (pendingNext != null) {
+                    val pendingTrack = queuedNextTrack
+                    val pendingPlaylistId = queuedNextPlaylistId
+                    val pendingMode = queuedNextMode
+                    queuedNextPreview = null
+                    queuedNextTrack = null
+                    queuedNextPlaylistId = null
+                    queuedNextMode = null
+                    if (pendingMode == "local") {
+                        selectedTrack = null
+                        previewCurrentTrack = null
+                        previewCurrentPlaylistId = null
+                    } else {
+                        selectedTrack = pendingTrack
+                        previewCurrentTrack = pendingTrack
+                        previewCurrentPlaylistId = pendingPlaylistId
+                    }
+                    status = "正在播放已排队的下一首：《${pendingNext.title}》。"
+                    playPreviewRef.value(pendingNext)
+                } else if (
+                    activeSong.platform == "local" ||
+                    (previewCurrentTrack != null && previewCurrentPlaylistId != null) ||
+                    previewQueue.size > 1
+                ) {
+                    status = if (activeSong.platform == "local") {
+                        "本地歌曲播放结束，正在切换下一首。"
+                    } else {
+                        "《${activeSong.title}》播放结束，正在切换下一首。"
+                    }
+                    navigatePreviewAction(1, true)
+                } else {
+                    status = "播放结束：《${activeSong.title}》。"
+                }
+            } else if (snapshot.playbackState != androidx.media3.common.Player.STATE_ENDED) {
+                lastCompletedMediaId = null
+            }
+        }
+    }
     val filteredLocalMusicTracks = sortLocalMusicItems(
         items = localMusicTracks.filter {
             localMusicFilter.isBlank() || it.title.contains(localMusicFilter, true) ||
