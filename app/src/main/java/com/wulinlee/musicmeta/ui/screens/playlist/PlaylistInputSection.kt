@@ -190,12 +190,6 @@ private fun PlaylistModeInputContent(
                     enabled = !busy,
                     label = { Text("直接搜歌", fontSize = 12.sp) },
                 )
-                FilterChip(
-                    selected = inputMode == "local",
-                    onClick = { onInputModeChange("local") },
-                    enabled = !busy,
-                    label = { Text("本地", fontSize = 12.sp) },
-                )
             }
             if (inputMode == "search") {
                 Row(
