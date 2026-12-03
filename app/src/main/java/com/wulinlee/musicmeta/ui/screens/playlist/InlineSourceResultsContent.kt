@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
@@ -73,6 +74,10 @@ internal fun InlineSourceResultsContent(
     onCopy: (FlacSiteSong) -> Unit,
     onDownload: (FlacSiteSong) -> Unit,
     coverResolver: suspend (FlacSiteSong) -> String,
+    selectionMode: Boolean = false,
+    selectedSourceKeys: Set<String> = emptySet(),
+    onEnterSelection: (FlacSiteSong) -> Unit = {},
+    onToggleSelection: (FlacSiteSong) -> Unit = {},
 ) {
     when {
         isSearchingFlac -> {
@@ -177,12 +182,23 @@ internal fun InlineSourceResultsContent(
                                     .clip(RoundedCornerShape(15.dp))
                                     .background(PageBackground)
                                     .padding(10.dp)
-                                    .pointerInput(song.id, song.platform) {
-                                        detectTapGestures(onLongPress = { onCopy(song) })
+                                    .pointerInput(song.id, song.platform, selectionMode) {
+                                        detectTapGestures(
+                                            onTap = { if (selectionMode) onToggleSelection(song) },
+                                            onLongPress = {
+                                                if (selectionMode) onToggleSelection(song) else onEnterSelection(song)
+                                            },
+                                        )
                                     },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                if (selectionMode) {
+                                    Checkbox(
+                                        checked = sourceSelectionKey(song) in selectedSourceKeys,
+                                        onCheckedChange = { onToggleSelection(song) },
+                                    )
+                                } else {
                                 SourceCoverImage(
                                     song = song,
                                     size = 46.dp,
@@ -253,6 +269,7 @@ internal fun InlineSourceResultsContent(
                                         Text("下载", fontSize = 12.sp)
                                     }
                                 }
+                                }
                             }
                         }
                     }
@@ -261,6 +278,8 @@ internal fun InlineSourceResultsContent(
         }
     }
 }
+
+internal fun sourceSelectionKey(song: FlacSiteSong): String = song.platform + ":" + song.id
 
 /**
  * Empty-playlist message retained under the original LazyList key.
