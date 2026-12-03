@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,22 +54,32 @@ internal fun playlistTrackRow(
     onQueueNext: () -> Unit,
     onCopy: () -> Unit,
     highlightLabel: String? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onEnterSelection: () -> Unit = {},
+    onToggleSelection: () -> Unit = {},
 ) {
     val rowShape = RoundedCornerShape(18.dp)
     Surface(
         modifier = Modifier.fillMaxWidth()
             .then(if (highlightLabel != null) Modifier.border(1.5.dp, Accent, rowShape) else Modifier)
-            .pointerInput(track.id) {
-                detectTapGestures(onLongPress = { onCopy() })
+            .pointerInput(track.id, selectionMode) {
+                detectTapGestures(
+                    onTap = { if (selectionMode) onToggleSelection() },
+                    onLongPress = { if (selectionMode) onToggleSelection() else onEnterSelection() },
+                )
             },
         shape = rowShape,
-        color = if (highlightLabel != null) SoftAccent else SurfaceColor,
+        color = if (isSelected || highlightLabel != null) SoftAccent else SurfaceColor,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp),
         ) {
+            if (selectionMode) {
+                Checkbox(checked = isSelected, onCheckedChange = { onToggleSelection() })
+            } else {
             AsyncImage(
                 model = track.coverUrl.takeIf { it.isNotBlank() },
                 contentDescription = "歌曲封面；点击加入下一首",
@@ -122,6 +133,7 @@ internal fun playlistTrackRow(
                     tint = Accent,
                     modifier = Modifier.size(19.dp),
                 )
+            }
             }
         }
     }
