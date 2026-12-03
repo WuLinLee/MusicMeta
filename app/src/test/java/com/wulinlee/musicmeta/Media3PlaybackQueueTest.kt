@@ -1,6 +1,5 @@
 package com.wulinlee.musicmeta
 
-import android.net.Uri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,7 +13,7 @@ class Media3PlaybackQueueTest {
         playlistTrackId: Long? = null,
     ) = Media3PlaybackItem(
         mediaId = "media:$index",
-        uri = Uri.parse("https://media.example/$index.flac"),
+        uri = "https://media.example/$index.flac",
         sourceKey = sourceKey,
         title = "Track $index",
         artist = "Artist",
