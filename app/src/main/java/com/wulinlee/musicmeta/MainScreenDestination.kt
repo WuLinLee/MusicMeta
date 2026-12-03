@@ -1653,6 +1653,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     }
     SideEffect {
         previewNavigationHandler = navigatePreviewAction
+        playerConnection.setNavigationHandler { direction ->
+            previewNavigationHandler?.invoke(direction, false)
+        }
     }
 
     LaunchedEffect(playerConnection) {
