@@ -260,7 +260,19 @@ PR #69 基于 PR #68 的精确 CI 成功 HEAD `7174fe950a413265c44203f25be693548
 - 根级 `MusicMetaAppStateEffects` 继续接收唯一 `PlayerConnection` 快照，并把当前歌曲信息 / 歌词 / 播放状态 / 时间轴送入 `FloatingMiniPlayerService.showOrUpdate`；位置只通过 `updatePosition` 增量更新。
 - 传递给悬浮窗的播放实例标识为当前 `platform:id` 加 `previewPlaybackGeneration`。这样不仅区分不同歌曲，也区分同一首歌曲的重新播放 / URL 重试 / 服务队列切歌。
 - `ACTION_UPDATE` 更新当前播放实例标识；`ACTION_PROGRESS` 必须携带完全相同的实例标识才允许更新位置。旧歌曲、旧播放世代或空标识的迟到进度被丢弃，避免切歌或同曲重播后悬浮窗进度倒退。
-- 五秒长按彻底关闭现在直接停止 `MusicMetaPlaybackService`（释放唯一 ExoPlayer / MediaSession），同时继续停止旧通知服务并移除悬浮窗窗口；Activity 命令桥仍负责退出应用和清理 UI 状态。普通“关闭悬浮窗”动作仍不停止播放。
+- 五秒长按彻底关闭现在直接停止 `MusicMetaPlaybackService`（释放唯一 ExoPlayer / MediaSession / 系统媒体通知）并移除悬浮窗窗口；Activity 命令桥仍负责退出应用和清理 UI 状态。普通“关闭悬浮窗”动作仍不停止播放。
 - `FloatingMiniPlayerService` 的三窗口结构、三个独立 WindowManager 窗口、`FloatingOverlayPlacement`、左右镜像、Choreographer 帧同步、小数拖动余量、画圈定位 Intent、5 秒长按时长、歌词卡片 Seek 触摸屏蔽阈值、180ms 歌词提前量均未改动。进度 ticker 仍只检查权限，不推进播放时间。
 - 新增纯 Kotlin 测试覆盖当前实例匹配、不同曲目 / 空标识拒绝，以及同一 media ID 的不同 playback generation 不相等。
 - 自动化测试不能证明真机的三窗口绘制、跨应用手势、显示层坐标或通知服务关闭行为；这些项目仍需在 PR #70 的设备清单中逐项实测。
+
+
+## 12. PR #70 — 旧播放器 / 旧通知服务清理与 Phase 2 收口
+
+PR #70 基于 PR #69 的精确 CI 成功 HEAD `415c72c17a8a1a7bfe43b8d9d5a45dcbc1ab2ba4`，目标是只删除已退出运行时路径的兼容胶水，并保留 Media3 仍在使用的请求 / 重试策略。
+
+- 将 `PREVIEW_AUDIO_FORMAT`、`PREVIEW_AUDIO_BITRATE`、`MAX_AUTOMATIC_PREVIEW_URL_RETRIES`、默认 User-Agent 和 `previewHttpRequestHeaders` 从旧 `PreviewPlayer.kt` 提取到 `PlaybackRequestHeaderPolicy.kt`。Media3 的 `Media3PlaybackDataSource.media3RequestHeaders` 继续调用同一策略，same-host Cookie 过滤、User-Agent、Accept、Referer 和仅 HTTP(S) 的边界不变。
+- 删除 `PreviewPlayer.kt` / `PreviewPlayerTest.kt`。它们包含的 Android MediaPlayer adapter、MediaPlayer 错误码与 HEAD 探测已不再是实际播放路径；保留的通用请求头策略通过独立 `PlaybackRequestHeaderPolicyTest` 覆盖。
+- 删除旧 `MediaPlaybackService.kt`、Manifest 中旧服务声明、AndroidX `androidx.media:media`（MediaSessionCompat）依赖及旧服务启动 / 停止调用。新 `MusicMetaPlaybackService` 仍是唯一 MediaSessionService 与 ExoPlayer owner；`FloatingMiniPlayerService` 五秒关闭直接停止该新服务。
+- 更新 README 源码地图、依赖说明和播放器架构，明确 PR #66–#70 是尚未合并的重构分支；正式 main / v1.72 并不会因本 PR 自动变化。
+- 新增 `docs/refactor/phase-2-device-regression-checklist.md`，逐项列出在线 FLAC / MP3、请求头与重定向、403 / 404 / 503、同 Provider 一次重试、本地 SAF、音频焦点、锁屏 / 蓝牙、旋转 / 进程重连、唯一通知、三窗口手势 / Seek / 5 秒关闭和下载 / 用户数据回归。清单全部标记“待验收 / 未验证”，需真实 Android 设备逐项填写。
+- PR #70 的 CI 必须对最终 HEAD 独立通过 JVM 单元测试、Debug / Release、APK 签名 / 包信息和 Artifact 上传。CI 不代表真机验收；Phase 2 的设备回归仍未完成时，不得宣称完整验收或发布正式版。
