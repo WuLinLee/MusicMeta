@@ -234,3 +234,17 @@ Gramophone、InnerTune、Rhythm 等项目只用于比较架构 / 生命周期思
 - 两个新增 JVM 测试文件：请求头 / 重定向 / 错误恢复与队列策略测试。
 
 不改 `PreviewPlayer`、`MediaPlaybackService`、`FloatingMiniPlayerService`、`MusicMetaAppState`、`MusicMetaAppStateEffects`、Provider、SharedPreferences、SAF 授权或下载管道。新 Service 未被 UI 选用，故不会与旧服务并行显示第二条运行中媒体通知。CI 只证明代码可编译和测试通过；仍需 #68 控制器接入及真机回归。
+
+
+## 10. PR #68 — MediaController 与应用 UI 连接边界
+
+PR #68 在 PR #67 精确 HEAD 上增加根级 `PlayerConnection`，由 `MusicMetaNavigation` 创建并负责连接 / 释放。它只持有 `MediaController`、连接生命周期和不可变播放快照；不创建 Player，不解析 Provider URL，也不持有 Cookie / Token。唯一 ExoPlayer 仍由 `MusicMetaPlaybackService` 创建、持有和释放。
+
+- `MainActivity` 不再创建 / 注入 `AndroidPreviewPlayerFactory`；`MusicMetaAppState` 不再持有 `PreviewPlayer`。歌单曲目匹配、歧义候选手动选择、下载站 Cookie 读取、同一已选 Provider 的试听 URL 解析仍由原 UI / Repository 流程完成。
+- 解析成功后，UI 将该曲目的 URI、原请求头、标题 / 歌手 / 专辑 / 封面、源平台和现有歌单定位信息封装为 `Media3PlaybackItem`，通过仅允许本应用 UID 使用的 `PLAY_QUEUE` 自定义 SessionCommand 发给 Service。敏感请求头只保存在 MediaItem 本地 tag / DataSource 路径，不放入公开 MediaMetadata extras。
+- MiniPlayer、NowPlayingSheet、播放 / 暂停 / Seek、播放状态与进度均通过 MediaController 执行或读取。播放进度快照从 Controller 的当前位置采样；没有另建独立播放时钟。歌词仍沿用原 `LyricsTimeline`，180ms 提前量保持不变。
+- Media3 Session 的系统上一首 / 下一首请求经 `onPlayerCommandRequest` 转发给本应用 MediaController，由原有歌单 / 本地 / 搜源队列导航处理；随机候选仍由 `PlaybackQueuePolicy` 计算，连接层明确关闭 ExoPlayer 内建 Shuffle。
+- Service 错误摘要、来源 key 与单次重试建议通过 Session extras 回传。UI 只在当前 source key 匹配时消费；刷新失败 URL 仍调用既有 `DownloadUrlRepository.invalidateDownloadUrl`，并保持原平台 / Provider，不跨源重试。重试次数随 MediaItem tag 传递，Service 不负责重新选择音源。
+- MediaItem 的非敏感展示元数据可随 MediaController 快照恢复。Activity / Compose 重建后，若 Service 仍有有效当前曲目，UI 从媒体 ID 与 metadata extras 恢复歌曲展示和进度；用户显式停止时清空当前 media item，避免下次重建复活已停止曲目。
+- 旧 `MediaPlaybackService` 的 UI 更新路径不再运行，避免与 Media3 Session 同时发布媒体通知；悬浮窗三窗口服务本身没有在 #68 修改，继续通过根级 AppState 的同一 Controller 快照更新显示与发送操作。
+- PR #68 自动化覆盖重复模式映射与恢复条件。当前步骤的 CI 仍需对最终 HEAD 单独核验；MediaController 重连、系统通知 / 蓝牙实体设备行为、旋转与进程死亡、真实 FLAC / MP3 / SAF 播放均不能仅凭 JVM CI 判定通过。
