@@ -87,7 +87,7 @@ internal class PlayerConnection(context: Context) {
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            publishSnapshot(player as? MediaController)
+            publishSnapshot(_controller.value)
         }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
