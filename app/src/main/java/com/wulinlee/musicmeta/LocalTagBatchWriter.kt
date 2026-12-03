@@ -6,6 +6,8 @@ import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -86,6 +88,7 @@ internal class LocalTagBatchWriter(
             working = files.copyOriginalToTemp(uri)
 
             tagWriter.write(working!!, tagTrack, assets)
+            currentCoroutineContext().ensureActive()
 
             // Do not interrupt a file replacement halfway through. Cancellation is observed
             // between files; replacement failure triggers a best-effort rollback from the backup.
