@@ -35,7 +35,7 @@
 - minSdk `29`
 - GitHub Actions 使用 Gradle `8.9`、JDK 17 和 Android SDK 35
 
-Android Developers Media3 发布页在本次核实时列出的最新稳定版是 **1.11.1**，`1.12.0-rc01` 仍是 Release Candidate，不能当作稳定版使用。Media3 1.11.0 的官方发布记录同时注明 Kotlin 升级至 `2.2.0`；1.11.x 的当前 AAR 工具链要求 compileSdk 36。因此它不适合在“不升级项目 SDK / Kotlin”前提下直接接入。
+Android Developers Media3 发布页在本次核实时列出的最新稳定版是 **1.11.1**，`1.12.0-rc01` 仍是 Release Candidate，不能当作稳定版使用。AndroidX Media 官方 `1.10.0` 与 `1.10.1` 发布源码的 `constants.gradle` 已将 `compileSdkVersion` 设为 `36`；Media3 1.11.0 的官方发布记录又注明 Kotlin 升级至 `2.2.0`。所以 1.10.x / 1.11.x 均不适合在“不升级项目 SDK / Kotlin”前提下直接接入。
 
 本项目采用 **Media3 1.9.4** 作为 Phase 2 当前兼容稳定基线：
 
@@ -46,6 +46,7 @@ Android Developers Media3 发布页在本次核实时列出的最新稳定版是
 | 选择的稳定版 | `1.9.4` |
 | Media3 1.9.4 官方发布源码的 compileSdk | `35` |
 | Media3 1.9.4 官方发布源码的 minSdk | `23` |
+| Media3 1.10.0 / 1.10.1 官方发布源码的 compileSdk | `36`（不兼容本项目 compileSdk 35） |
 | Media3 1.9.4 发布源码使用的 Kotlin Gradle 插件 | `2.0.20` |
 | 本项目 | compileSdk 35 / minSdk 29 / Kotlin 2.0.21 / AGP 8.7.3 / Gradle 8.9 |
 
@@ -55,6 +56,7 @@ Android Developers Media3 发布页在本次核实时列出的最新稳定版是
 
 - [Media3 release notes](https://developer.android.com/jetpack/androidx/releases/media3)：最新稳定 / RC 版本及 Kotlin 升级记录。
 - [AndroidX Media 1.9.4 constants.gradle](https://github.com/androidx/media/blob/1.9.4/constants.gradle)：官方发布源码中的 `releaseVersion = 1.9.4`、`compileSdkVersion = 35`、`minSdkVersion = 23`。
+- [AndroidX Media 1.10.0 constants.gradle](https://github.com/androidx/media/blob/1.10.0/constants.gradle) 与 [1.10.1 constants.gradle](https://github.com/androidx/media/blob/1.10.1/constants.gradle)：两个稳定补丁版本的官方发布源码均要求 `compileSdkVersion = 36`。
 - [Media3 依赖声明](https://developer.android.com/jetpack/androidx/releases/media3#declaring_dependencies)：统一版本声明方式。
 
 ### 2.2 本阶段依赖清单
