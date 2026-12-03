@@ -2576,6 +2576,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
 
+    LaunchedEffect(previewSong?.id) {
+        if (previewSong == null) showNowPlayingSheet = false
+    }
+
     if (showNowPlayingSheet && previewSong != null) {
         val activeSong = previewSong!!
         NowPlayingSheet(
