@@ -168,7 +168,7 @@ internal fun LazyListScope.localMusicContent(
                         checked = track.uri.toString() in selectedTrackUris,
                         onCheckedChange = { onToggleSelection(track) },
                     )
-                } else {
+                }
                 AsyncImage(
                     model = track.coverUri.takeIf { it.isNotBlank() },
                     contentDescription = "本地歌曲封面；点击加入下一首",
@@ -177,7 +177,7 @@ internal fun LazyListScope.localMusicContent(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable { onQueueNext(track, visibleTracks) },
+                        .clickable(enabled = !selectionMode, onClick = { onQueueNext(track, visibleTracks) }),
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -199,13 +199,13 @@ internal fun LazyListScope.localMusicContent(
                         )
                     }
                 }
-                IconButton(
-                    onClick = { onCopyTrack(track.title, track.artist) },
-                    modifier = Modifier.size(32.dp).semantics { contentDescription = "复制歌曲名和艺人" },
-                ) { CopyGlyph() }
-                Text(if (isActuallyPlaying) "♫" else "▶", color = Accent)
-                }
-            }
+                if (!selectionMode) {
+                    IconButton(
+                        onClick = { onCopyTrack(track.title, track.artist) },
+                        modifier = Modifier.size(32.dp).semantics { contentDescription = "复制歌曲名和艺人" },
+                    ) { CopyGlyph() }
+                    Text(if (isActuallyPlaying) "♫" else "▶", color = Accent)
+                }            }
         }
     }
 }
