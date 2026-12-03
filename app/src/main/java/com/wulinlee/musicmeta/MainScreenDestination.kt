@@ -3520,7 +3520,6 @@ private fun ManualSourceSearchPanel(
             }
         }
     }
-}
 
 @Composable
 internal fun SourceCoverImage(
