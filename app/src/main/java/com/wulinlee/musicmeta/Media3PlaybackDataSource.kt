@@ -36,6 +36,7 @@ internal data class Media3PlaybackItem(
     val playlistMode: String? = null,
     val playlistId: Long? = null,
     val trackId: Long? = null,
+    val retryCount: Int = 0,
 ) {
     fun toMediaItem(): MediaItem {
         val metadata = MediaMetadata.Builder()
@@ -46,12 +47,17 @@ internal data class Media3PlaybackItem(
             .setMediaId(mediaId)
             .setUri(uri)
             .setMediaMetadata(metadata)
-            .setTag(Media3RequestTag(requestHeaders.toMap()))
+            .setTag(Media3RequestTag(requestHeaders.toMap(), sourceKey, uri.startsWith("content:") || uri.startsWith("file:"), retryCount))
             .build()
     }
 }
 
-private data class Media3RequestTag(val headers: Map<String, String>)
+internal data class Media3RequestTag(
+    val headers: Map<String, String>,
+    val sourceKey: String,
+    val isLocalMedia: Boolean,
+    val retryCount: Int,
+)
 
 /** Pure request-header policy used by the Media3 adapter and its tests. */
 internal fun media3RequestHeaders(
