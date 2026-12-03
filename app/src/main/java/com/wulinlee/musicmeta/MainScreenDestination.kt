@@ -727,7 +727,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
 
-    val busy = isRestoringCaches || isSyncing || isLoadingPage || isSearchingFlac || isResolvingUrl || isDownloading || downloadBatchState.isRunning
+    val busy = isRestoringCaches || isSyncing || isLoadingPage || isSearchingFlac || isResolvingUrl || isDownloading || downloadBatchState.isRunning || localTagBatchRunning
 
     val syncPlaylist: () -> Unit = {
         focusManager.clearFocus()
@@ -1915,7 +1915,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var playlistBatchPreparationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     val startSelectedBatchDownload: () -> Unit = {
-        if (isPreparingPlaylistBatch || downloadBatchState.isRunning || isResolvingUrl || isDownloading) {
+        if (isPreparingPlaylistBatch || downloadBatchState.isRunning || localTagBatchRunning || isResolvingUrl || isDownloading) {
             status = "当前已有批量或下载任务正在执行。"
         } else {
             when (batchSelectionMode) {
