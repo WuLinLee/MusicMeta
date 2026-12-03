@@ -1,0 +1,269 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.wulinlee.musicmeta
+
+import android.content.Context
+import android.os.Bundle
+import androidx.core.content.ContextCompat
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.ExecutionException
+
+internal data class PlayerConnectionSnapshot(
+    val isConnected: Boolean = false,
+    val mediaId: String? = null,
+    val title: String = "",
+    val artist: String = "",
+    val playbackState: Int = Player.STATE_IDLE,
+    val isPlaying: Boolean = false,
+    val isLoading: Boolean = false,
+    val positionMs: Int = 0,
+    val durationMs: Int = 0,
+    val failureEventId: Long = 0L,
+    val failureKind: String? = null,
+    val failureSummary: String? = null,
+    val failureSourceKey: String? = null,
+    val retryRecommended: Boolean = false,
+    val connectionError: String? = null,
+)
+
+/**
+ * The only app-side connection to MusicMetaPlaybackService.
+ *
+ * The service owns ExoPlayer and its playback clock. This class owns only the MediaController
+ * connection and publishes a read-only snapshot for Compose and the floating-player bridge.
+ * It never resolves a Provider URL and never changes the selected source or platform.
+ */
+internal class PlayerConnection(context: Context) {
+    private val appContext = context.applicationContext
+    private val mainExecutor = ContextCompat.getMainExecutor(appContext)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val _controller = MutableStateFlow<MediaController?>(null)
+    val controller: StateFlow<MediaController?> = _controller.asStateFlow()
+
+    private val _snapshot = MutableStateFlow(PlayerConnectionSnapshot())
+    val snapshot: StateFlow<PlayerConnectionSnapshot> = _snapshot.asStateFlow()
+
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var reconnectJob: Job? = null
+    private var positionTicker: Job? = null
+    private var released = false
+
+    private val playerListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            publishSnapshot(player as? MediaController)
+        }
+
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            _snapshot.value = _snapshot.value.copy(
+                isPlaying = false,
+                isLoading = false,
+                playbackState = Player.STATE_IDLE,
+            )
+        }
+    }
+
+    private val controllerListener = object : MediaController.Listener {
+        override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+            val kind = extras.getString(MusicMetaPlaybackService.EXTRA_PLAYBACK_FAILURE_KIND)
+            if (kind.isNullOrBlank()) return
+            val current = _snapshot.value
+            _snapshot.value = current.copy(
+                failureEventId = current.failureEventId + 1L,
+                failureKind = kind,
+                failureSummary = extras.getString(MusicMetaPlaybackService.EXTRA_PLAYBACK_FAILURE_SUMMARY),
+                failureSourceKey = extras.getString(MusicMetaPlaybackService.EXTRA_PLAYBACK_SOURCE_KEY),
+                retryRecommended = extras.getBoolean(MusicMetaPlaybackService.EXTRA_PLAYBACK_RETRY_RECOMMENDED),
+            )
+        }
+
+        override fun onDisconnected(controller: MediaController) {
+            if (_controller.value !== controller) return
+            positionTicker?.cancel()
+            positionTicker = null
+            _controller.value = null
+            controllerFuture = null
+            _snapshot.value = _snapshot.value.copy(
+                isConnected = false,
+                isPlaying = false,
+                isLoading = false,
+                playbackState = Player.STATE_IDLE,
+            )
+            if (!released) {
+                reconnectJob?.cancel()
+                reconnectJob = scope.launch {
+                    delay(RECONNECT_DELAY_MS)
+                    connect()
+                }
+            }
+        }
+    }
+
+    fun connect() {
+        if (released || _controller.value != null || controllerFuture != null) return
+        val future = MediaController.Builder(
+            appContext,
+            MusicMetaPlaybackService.sessionToken(appContext),
+        )
+            .setListener(controllerListener)
+            .buildAsync()
+        controllerFuture = future
+        future.addListener({
+            if (released || controllerFuture !== future) {
+                MediaController.releaseFuture(future)
+                return@addListener
+            }
+            try {
+                val connected = future.get()
+                controllerFuture = future
+                connected.addListener(playerListener)
+                _controller.value = connected
+                publishSnapshot(connected)
+            } catch (error: Exception) {
+                controllerFuture = null
+                val cause = (error as? ExecutionException)?.cause ?: error
+                _snapshot.value = _snapshot.value.copy(
+                    isConnected = false,
+                    connectionError = cause.message?.takeIf(String::isNotBlank) ?: "无法连接播放服务",
+                )
+                reconnectJob?.cancel()
+                reconnectJob = scope.launch {
+                    delay(RECONNECT_DELAY_MS)
+                    connect()
+                }
+            }
+        }, mainExecutor)
+    }
+
+    suspend fun awaitController(timeoutMs: Long = DEFAULT_CONNECT_TIMEOUT_MS): MediaController =
+        withTimeout(timeoutMs) { controller.filterNotNull().first() }
+
+    fun isCurrent(mediaId: String): Boolean =
+        _controller.value?.currentMediaItem?.mediaId == mediaId
+
+    fun playQueue(items: List<Media3PlaybackItem>, startIndex: Int = 0): Boolean {
+        val connected = _controller.value ?: return false
+        if (items.isEmpty()) return false
+        val command = SessionCommand(MusicMetaPlaybackService.CUSTOM_ACTION_PLAY_QUEUE, Bundle.EMPTY)
+        if (!connected.isSessionCommandAvailable(command)) return false
+        val future = connected.sendCustomCommand(
+            command,
+            MusicMetaPlaybackService.playQueueArgs(items, startIndex),
+        )
+        future.addListener({
+            runCatching {
+                val result = future.get()
+                if (result.resultCode != androidx.media3.session.SessionResult.RESULT_SUCCESS) {
+                    _snapshot.value = _snapshot.value.copy(
+                        connectionError = "播放服务未接受这次播放请求（${result.resultCode}）",
+                    )
+                }
+            }.onFailure { error ->
+                _snapshot.value = _snapshot.value.copy(
+                    connectionError = error.message?.takeIf(String::isNotBlank) ?: "发送播放请求失败",
+                )
+            }
+        }, mainExecutor)
+        return true
+    }
+
+    fun togglePlayPause() {
+        val current = _controller.value ?: return
+        if (current.isPlaying) current.pause() else current.play()
+    }
+
+    fun play() {
+        _controller.value?.play()
+    }
+
+    fun pause() {
+        _controller.value?.pause()
+    }
+
+    fun seekTo(positionMs: Int) {
+        val current = _controller.value ?: return
+        if (current.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
+            current.seekTo(positionMs.coerceAtLeast(0).toLong())
+        }
+    }
+
+    fun setPlaybackMode(mode: Int) {
+        val current = _controller.value ?: return
+        if (current.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE)) {
+            current.repeatMode = if (mode == 2) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        }
+        // Random candidate choice remains in MusicMeta's PlaybackQueuePolicy caller.
+        // ExoPlayer's internal shuffle is deliberately never used by this connection.
+        if (current.shuffleModeEnabled) current.shuffleModeEnabled = false
+    }
+
+    fun stop() {
+        _controller.value?.stop()
+    }
+
+    fun release() {
+        if (released) return
+        released = true
+        reconnectJob?.cancel()
+        positionTicker?.cancel()
+        val future = controllerFuture
+        controllerFuture = null
+        _controller.value = null
+        if (future != null) {
+            MediaController.releaseFuture(future)
+        }
+        scope.cancel()
+        _snapshot.value = PlayerConnectionSnapshot()
+    }
+
+    private fun publishSnapshot(player: MediaController?) {
+        if (player == null || _controller.value !== player) return
+        val duration = player.duration.takeUnless { it == C.TIME_UNSET || it < 0L } ?: 0L
+        val current = _snapshot.value
+        _snapshot.value = current.copy(
+            isConnected = player.isConnected,
+            mediaId = player.currentMediaItem?.mediaId,
+            title = player.mediaMetadata.title?.toString().orEmpty(),
+            artist = player.mediaMetadata.artist?.toString().orEmpty(),
+            playbackState = player.playbackState,
+            isPlaying = player.isPlaying,
+            isLoading = player.playbackState == Player.STATE_BUFFERING,
+            positionMs = player.currentPosition.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            durationMs = duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            connectionError = null,
+        )
+        if (player.isPlaying && positionTicker?.isActive != true) {
+            positionTicker = scope.launch {
+                while (isActive && _controller.value === player && player.isPlaying) {
+                    delay(POSITION_UPDATE_INTERVAL_MS)
+                    publishSnapshot(player)
+                }
+                positionTicker = null
+            }
+        }
+    }
+
+    private companion object {
+        const val POSITION_UPDATE_INTERVAL_MS = 250L
+        const val RECONNECT_DELAY_MS = 750L
+        const val DEFAULT_CONNECT_TIMEOUT_MS = 15_000L
+    }
+}
