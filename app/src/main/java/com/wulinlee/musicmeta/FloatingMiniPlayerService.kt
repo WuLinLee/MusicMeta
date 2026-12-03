@@ -1027,10 +1027,9 @@ class FloatingMiniPlayerService : LifecycleService() {
     }
 
     private fun closeCompletely() {
-        // Ask the activity to release playback and exit; stop the media notification service directly too.
+        // Ask the activity to release playback, and stop the Media3 owner as a lifecycle fallback.
         sendCommand(this, COMMAND_CLOSE_APP)
         stopService(Intent(this, MusicMetaPlaybackService::class.java))
-        MediaPlaybackService.stop(this)
         removeOverlayViews()
         stopSelf()
     }
