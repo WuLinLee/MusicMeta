@@ -74,9 +74,9 @@ internal class LocalTagBatchWriter(
                 durationMs = track.durationMs,
             )
             var assets = metadataProvider.fetchAssets(tagTrack)
-            if (assets.coverBytes.isNullOrEmpty() && track.coverUri.isNotBlank()) {
+            if (assets.coverBytes?.isNotEmpty() != true && track.coverUri.isNotBlank()) {
                 val localCover = runCatching { files.readCoverBytes(Uri.parse(track.coverUri)) }.getOrNull()
-                if (!localCover.isNullOrEmpty()) {
+                if (!localCover?.isNotEmpty() != true) {
                     assets = assets.copy(
                         coverBytes = localCover,
                         coverMimeType = assets.coverMimeType ?: "image/jpeg",
@@ -122,7 +122,7 @@ internal class LocalTagBatchWriter(
                 status = LocalTagBatchStatus.SUCCESS,
                 message = buildString {
                     append("已更新嵌入式标签")
-                    if (!assets.coverBytes.isNullOrEmpty()) append("、封面")
+                    if (!assets.coverBytes?.isNotEmpty() != true) append("、封面")
                     if (assets.bilingualLyrics.isNotBlank()) append("、歌词")
                 },
             )
