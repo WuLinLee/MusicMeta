@@ -268,7 +268,7 @@ PR #69 基于 PR #68 的精确 CI 成功 HEAD `7174fe950a413265c44203f25be693548
 
 ## 12. PR #70 — 旧播放器 / 旧通知服务清理与 Phase 2 收口
 
-[PR #70](https://github.com/WuLinLee/MusicMeta/pull/70) 当前最终候选 HEAD 为 `0b565921f4de620a2e7c7d59636c6b1cf132c2ee`，基于 PR #69 的精确 CI 成功 HEAD `415c72c17a8a1a7bfe43b8d9d5a45dcbc1ab2ba4`，目标是只删除已退出运行时路径的兼容胶水，并保留 Media3 仍在使用的请求 / 重试策略。
+[PR #70](https://github.com/WuLinLee/MusicMeta/pull/70) 基于 PR #69 的精确 CI 成功 HEAD `415c72c17a8a1a7bfe43b8d9d5a45dcbc1ab2ba4`，目标是只删除已退出运行时路径的兼容胶水，并保留 Media3 仍在使用的请求 / 重试策略。
 
 - 将 `PREVIEW_AUDIO_FORMAT`、`PREVIEW_AUDIO_BITRATE`、`MAX_AUTOMATIC_PREVIEW_URL_RETRIES`、默认 User-Agent 和 `previewHttpRequestHeaders` 从旧 `PreviewPlayer.kt` 提取到 `PlaybackRequestHeaderPolicy.kt`。Media3 的 `Media3PlaybackDataSource.media3RequestHeaders` 继续调用同一策略，same-host Cookie 过滤、User-Agent、Accept、Referer 和仅 HTTP(S) 的边界不变。
 - 删除 `PreviewPlayer.kt` / `PreviewPlayerTest.kt`。它们包含的 Android MediaPlayer adapter、MediaPlayer 错误码与 HEAD 探测已不再是实际播放路径；保留的通用请求头策略通过独立 `PlaybackRequestHeaderPolicyTest` 覆盖。
