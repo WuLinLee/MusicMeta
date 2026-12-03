@@ -43,11 +43,6 @@ internal fun MusicMetaAppStateEffects(
     val previewDurationMs by appState.previewDurationMs
     val previewPlaybackGeneration by appState.previewPlaybackGeneration
 
-    // Retire any notification left by the legacy MediaSessionCompat service after upgrade.
-    LaunchedEffect(Unit) {
-        MediaPlaybackService.stop(context)
-    }
-
     val mediaNotificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
