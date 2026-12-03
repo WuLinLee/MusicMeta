@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.wulinlee.musicmeta.CopyGlyph
 import com.wulinlee.musicmeta.FlacSiteSong
 import com.wulinlee.musicmeta.LocalAudioTrack
 import com.wulinlee.musicmeta.R
@@ -65,6 +67,10 @@ internal fun LazyListScope.localMusicContent(
     onPlayTrack: (LocalAudioTrack, List<LocalAudioTrack>) -> Unit,
     onQueueNext: (LocalAudioTrack, List<LocalAudioTrack>) -> Unit,
     onCopyTrack: (String, String) -> Unit,
+    selectionMode: Boolean = false,
+    selectedTrackUris: Set<String> = emptySet(),
+    onEnterSelection: (LocalAudioTrack) -> Unit = {},
+    onToggleSelection: (LocalAudioTrack) -> Unit = {},
 ) {
     item(key = "local-controls") {
         Row(
@@ -135,15 +141,21 @@ internal fun LazyListScope.localMusicContent(
             Modifier
                 .fillMaxWidth()
                 .then(if (isLocalHighlight) Modifier.border(1.5.dp, Accent, rowShape) else Modifier)
-                .pointerInput(track.uri) {
+                .pointerInput(track.uri, selectionMode) {
                     detectTapGestures(
-                        onTap = { onPlayTrack(track, visibleTracks) },
-                        onLongPress = { onCopyTrack(track.title, track.artist) },
+                        onTap = {
+                            if (selectionMode) onToggleSelection(track)
+                            else onPlayTrack(track, visibleTracks)
+                        },
+                        onLongPress = {
+                            if (selectionMode) onToggleSelection(track)
+                            else onEnterSelection(track)
+                        },
                     )
                 },
             shape = rowShape,
             colors = CardDefaults.cardColors(
-                containerColor = if (isLocalHighlight) SoftAccent else SurfaceColor
+                containerColor = if (track.uri.toString() in selectedTrackUris || isLocalHighlight) SoftAccent else SurfaceColor
             ),
         ) {
             Row(
@@ -151,6 +163,12 @@ internal fun LazyListScope.localMusicContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (selectionMode) {
+                    Checkbox(
+                        checked = track.uri.toString() in selectedTrackUris,
+                        onCheckedChange = { onToggleSelection(track) },
+                    )
+                } else {
                 AsyncImage(
                     model = track.coverUri.takeIf { it.isNotBlank() },
                     contentDescription = "本地歌曲封面；点击加入下一首",
@@ -181,7 +199,12 @@ internal fun LazyListScope.localMusicContent(
                         )
                     }
                 }
+                IconButton(
+                    onClick = { onCopyTrack(track.title, track.artist) },
+                    modifier = Modifier.size(32.dp).semantics { contentDescription = "复制歌曲名和艺人" },
+                ) { CopyGlyph() }
                 Text(if (isActuallyPlaying) "♫" else "▶", color = Accent)
+                }
             }
         }
     }
