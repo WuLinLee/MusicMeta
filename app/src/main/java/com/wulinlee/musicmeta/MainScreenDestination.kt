@@ -1110,6 +1110,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         sourceKey = songKey,
                         title = song.title,
                         artist = song.artist,
+                        album = song.album,
+                        coverUrl = artworkSong.coverUrl,
+                        durationMs = song.durationMs.coerceAtLeast(0L),
                         requestHeaders = requestHeaders,
                         playlistMode = recentPlaylistMode.takeIf { recentPlaylist != null && recentPlaylistTrack != null },
                         playlistId = recentPlaylist?.id,
@@ -1650,6 +1653,46 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     }
     SideEffect {
         previewNavigationHandler = navigatePreviewAction
+    }
+
+    LaunchedEffect(playerConnection) {
+        playerConnection.snapshot.collect { snapshot ->
+            val currentId = snapshot.mediaId
+            if (
+                previewSong == null &&
+                snapshot.isConnected &&
+                !currentId.isNullOrBlank() &&
+                snapshot.playbackState != androidx.media3.common.Player.STATE_IDLE
+            ) {
+                val separator = currentId.lastIndexOf(':')
+                if (separator > 0 && separator < currentId.lastIndex) {
+                    val restoredSong = FlacSiteSong(
+                        id = currentId.substring(separator + 1),
+                        platform = currentId.substring(0, separator),
+                        title = snapshot.title,
+                        artist = snapshot.artist,
+                        album = snapshot.album,
+                        sign = "",
+                        time = snapshot.durationMs.toString(),
+                        coverUrl = snapshot.coverUrl,
+                        durationMs = snapshot.durationMs.toLong(),
+                    )
+                    previewSong = restoredSong
+                    previewCoverUrl = snapshot.coverUrl
+                    previewCurrentTrack = snapshot.trackId?.let { id -> knownTracks.firstOrNull { it.id == id } }
+                    previewCurrentPlaylistId = snapshot.playlistId
+                    previewPositionMs = snapshot.positionMs
+                    previewDurationMs = snapshot.durationMs
+                    isPreviewPlaying = snapshot.isPlaying
+                    isPreviewLoading = snapshot.isLoading
+                    status = if (snapshot.isPlaying) {
+                        "已从播放服务恢复《${snapshot.title}》的播放状态。"
+                    } else {
+                        "已恢复《${snapshot.title}》的播放位置。"
+                    }
+                }
+            }
+        }
     }
 
     LaunchedEffect(playerConnection, previewSong?.platform, previewSong?.id) {
