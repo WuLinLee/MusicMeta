@@ -157,6 +157,7 @@ internal fun LazyListScope.localMusicContent(
             colors = CardDefaults.cardColors(
                 containerColor = if (track.uri.toString() in selectedTrackUris || isLocalHighlight) SoftAccent else SurfaceColor
             ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(12.dp),
