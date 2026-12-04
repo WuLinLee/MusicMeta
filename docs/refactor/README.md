@@ -266,4 +266,28 @@ PR #73 的 Debug / Release-build 工件见 [Run #1037](https://github.com/WuLinL
 
 JVM / Actions 不是 Android 真机验收。Phase 3 当前仍需实际设备验证音源选择保存、GD Studio 平台矩阵、hi.cn Cookie / SafeLine / 同平台候选重试、缓存、错误脱敏、封面 / 歌词优先级和公开歌单顺序。完整测试项见 [Phase 3 真机回归清单](phase-3-device-regression-checklist.md)。
 
-Phase 4 后台下载任务尚未开始。本阶段的完成不表示 Phase 4 已经实施。
+## Phase 4 — 下载与标签后台任务实施状态（2026-12-04）
+
+**代码实现与自动化 CI：四个堆叠 PR #75–#78 均已完成，精确 HEAD 的 Actions 均 Success。真机设备验收仍未完成；PR 均保持 Open / 未合并，当前 main 与正式 Release 未改变。**
+
+| 步骤 | PR / 分支 | 精确 HEAD | Actions | 实施结果 |
+|---|---|---|---|---|
+| 1. 任务架构与契约 | [#75](https://github.com/WuLinLee/MusicMeta/pull/75) / `refactor/phase-4-download-architecture` | `2ddcafb0db96826044f3499af37634009ae32f98` | [Run #1044 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47305608798) | WorkManager 2.12.0、纯 Kotlin task / scheduler 契约、状态机和重试分类测试；此 PR 不改变下载运行时 |
+| 2. 持久任务与 Worker | [#76](https://github.com/WuLinLee/MusicMeta/pull/76) / `refactor/phase-4-background-worker` | `3951149782ba4a424cabb398d24f862280aa2b24` | [Run #1047 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47317763843) | SQLite TaskStore、taskId-only Worker 输入、唯一任务调度、网络约束、有限重试、前台通知和私有临时文件阶段 |
+| 3. 单曲 / 批量接入 | [#77](https://github.com/WuLinLee/MusicMeta/pull/77) / `refactor/phase-4-download-ui` | `70b979e6f916b80c6fe54da33c024822541d4725` | [Run #1063 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47321123946) | DownloadViewModel 接入持久队列，批量串行，重新打开恢复状态；ViewModel 清理不取消 WorkManager |
+| 4. 发布恢复与清理 | [#78](https://github.com/WuLinLee/MusicMeta/pull/78) / `refactor/phase-4-download-hardening` | `8ad481ec1614c81712920c172a3d0b756dace544` | [Run #1067 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47323176351) | MediaStore / SAF 持久发布回执、确定性 staging、崩溃恢复、每日孤立文件清理及终态记录保留 |
+
+### 已落实的保护边界
+
+- WorkRequest Data 只存 taskId；任务记录不存 URL、Cookie、Token、Referer、User-Agent、签名或临时 Provider 响应对象。
+- Worker 以 Provider ID / platform ID / song ID 重新定位曲目；不跨 Provider 或平台静默回退。
+- 网站 WebView 任意直链仍使用原前台流程；没有安全且稳定的 resolver ID 前不进入可恢复队列。
+- MediaStore 使用 pending 行与持久化回执；SAF 使用 staging document，不能安全重命名的 Provider fail closed。
+- 清理器只处理 `cacheDir/incoming-audio` 根目录内超过 24 小时、且不被活动任务引用的普通文件；不遍历用户音乐目录、MediaStore、SAF 或其他缓存。终态任务保留 30 天，pending 回执不能直接 prune。
+- 不清除既有歌单 / 曲库缓存、设置或 SAF 持久授权；没有合并 PR、删除分支或创建正式 Release。
+
+### 自动化与真机验收边界
+
+PR #78 精确 HEAD 的 Run #1067 已通过 JVM 测试、Debug / Release APK 构建、对齐签名、包元数据、side-by-side Debug 检查和两个 Artifact 上传；正式发布步骤跳过。Debug 工件见 [MusicMeta-v1.72-debug](https://github.com/WuLinLee/MusicMeta/actions/runs/47323176351/artifacts/15834672016)。
+
+CI 不会模拟 Android 进程死亡、真实 WorkManager 调度、系统重启、Android 13 通知权限、Android 14 / 15 前台服务限制、不同 SAF Provider 的重命名行为或厂商 ROM 省电策略。上述项目全部保持“未验证”，清单见 [Phase 4 真机回归验收清单](phase-4-device-regression-checklist.md)。
