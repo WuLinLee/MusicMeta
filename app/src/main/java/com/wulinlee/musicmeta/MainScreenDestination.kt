@@ -2921,7 +2921,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         )
                     }
                 },
-                onOpenDownloadSettings = { showDownloadSettings = true },
             )
         },
         bottomBar = {
