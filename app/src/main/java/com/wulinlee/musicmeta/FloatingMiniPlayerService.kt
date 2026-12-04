@@ -828,6 +828,7 @@ class FloatingMiniPlayerService : LifecycleService() {
             setContent {
                 OverlayCoverUi(
                     coverUrl = coverUrl,
+                    showDetails = sideControlsVisible,
                     isPlaying = isPlaying,
                     isLoading = isLoading,
                     positionMs = positionMs,
@@ -848,7 +849,7 @@ class FloatingMiniPlayerService : LifecycleService() {
                 )
             }
         }
-        val params = createLayoutParams(dp(64), dp(88), coverX, coverY)
+        val params = createLayoutParams(dp(64), dp(if (sideControlsVisible) 88 else 64), coverX, coverY)
         overlayView = view
         overlayParams = params
         try {
@@ -874,7 +875,10 @@ class FloatingMiniPlayerService : LifecycleService() {
                     onNext = { sendCommand(this@FloatingMiniPlayerService, COMMAND_NEXT) },
                     expanded = expanded,
                     sideControlsVisible = sideControlsVisible,
-                    onToggleSideControls = { sideControlsVisible = !sideControlsVisible },
+                    onToggleSideControls = {
+                sideControlsVisible = !sideControlsVisible
+                updateWindowPositions()
+            },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -968,7 +972,7 @@ class FloatingMiniPlayerService : LifecycleService() {
             val nextX = coverX
             val nextY = coverY
             val nextWidth = dp(64)
-            val nextHeight = dp(88)
+            val nextHeight = dp(if (sideControlsVisible) 88 else 64)
             if (params.x != nextX || params.y != nextY ||
                 params.width != nextWidth || params.height != nextHeight
             ) {
@@ -1105,6 +1109,7 @@ private fun OverlayLyricsPanelWindowUi(
 @Composable
 private fun OverlayCoverUi(
     coverUrl: String,
+    showDetails: Boolean,
     isPlaying: Boolean,
     isLoading: Boolean,
     positionMs: Int,
@@ -1158,7 +1163,7 @@ private fun OverlayCoverUi(
                 )
             }
         }
-        Row(
+        if (showDetails) Row(
             modifier = Modifier.width(64.dp).height(22.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
