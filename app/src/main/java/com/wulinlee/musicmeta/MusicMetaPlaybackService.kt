@@ -423,15 +423,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
         } else {
             MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_PLAYER_COMMANDS
         }
-        val builder = base.buildUpon()
-        if (queueCoordinator.hasQueue) {
-            builder
-                .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-                .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                .add(Player.COMMAND_SEEK_TO_NEXT)
-                .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-        }
-        return builder.build()
+        return queueNavigationCommands(base, queueCoordinator.hasQueue)
     }
 
     private fun updateConnectedControllerCommands() {
