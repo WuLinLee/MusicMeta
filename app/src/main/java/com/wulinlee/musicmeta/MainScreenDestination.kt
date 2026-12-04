@@ -1136,7 +1136,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         val historyRestore = pendingHistoryRestore?.takeIf { it.mediaId == songKey }
         val recentPlaylistTrack = historyRestore?.playlistTrack ?: selectedTrack
         val recentPlaylistId = historyRestore?.playlistId
-            ?: if (recentPlaylistTrack != null) playlist?.id else previewCurrentPlaylistId
+            ?: if (recentPlaylistTrack != null) playlist?.id else null
         val recentPlaylist = when (recentPlaylistId) {
             likedPlaylist?.id -> likedPlaylist
             publicPlaylist?.id -> publicPlaylist
