@@ -227,3 +227,26 @@ hi.cn 歌曲缺少封面时原有的 GD Studio artwork-only 查询仍保留在�
 ### 验收边界
 
 新增适配器单测验证选中服务、平台门禁、Cookie 隔离、音质映射、结果来源标记和失败不跨源。旧网络相关测试继续验证具体 HTTP 行为。CI 只证明 JVM 测试与 APK 构建通过；实际上游服务状态、WebView challenge 和设备播放仍需要 Android 真机验证。
+
+
+---
+
+## PR #73 — 签名 JSON 规则校验（不执行）
+
+PR #73 从 #72 的最终候选提交继续。此步骤只增加本地 envelope / JSON 校验器和版本存储，不增加规则下载、HTTP 执行或远程 Provider 注册。
+
+### 安全边界
+
+- Envelope 仅接受 `keyId`、Base64 payload 和 Base64 signature 三个字段；验签算法为 ECDSA + SHA-256。生产构造默认没有内置信任公钥，空 keyring 会拒绝全部签名。
+- 签名覆盖 payload 的原始 UTF-8 字节；先验签，再解析 JSON。验签失败不解析、不写入版本状态。
+- Payload、操作、参数、响应映射都采用 exact-key schema；未知字段拒绝，因此 `javascript`、`headers`、`script` 等额外属性不能混入。
+- Endpoint 只允许 HTTPS、精确匹配的 lowercase host allowlist、默认 HTTPS 端口；拒绝 user-info、query、fragment、路径回退段与非允许 host。
+- HTTP 方法限制为 GET / POST；参数名和取值来源均为枚举白名单。允许来源只有 keyword、platform、song_id、quality；没有 Cookie、Token、签名头、SAF URI、本地路径、歌单 ID 或任意头部模板。
+- 响应字段映射只允许固定字段名到最多 6 层 JSON object key 的路径；不允许 JSONPath 表达式、数组脚本、代码或任意转换函数。
+- JSON envelope 最大 64 KiB、payload 最大 48 KiB、平台最多 12、操作最多 5、每操作参数最多 12；预留的未来网络策略上限为响应 256 KiB、连接 5 秒、读取 10 秒、重定向 0 次。当前没有网络 executor，因此这些值只是不可由远程规则放宽的上限。
+- SharedPreferences 只保存 ruleId 对应的单调 revision 和 payload SHA-256。revision 降低拒绝；同 revision 不同 payload 拒绝；相同 revision + 相同 digest 幂等接受；持久化损坏时 fail closed。
+- `VerifiedRemoteProviderRule` 只是惰性数据模型，不实现 `MusicSourceProvider`，不会被放入 `ProviderRegistry`。没有远程规则动态执行、反射、ClassLoader、JS / DEX 或脚本入口。
+
+### 默认状态
+
+本仓库目前没有配置远程规则签名公钥或远程 API host allowlist，因此生产默认无法接受任何远程规则。新解析器由测试注入临时 P-256 ECDSA 密钥与示例 host，仅用于验证验签、结构校验、白名单和回滚逻辑，不是生产信任根。
