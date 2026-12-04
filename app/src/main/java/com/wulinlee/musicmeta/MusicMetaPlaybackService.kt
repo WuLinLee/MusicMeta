@@ -123,6 +123,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
     private val queueNextCommand = SessionCommand(CUSTOM_ACTION_QUEUE_NEXT, Bundle.EMPTY)
     private val requestPreviousCommand = SessionCommand(CUSTOM_ACTION_REQUEST_PREVIOUS, Bundle.EMPTY)
     private val requestNextCommand = SessionCommand(CUSTOM_ACTION_REQUEST_NEXT, Bundle.EMPTY)
+    private val updateArtworkCommand = SessionCommand(CUSTOM_ACTION_UPDATE_ARTWORK, Bundle.EMPTY)
 
     override fun onCreate() {
         super.onCreate()
@@ -412,6 +413,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
                     add(queueNextCommand)
                     add(requestPreviousCommand)
                     add(requestNextCommand)
+                    add(updateArtworkCommand)
                 }
             }
             .build()
