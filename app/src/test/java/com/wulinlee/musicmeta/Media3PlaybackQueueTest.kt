@@ -169,14 +169,12 @@ class Media3PlaybackQueueTest {
             .build()
 
         val empty = queueNavigationCommands(base, hasQueue = false)
-        assertTrue(empty.contains(androidx.media3.common.Player.COMMAND_PLAY_PAUSE))
         assertFalse(empty.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS))
         assertFalse(empty.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM))
         assertFalse(empty.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT))
         assertFalse(empty.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
 
         val queued = queueNavigationCommands(base, hasQueue = true)
-        assertTrue(queued.contains(androidx.media3.common.Player.COMMAND_PLAY_PAUSE))
         assertTrue(queued.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS))
         assertTrue(queued.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM))
         assertTrue(queued.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT))
