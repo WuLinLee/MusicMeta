@@ -32,8 +32,8 @@ internal fun MainSettingsHome(
         Text("设置与维护", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Text("管理音源、下载、存储与应用维护。原有偏好设置保持不变。", fontSize = 13.sp, color = SubInk)
         SettingsAction(
-            title = "下载与音源设置",
-            description = "API 服务、平台、音质、保存目录、歌词和标签选项",
+            title = "播放、音源与下载设置",
+            description = "原右上角设置中的全部选项：音源平台、音质、悬浮窗、歌词、本地目录、下载与标签",
             onClick = onOpenDownloadSettings,
         )
         SettingsAction(
