@@ -61,7 +61,7 @@ internal fun playlistTrackRow(
     onEnterSelection: () -> Unit = {},
     onToggleSelection: () -> Unit = {},
 ) {
-    val rowShape = RoundedCornerShape(20.dp)
+    val rowShape = RoundedCornerShape(14.dp)
     Surface(
         modifier = Modifier.fillMaxWidth()
             .then(if (highlightLabel != null) Modifier.border(1.5.dp, Accent, rowShape) else Modifier)
@@ -77,9 +77,9 @@ internal fun playlistTrackRow(
         shadowElevation = 1.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (selectionMode) {
                 Checkbox(checked = isSelected, onCheckedChange = { onToggleSelection() })
@@ -88,28 +88,28 @@ internal fun playlistTrackRow(
                 model = track.coverUrl.takeIf { it.isNotBlank() },
                 contentDescription = "歌曲封面；点击加入下一首",
                 modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(SoftAccent)
                     .clickable(enabled = !busy && !selectionMode, onClick = onQueueNext),
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     track.title,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     color = Ink,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     listOf(track.artists, track.album).filter { it.isNotBlank() }.joinToString(" · "),
                     color = SubInk,
-                    fontSize = 11.sp,
-                    maxLines = 2,
+                    fontSize = 10.sp,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (highlightLabel != null) {
@@ -119,20 +119,21 @@ internal fun playlistTrackRow(
             if (!selectionMode) {
                 IconButton(
                     onClick = onCopy,
-                    modifier = Modifier.size(32.dp).semantics { contentDescription = "复制歌曲名和艺人" },
-                ) { CopyGlyph() }
-                OutlinedButton(
+                    modifier = Modifier.size(28.dp).semantics { contentDescription = "复制歌曲名和艺人" },
+                ) {
+                    Icon(painterResource(R.drawable.lucide_copy), contentDescription = null, tint = SubInk, modifier = Modifier.size(16.dp))
+                }
+                IconButton(
                     onClick = onFindSource,
                     enabled = !busy,
-                    shape = RoundedCornerShape(13.dp),
-                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                    modifier = Modifier.size(28.dp).semantics { contentDescription = "找音源" },
                 ) {
-                    Text("找音源", fontSize = 12.sp)
+                    Icon(painterResource(R.drawable.lucide_globe), contentDescription = null, tint = SubInk, modifier = Modifier.size(16.dp))
                 }
                 IconButton(
                     onClick = onFindAndPlay,
                     enabled = !busy,
-                    modifier = Modifier.size(34.dp).semantics {
+                    modifier = Modifier.size(28.dp).semantics {
                         contentDescription = "查找并播放第一个匹配音源"
                     },
                 ) {
@@ -140,7 +141,7 @@ internal fun playlistTrackRow(
                         painter = painterResource(R.drawable.lucide_play),
                         contentDescription = null,
                         tint = Accent,
-                        modifier = Modifier.size(19.dp),
+                        modifier = Modifier.size(17.dp),
                     )
                 }
             }
