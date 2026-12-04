@@ -28,6 +28,7 @@ class Media3PlaybackQueueTest {
         queue.setQueue((0..3).map { item(it) }, startIndex = 1)
         assertEquals(2, queue.nextIndex())
         assertEquals(0, queue.previousIndex())
+        assertEquals(0, queue.takePreviousIndex())
         assertFalse(queue.shuffleEnabled)
     }
 
@@ -129,4 +130,35 @@ class Media3PlaybackQueueTest {
         assertTrue(candidatesAfterQueuedItemStarts.contains(queue.nextIndex()))
         assertTrue(queue.shuffleEnabled)
     }
+
+    @Test
+    fun shufflePreviousPopsTheMostRecentlyPlayedItemAndDoesNotBounceBack() {
+        val queue = Media3PlaybackQueueCoordinator(Random(15))
+        queue.setQueue((0..5).map { item(it) }, startIndex = 0)
+        queue.setShuffleEnabled(true)
+        queue.onMediaItemTransition(3)
+        queue.onMediaItemTransition(1)
+        queue.onMediaItemTransition(5)
+
+        assertEquals(1, queue.previousIndex())
+        val previous = queue.takePreviousIndex()
+        assertEquals(1, previous)
+        queue.onMediaItemTransition(previous!!)
+
+        assertEquals(3, queue.previousIndex())
+        assertEquals(3, queue.takePreviousIndex())
+        queue.onMediaItemTransition(3)
+        assertEquals(0, queue.previousIndex())
+    }
+
+    @Test
+    fun shufflePreviousDoesNotFallBackToAnOrdinalIndexWhenHistoryIsEmpty() {
+        val queue = Media3PlaybackQueueCoordinator(Random(16))
+        queue.setQueue((0..3).map { item(it) }, startIndex = 2)
+        queue.setShuffleEnabled(true)
+
+        assertEquals(null, queue.previousIndex())
+        assertEquals(null, queue.takePreviousIndex())
+    }
+
 }
