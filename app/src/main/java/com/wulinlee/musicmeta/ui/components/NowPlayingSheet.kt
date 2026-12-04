@@ -58,8 +58,11 @@ internal fun MiniPlayer(
     positionMs: Int,
     durationMs: Int,
     onOpenNowPlaying: () -> Unit,
+    onPrevious: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
+    playbackMode: Int,
+    onCyclePlaybackMode: () -> Unit,
     onStop: () -> Unit,
 ) {
     Card(
@@ -101,11 +104,31 @@ internal fun MiniPlayer(
                         fontSize = 10.sp,
                     )
                 }
+                IconButton(onClick = onPrevious, enabled = !isLoading) {
+                    Icon(painterResource(R.drawable.lucide_skip_back), contentDescription = "上一首", tint = Accent)
+                }
                 IconButton(onClick = onTogglePlayPause, enabled = !isLoading) {
                     PlayGlyph(isPlaying = isPlaying, isLoading = isLoading)
                 }
                 IconButton(onClick = onNext, enabled = !isLoading) {
                     Icon(painterResource(R.drawable.lucide_skip_forward), contentDescription = "下一首", tint = Accent)
+                }
+                IconButton(onClick = onCyclePlaybackMode, enabled = !isLoading) {
+                    Icon(
+                        painterResource(
+                            when (playbackMode) {
+                                1 -> R.drawable.ic_playback_shuffle
+                                2 -> R.drawable.ic_playback_repeat_one
+                                else -> R.drawable.ic_playback_sequential
+                            },
+                        ),
+                        contentDescription = when (playbackMode) {
+                            1 -> "乱序播放"
+                            2 -> "单曲循环"
+                            else -> "顺序播放"
+                        },
+                        tint = Accent,
+                    )
                 }
                 IconButton(onClick = onStop, modifier = Modifier.semantics { contentDescription = "停止播放" }) {
                     Text("×", color = SubInk, fontSize = 21.sp)
@@ -225,7 +248,7 @@ internal fun NowPlayingSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onPrevious, enabled = !isLoading) {
-                    Text("⏮", color = Accent, fontSize = 19.sp)
+                    Icon(painterResource(R.drawable.lucide_skip_back), contentDescription = "上一首", tint = Accent)
                 }
                 Spacer(Modifier.size(12.dp))
                 Button(onClick = onTogglePlayPause, enabled = !isLoading) {
