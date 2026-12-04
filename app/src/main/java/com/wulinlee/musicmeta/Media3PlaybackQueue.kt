@@ -46,6 +46,16 @@ internal class Media3PlaybackQueueCoordinator(
         shuffleEnabled = enabled
     }
 
+    /** Replaces only the display artwork for the current Media3 item. */
+    fun updateArtwork(index: Int, mediaId: String, coverUrl: String): Media3PlaybackItem? {
+        if (index !in items.indices || coverUrl.isBlank()) return null
+        val current = items[index]
+        if (current.mediaId != mediaId) return null
+        val updated = current.copy(coverUrl = coverUrl)
+        items = items.toMutableList().also { it[index] = updated }
+        return updated
+    }
+
     /** Replace the current item's single queued successor without changing prior history. */
     fun setQueuedNext(item: Media3PlaybackItem) {
         if (items.isEmpty() || currentIndex !in items.indices) {
