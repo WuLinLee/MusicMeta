@@ -319,7 +319,7 @@ internal fun samePlatformCandidateMatches(
         candidateArtistKey.contains(requestedArtistKey) || requestedArtistKey.contains(candidateArtistKey)
 }
 
-class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, SelectedSourceCoverDataSource, DownloadUrlDataSource {
+internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
     private val client = OkHttpClient.Builder()
         .followRedirects(true)
         .callTimeout(25, TimeUnit.SECONDS)

@@ -201,3 +201,29 @@ PR #71 的测试覆盖：
 - 不修改 `PublicPlaylistProvider`、网易云歌单 / 红心歌单分页、顺序或数据语义。
 - 不改变 Provider 网络请求、Cookie warm-up、Otter fallback、签名、HTTP / SafeLine 错误分类、重试次数、速率限制或 RecentOperationTrace。
 - 不执行任何远程规则；本 PR 没有远程下载、动态配置、脚本或代码执行路径。
+
+
+---
+
+## PR #72 — 内置 Provider 适配器与兼容门面
+
+PR #72 从 PR #71 的精确 HEAD `b9cfc66730c6d29ec874cd52d6dcc43b25af3bdb` 继续。
+
+### 运行时路由
+
+- 新增 `GdStudioMusicProvider` 与 `HiCnMusicProvider`，分别实现搜索、音频 URL、封面和歌词能力接口。
+- `ProviderRegistry` 现在注册这两个内置适配器；每次操作先按当前选定的 Provider ID + 规范平台 ID 精确路由。
+- GD Studio 适配器拒绝非 `gd:<platform>` 曲目；hi.cn 适配器拒绝 GD Studio 曲目，并仅接受网易云 / 酷我。
+- GD Studio 的 session policy 为 NONE；即使调用方提供 Cookie，适配器也不会把它传给旧实现。hi.cn 仍允许可选 WebView Cookie。
+- 试听和下载通过相同 URL 能力接口区分用途；音质由适配器转换为现有音源实现可识别的 FLAC / MP3 值。
+- `FlacMusicProvider` 保留为当前 ViewModel / Repository 的兼容门面，内部只做 ProviderRegistry 路由；旧 Repository 接口、偏好键和调用签名暂不变化。
+
+### 旧网络实现的保留边界
+
+为了避免“重构”本身更改真实网络行为，PR #72 将原 `FlacMusicProvider` 网络实现原样保留为内部兼容引擎。适配器通过一个窄接口委托它，不复制或重写网络客户端。因此，hi.cn Cookie warm-up / Set-Cookie 合并 / SafeLine 468 / 401-403 / 单次 5xx retry / 同平台最多三个候选，以及 GD Studio 直连 → Otter → 符合条件的签名端点、429 / API 业务错误停止规则、实时签名输入、缓存和 RecentOperationTrace 均继续由原实现负责。
+
+hi.cn 歌曲缺少封面时原有的 GD Studio artwork-only 查询仍保留在封面路径；这不是试听或下载地址回退，不会改变选中的音频 Provider。歌词原有补齐语义也继续保留。网易云公开 / 红心歌单仍由独立 `PublicPlaylistProvider` 处理，不进入 ProviderRegistry。
+
+### 验收边界
+
+新增适配器单测验证选中服务、平台门禁、Cookie 隔离、音质映射、结果来源标记和失败不跨源。旧网络相关测试继续验证具体 HTTP 行为。CI 只证明 JVM 测试与 APK 构建通过；实际上游服务状态、WebView challenge 和设备播放仍需要 Android 真机验证。
