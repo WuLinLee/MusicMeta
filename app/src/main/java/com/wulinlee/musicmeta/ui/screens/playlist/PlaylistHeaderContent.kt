@@ -40,8 +40,9 @@ internal fun LazyListScope.playlistHeaderContent(
     item(key = "playlist-card") {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(15.dp),
