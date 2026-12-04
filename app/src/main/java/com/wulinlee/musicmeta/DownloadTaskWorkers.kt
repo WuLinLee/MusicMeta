@@ -244,7 +244,8 @@ private object DownloadTaskWorkerEngine {
             allowSecondaryKeyword = false,
         )
         val song = candidates.firstOrNull {
-            it.id == source.songId && it.platform.removePrefix("gd:") == source.platformId.removePrefix("gd:")
+            it.id == source.songId &&
+                MusicSourceConfig.normalizePlatform(it.platform.removePrefix("gd:")) == source.platformId
         } ?: throw IOException("原曲目 ID 已无法在原服务和平台中恢复；未切换其他音源。")
 
         val (format, bitrate) = when (submission.selectedQuality) {
