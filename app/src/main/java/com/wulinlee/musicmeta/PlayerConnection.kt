@@ -84,7 +84,7 @@ internal class PlayerConnection(context: Context) {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var reconnectJob: Job? = null
     private var positionTicker: Job? = null
-    private var navigationHandler: ((Int) -> Unit)? = null
+    private var navigationHandler: ((Int, Boolean) -> Unit)? = null
     private var released = false
 
     private val playerListener = object : Player.Listener {
@@ -113,7 +113,10 @@ internal class PlayerConnection(context: Context) {
                 else -> null
             }
             if (direction != null) {
-                navigationHandler?.invoke(direction)
+                navigationHandler?.invoke(
+                    direction,
+                    args.getBoolean(MusicMetaPlaybackService.EXTRA_AUTOMATIC_ADVANCE, false),
+                )
                 return Futures.immediateFuture(
                     androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS),
                 )
@@ -208,7 +211,7 @@ internal class PlayerConnection(context: Context) {
     fun isCurrent(mediaId: String): Boolean =
         _controller.value?.currentMediaItem?.mediaId == mediaId
 
-    fun setNavigationHandler(handler: ((Int) -> Unit)?) {
+    fun setNavigationHandler(handler: ((Int, Boolean) -> Unit)?) {
         navigationHandler = handler
     }
 
@@ -235,6 +238,19 @@ internal class PlayerConnection(context: Context) {
                 )
             }
         }, mainExecutor)
+        return true
+    }
+
+    /** Updates only the current item's public artwork URI; no request credentials are sent. */
+    fun updateCurrentArtwork(mediaId: String, artworkUrl: String): Boolean {
+        if (mediaId.isBlank() || artworkUrl.isBlank()) return false
+        val connected = _controller.value ?: return false
+        val command = SessionCommand(MusicMetaPlaybackService.CUSTOM_ACTION_UPDATE_ARTWORK, Bundle.EMPTY)
+        if (!connected.isSessionCommandAvailable(command)) return false
+        connected.sendCustomCommand(command, Bundle().apply {
+            putString(MusicMetaPlaybackService.EXTRA_ARTWORK_MEDIA_ID, mediaId)
+            putString(MusicMetaPlaybackService.EXTRA_ARTWORK_URL, artworkUrl)
+        })
         return true
     }
 
