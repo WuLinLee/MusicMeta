@@ -33,7 +33,7 @@ Phase 3 已建立 Provider 能力契约、GD Studio / hi.cn 内置适配器和�
 
 Phase 4 的四个堆叠 PR #75–#78 已完成实现并通过各自精确提交的 GitHub Actions；截至 2026-12-04，它们仍保持 Open / 未合并，改动尚未进入 `main`。当前 `main` 仍为 MusicMeta 1.72 / `versionCode = 76`，Phase 4 分支构建不是正式 Release。
 
-| 步骤 | PR / 分支 | 最终 HEAD | Actions |
+| 步骤 | PR / 分支 | 代码验收 HEAD | Actions |
 |---|---|---|---|
 | 任务架构与契约 | [#75](https://github.com/WuLinLee/MusicMeta/pull/75) / `refactor/phase-4-download-architecture` | `2ddcafb0db96826044f3499af37634009ae32f98` | [Run #1044 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47305608798) |
 | SQLite / WorkManager Worker | [#76](https://github.com/WuLinLee/MusicMeta/pull/76) / `refactor/phase-4-background-worker` | `3951149782ba4a424cabb398d24f862280aa2b24` | [Run #1047 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47317763843) |
