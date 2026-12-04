@@ -256,4 +256,27 @@ class ErrorReportSummaryTest {
     }
 
 
+
+    @Test
+    fun recentPreviewTraceLabelsMedia3StartAndFailureExplicitly() {
+        RecentOperationTrace.clearForTests()
+        val started = RecentOperationTrace.start()
+        RecentOperationTrace.record(
+            started, "GD Studio", "netease", "试听", "Media3", "开始播放",
+            sourceType = "在线试听流",
+        )
+        val failed = RecentOperationTrace.start()
+        RecentOperationTrace.record(
+            failed, "GD Studio", "netease", "试听", "MediaController", "播放失败",
+            sourceType = "在线试听流",
+        )
+
+        val events = RecentOperationTrace.snapshot()
+        assertEquals("Media3", events[0].route)
+        assertEquals("播放开始", events[0].result)
+        assertEquals("Media3", events[1].route)
+        assertEquals("播放失败", events[1].result)
+        RecentOperationTrace.clearForTests()
+    }
+
 }
