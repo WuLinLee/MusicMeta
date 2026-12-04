@@ -166,6 +166,55 @@ class MusicSourceProviderContractTest {
         assertTrue(resolved.toString().contains("[REDACTED]"))
     }
 
+    @Test
+    fun providerRequestStringsDoNotExposeCookieOrUpstreamSongSignature() {
+        val song = FlacSiteSong(
+            id = "private-track-id",
+            platform = "kuwo",
+            title = "private title",
+            artist = "private artist",
+            album = "private album",
+            sign = "private-upstream-sign",
+            time = "1700000000",
+            coverUrl = "",
+        )
+        val session = ProviderSessionContext.optionalWebViewCookie("private-cookie-value")
+        val values = listOf(
+            ProviderSearchRequest(
+                keyword = "private search keyword",
+                platformId = "kuwo",
+                userAgent = "private-user-agent",
+                session = session,
+            ).toString(),
+            ProviderUrlRequest(
+                song = song,
+                purpose = ProviderUrlPurpose.DOWNLOAD,
+                quality = ProviderAudioQuality.FLAC,
+                userAgent = "private-user-agent",
+                session = session,
+            ).toString(),
+            ProviderCoverRequest(song).toString(),
+            ProviderLyricsRequest(
+                song = song,
+                userAgent = "private-user-agent",
+                session = session,
+            ).toString(),
+        )
+        val serialized = values.joinToString("\\n")
+        listOf(
+            "private-track-id",
+            "private title",
+            "private artist",
+            "private album",
+            "private-upstream-sign",
+            "private-cookie-value",
+            "private search keyword",
+            "private-user-agent",
+        ).forEach { secret ->
+            assertFalse("Request toString leaked $secret", serialized.contains(secret))
+        }
+    }
+
     private class SearchOnlyProvider(
         override val descriptor: ProviderDescriptor,
     ) : MusicSearchProvider {
