@@ -2997,7 +2997,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         onNext = { playAdjacentPreview(1) },
                         playbackMode = playbackMode,
                         onCyclePlaybackMode = cyclePlaybackMode,
-                        onStop = { stopPreview() },
                     )
                 }
                 CompactMainNavigationBar(
