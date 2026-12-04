@@ -206,7 +206,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
                     mediaSession: MediaSession,
                     controller: MediaSession.ControllerInfo,
                 ): MediaSession.ConnectionResult {
-                    return MediaSession.ConnectionResult.AcceptedResultBuilder(mediaSession, controller)
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder(mediaSession)
                         .setAvailableSessionCommands(sessionCommandsFor(controller))
                         .setAvailablePlayerCommands(playerCommandsFor(controller))
                         .build()
@@ -403,8 +403,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
     )
 
     private fun sessionCommandsFor(controller: MediaSession.ControllerInfo) =
-        (if (controller.isTrusted) MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
-            else MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_SESSION_COMMANDS)
+        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
             .buildUpon()
             .add(toggleOverlayCommand)
             .apply {
@@ -417,14 +416,11 @@ class MusicMetaPlaybackService : MediaSessionService() {
             }
             .build()
 
-    private fun playerCommandsFor(controller: MediaSession.ControllerInfo): Player.Commands {
-        val base = if (controller.isTrusted) {
-            MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
-        } else {
-            MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_PLAYER_COMMANDS
-        }
-        return queueNavigationCommands(base, queueCoordinator.hasQueue)
-    }
+    private fun playerCommandsFor(controller: MediaSession.ControllerInfo): Player.Commands =
+        queueNavigationCommands(
+            MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS,
+            queueCoordinator.hasQueue,
+        )
 
     private fun updateConnectedControllerCommands() {
         if (!::session.isInitialized) return
