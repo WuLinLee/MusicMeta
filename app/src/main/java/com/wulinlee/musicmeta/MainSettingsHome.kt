@@ -49,6 +49,7 @@ internal fun MainSettingsHome(
             description = "查看现有手势、播放、队列和下载说明",
             onClick = onOpenGuide,
         )
+        BuiltInProviderCapabilities()
         Text("诊断", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Text(
             "错误类型：$errorClassCount · 错误次数：$errorOccurrences · 最近操作：$recentOperationCount 条",
@@ -63,6 +64,67 @@ internal fun MainSettingsHome(
         Text("当前状态", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Text(statusMessage, color = SubInk, fontSize = 12.sp)
     }
+}
+
+@Composable
+private fun BuiltInProviderCapabilities() {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text("内置音源能力", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text(
+            "以下是应用内置适配器声明的能力，不代表每首歌曲或上游服务此刻都能提供对应内容。",
+            fontSize = 12.sp,
+            color = SubInk,
+        )
+        ProviderCapabilitySummary(BuiltInProviderDescriptors.gdStudio)
+        ProviderCapabilitySummary(BuiltInProviderDescriptors.hiCn)
+        Text(
+            "远程音源规则：未启用。当前没有配置生产签名公钥和远程主机白名单，因此不接受任何远程规则。",
+            fontSize = 12.sp,
+            color = SubInk,
+        )
+    }
+}
+
+@Composable
+private fun ProviderCapabilitySummary(descriptor: ProviderDescriptor) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 3.dp, bottom = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(descriptor.displayName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text("Provider ID：${descriptor.id}", fontSize = 11.sp, color = SubInk)
+        Text(
+            "平台：${descriptor.supportedPlatforms.joinToString("、") { it.displayName }}",
+            fontSize = 11.sp,
+            color = SubInk,
+        )
+        Text(
+            "音质：${descriptor.supportedQualities.sortedBy { it.ordinal }.joinToString("、") { it.label }}",
+            fontSize = 11.sp,
+            color = SubInk,
+        )
+        Text(
+            "能力：${descriptor.capabilities.sortedBy { it.ordinal }.joinToString("、") { it.settingsLabel() }}",
+            fontSize = 11.sp,
+            color = SubInk,
+        )
+        Text("会话：${descriptor.sessionPolicy.settingsLabel()}", fontSize = 11.sp, color = SubInk)
+        Text("上游授权：未核实；在获得明确授权前按非商业用途处理。", fontSize = 11.sp, color = SubInk)
+    }
+}
+
+private fun ProviderCapability.settingsLabel(): String = when (this) {
+    ProviderCapability.SEARCH -> "搜索"
+    ProviderCapability.PREVIEW_URL -> "试听地址"
+    ProviderCapability.DOWNLOAD_URL -> "下载地址"
+    ProviderCapability.COVER_URL -> "封面"
+    ProviderCapability.LYRICS -> "歌词"
+}
+
+private fun ProviderSessionPolicy.settingsLabel(): String = when (this) {
+    ProviderSessionPolicy.NONE -> "不使用网页 Cookie"
+    ProviderSessionPolicy.OPTIONAL_WEBVIEW_COOKIE -> "可选 WebView Cookie"
+    ProviderSessionPolicy.REQUIRED_WEBVIEW_COOKIE -> "需要 WebView Cookie"
 }
 
 @Composable

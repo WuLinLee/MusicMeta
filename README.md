@@ -22,6 +22,12 @@ MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 A
 - **播放器（Phase 2 重构分支）：** `MusicMetaPlaybackService` 独占一个 Media3 ExoPlayer 和 MediaSession；`PlayerConnection` 通过 MediaController 将唯一播放状态与时间轴提供给 MiniPlayer、NowPlayingSheet 和悬浮窗。在线 / 本地 URI 使用相应 Media3 DataSource，沿用同域 Cookie、User-Agent、Referer 安全策略；队列随机候选继续由 `PlaybackQueuePolicy` 决定，ExoPlayer 内建 Shuffle 不作为策略来源。旧 `PreviewPlayer` / Android `MediaPlayer` 及 `MediaSessionCompat` 服务已从本分支清理。PR #66–#70 仍为未合并的堆叠重构，当前 main 正式版 v1.72 不包含这些尚未合并的改动。
 - **自动化验收：** 当前 CI 执行 JVM 单元测试、Release 构建、APK 对齐、签名和包信息检查；CI 成功不等于第三方音源和 Android 真机交互已完成端到端验收。
 
+
+
+### Phase 3 Provider 架构（未合并开发分支）
+
+Phase 3 已建立 Provider 能力契约、GD Studio / hi.cn 内置适配器和签名声明式 JSON 校验边界；这些改动仍位于开放的堆叠 PR #71–#74，没有合并进当前 main，也不包含在 v1.72 正式 Release 中。远程音源规则默认关闭，当前未配置生产签名公钥或远程主机白名单。各 PR 的精确 HEAD、Actions、Artifacts 与未完成真机项目见 [Phase 3 收尾记录](docs/refactor/phase-3-closeout.md) 和 [真机回归清单](docs/refactor/phase-3-device-regression-checklist.md)。
+
 ### 悬浮播放器历史演进（v1.42–v1.55）
 
 v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景不透明度统一调整为 70%，保留半透明效果。v1.52 修复应用内备用播放器歌词栏垂直偏移：歌词卡片改为相对播放器组顶部定位，保持与封面顶部对齐；v1.47 在保留薄荷绿歌词颜色（#9FF0C9）的前提下，提高复杂背景上的可读性。默认歌词字号调整为 17.28sp，歌词栏高度调整为 70dp。v1.46 的无权限备用播放器拖动、歌单归属上一首 / 下一首导航，以及 v1.45 的五秒彻底关闭与画圈定位行为继续保留；v1.44 引入时间轴歌词与本地内嵌双语歌词保守解析；v1.43 将侧键与歌词卡片拆成独立窗口，修复展开 / 收起时的布局闪烁；v1.42 修复收起歌词后透明窗口遮挡后方触摸的问题。具体当前行为以本 README 的“悬浮迷你播放器”章节和当前源码为准。
@@ -41,6 +47,8 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 - [悬浮迷你播放器](#悬浮迷你播放器)
 - [技术架构与源码地图](#技术架构与源码地图)
 - [重构路线与基线](docs/refactor/README.md)
+- [Phase 3 Provider 插件化收尾](docs/refactor/phase-3-closeout.md)
+- [Phase 3 Provider 真机回归清单](docs/refactor/phase-3-device-regression-checklist.md)
 - [Phase 2 真机回归验收清单](docs/refactor/phase-2-device-regression-checklist.md)
 - [分支管理与分支清单](docs/BRANCHES.md)
 - [数据源与使用边界](#数据源与使用边界)

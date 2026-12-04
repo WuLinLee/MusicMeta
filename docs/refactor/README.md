@@ -236,3 +236,32 @@ CI 成功不代表真实设备验收。Phase 1C 尚未获得实际设备回归�
 - 没有更改 Navigation Compose 2.9.8；没有切换 Provider、平台、音质、歌单顺序/匹配、下载命名或底层下载协调器。
 - `FloatingMiniPlayerService` 三窗口、手势、放置和五秒长按未改；`FloatingMiniPlayerBridge` 协议与 `MediaPlaybackService` / MediaSession 未改；没有把 MediaPlayer 替换为 Media3。
 - 没有清除 SharedPreferences、缓存或既有 SAF 持久授权。批量标签写入只有在确认弹窗及系统写入授权后才尝试替换文件。
+
+
+---
+
+## Phase 3 — Provider 插件化实施状态
+
+Phase 3 的四个堆叠 PR 分别推进契约、内置适配器、声明式 JSON 安全门和设置 / 文档收尾。它们保持 Open / 未合并；当前 main 与正式 v1.72 Release 不包含这些变更。
+
+| 步骤 | PR / 分支 | 最终 HEAD | Actions | 说明 |
+|---|---|---|---|---|
+| Provider 合约 | [#71](https://github.com/WuLinLee/MusicMeta/pull/71) / refactor/phase-3-provider-contract | b9cfc66730c6d29ec874cd52d6dcc43b25af3bdb | [Run #1027 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47264973733) | 能力接口、静态描述符、精确注册表和脱敏测试 |
+| 内置适配器 | [#72](https://github.com/WuLinLee/MusicMeta/pull/72) / refactor/phase-3-builtin-adapters | 99f027c72fcc09ef37f3bb0dc56a6b668f6d94d5 | [Run #1030 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47278343455) | GD Studio / hi.cn 适配器，旧网络实现兼容迁移 |
+| 声明式规则 | [#73](https://github.com/WuLinLee/MusicMeta/pull/73) / refactor/phase-3-declarative-rules | 474ca4f62887e5a7c0c1567df540bbf92f586727 | 待补最终 HEAD / Actions | ECDSA 签名、严格 JSON、HTTPS host allowlist、隐私与 revision 防回滚 |
+| 设置与收尾 | [#74](https://github.com/WuLinLee/MusicMeta/pull/74) / docs/phase-3-closeout | 待补 | 待补最终 HEAD / Actions | 只读展示内置能力、文档和真机回归清单 |
+
+### 当前运行与授权边界
+
+- ProviderRegistry 以 Provider ID + 规范 platform ID 精确路由；无默认 fallback、无跨 Provider / 平台 fallback。
+- PublicPlaylistProvider 仍是独立的网易云公开 / 红心歌单数据源。
+- GD Studio 与 hi.cn 继续保留各自 Cookie、签名、请求、错误分类、缓存和重试边界。
+- 远程规则默认不接受：当前没有生产公钥或 allowlist；规则也不会被注册为 Kotlin Provider。
+- 没有远程下载、JS、DEX、脚本、反射或任意代码执行入口；不移植 GPL / AGPL 项目代码。
+- Provider 商业授权状态在仓库中标记为未核实；在获得上游明确许可前按非商业用途处理。
+
+### 设备验收
+
+JVM / Actions 不是 Android 真机验收。Phase 3 当前仍需实际设备验证音源选择保存、GD Studio 平台矩阵、hi.cn Cookie / SafeLine / 同平台候选重试、缓存、错误脱敏、封面 / 歌词优先级和公开歌单顺序。完整测试项见 [Phase 3 真机回归清单](phase-3-device-regression-checklist.md)。
+
+Phase 4 后台下载任务尚未开始。本阶段的完成不表示 Phase 4 已经实施。
