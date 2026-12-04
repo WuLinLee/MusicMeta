@@ -121,8 +121,7 @@ class DownloadTaskContractsTest {
             updatedAtEpochMillis = 2L,
         )
 
-        val diagnostic = listOf(destination, submission, receipt, record).joinToString("
-")
+        val diagnostic = listOf(destination, submission, receipt, record).joinToString(" | ")
         listOf(treeUri, mediaUri, incomingPath, preparedPath).forEach {
             assertFalse("Diagnostic must redact $it", diagnostic.contains(it))
         }

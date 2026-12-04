@@ -142,3 +142,15 @@ Android 13+ 的 POST_NOTIFICATIONS 拒绝不应阻断任务本身。前台服务
 ## 8. 未验证边界
 
 PR #75 的最终 CI 只能证明依赖解析、单元测试和 APK 构建通过。Worker 调度、进程死亡恢复、真实通知、锁屏继续下载、系统重启、MediaStore / SAF、jaudiotagger 和厂商 ROM 行为必须在 PR #76–#78 后通过真实 Android 10–15 设备验收。
+
+
+## 官方依据
+
+- [WorkManager release notes](https://developer.android.com/jetpack/androidx/releases/work/) — 稳定版 2.12.0、minSdk 与 compileSdk 要求、Kotlin / 测试依赖坐标。
+- [Define WorkManager requests](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work) — WorkManager 最小 backoff、指数 / 线性退避和 Result.retry()。
+- [Support for long-running workers](https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/long-running) — CoroutineWorker.setForeground()、ForegroundInfo 和长时任务 FGS type。
+- [Foreground service types](https://developer.android.com/develop/background-work/services/fgs/service-types) — dataSync 类型与 FOREGROUND_SERVICE_DATA_SYNC 权限。
+- [Android 15 behavior changes](https://developer.android.com/about/versions/15/behavior-changes-15) — targetSdk 35 的 dataSync 每 24 小时累计 6 小时限制。
+- [User-initiated data transfer](https://developer.android.com/develop/background-work/background-tasks/uidt) — API 34+ UIDT 的 JobScheduler、RUN_USER_INITIATED_JOBS 和通知要求。
+- [Notification runtime permission](https://developer.android.com/develop/ui/compose/notifications/notification-permission) — Android 13+ 拒绝 POST_NOTIFICATIONS 后前台服务任务管理器展示行为。
+- [WorkManager integration testing](https://developer.android.com/develop/background-work/background-tasks/testing/persistent/integration-testing) — work-testing 使用 androidTestImplementation 和 WorkManagerTestInitHelper。
