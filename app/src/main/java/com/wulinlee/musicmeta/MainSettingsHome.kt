@@ -73,13 +73,13 @@ internal fun MainSettingsHome(
                     color = SubInk,
                     fontSize = 11.sp,
                 )
-                SettingsAction(
-                    title = "复制错误摘要与最近操作轨迹",
-                    description = "用于排查问题；不会清空诊断记录",
-                    onClick = onCopyDiagnostics,
-                )
             }
         }
+        SettingsAction(
+            title = "复制错误摘要与最近操作轨迹",
+            description = "用于排查问题；不会清空诊断记录",
+            onClick = onCopyDiagnostics,
+        )
     }
 }
 
