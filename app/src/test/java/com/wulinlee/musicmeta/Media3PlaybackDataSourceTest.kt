@@ -1,5 +1,7 @@
 package com.wulinlee.musicmeta
 
+import androidx.media3.common.MediaItem
+import android.net.Uri
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
@@ -139,4 +141,44 @@ class Media3PlaybackDataSourceTest {
             ),
         )
     }
+
+    @Test
+    fun mediaItemPublishesTheResolvedArtworkUriInMediaMetadata() {
+        val artwork = "https://cdn.example.test/covers/track.jpg"
+        val item = Media3PlaybackItem(
+            mediaId = "wyy:123",
+            uri = "https://audio.example.test/track.flac",
+            sourceKey = "wyy:123",
+            title = "Track",
+            artist = "Artist",
+            coverUrl = artwork,
+            platform = "wyy",
+        ).toMediaItem()
+
+        assertEquals(Uri.parse(artwork), item.mediaMetadata.artworkUri)
+        assertEquals("Track", item.mediaMetadata.title.toString())
+    }
+
+    @Test
+    fun retryAllowsTransientHttpServerErrorsButRejectsAuthRateLimitAndPolicyErrors() {
+        listOf(500, 502, 503, 504).forEach { status ->
+            assertTrue(
+                shouldRetryMedia3OnlineStream(
+                    classifyMedia3PlaybackFailure(httpStatus = status),
+                    isLocalMedia = false,
+                    retryCount = 0,
+                ),
+            )
+        }
+        listOf(401, 429, 468).forEach { status ->
+            assertFalse(
+                shouldRetryMedia3OnlineStream(
+                    classifyMedia3PlaybackFailure(httpStatus = status),
+                    isLocalMedia = false,
+                    retryCount = 0,
+                ),
+            )
+        }
+    }
+
 }
