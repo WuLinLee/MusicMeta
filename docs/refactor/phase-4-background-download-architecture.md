@@ -169,3 +169,15 @@ PR #76 adds the first durable execution layer:
 **Important safety boundary:** the legacy WebView arbitrary-URL entry is not eligible for durable scheduling because it has no stable, non-secret resolver identity. It remains on the existing in-process route until such a resolver exists. If a process is lost while a task is already in `PUBLISHING`, the worker fails closed for manual destination inspection rather than blindly publishing a duplicate. True pending-row / SAF-URI receipt-based publication replay remains a follow-up requirement and is not claimed complete by this PR.
 
 CI runs JVM tests and Debug / Release builds. It does not execute Android instrumentation, process-death tests, or device OEM background-policy tests.
+
+
+## PR #77 implementation status
+
+- `DownloadViewModel.startFromSource` now writes a minimal stable task submission to SQLite and queues WorkManager instead of holding the resolved URL inside the ViewModel.
+- Source batches keep the existing candidate matching / skip / failed decisions, then append each safe task to one unique WorkManager chain so downloads remain serial and ordered.
+- The Activity-scoped ViewModel observes durable stage snapshots and restores active task / batch status when the app is reopened. A ViewModel being cleared no longer cancels a WorkManager task.
+- The existing website / WebView direct URL entry remains on the legacy in-process workflow because it does not have a non-secret resolver ID. No URL, Cookie, User-Agent, Referer, `sign`, or `time` is copied into task input or SQLite.
+- Batch cancellation cancels its WorkManager chain and marks queued task records cancelled. Individual source-task cancellation addresses only that task's work tag.
+- JVM tests verify source task queuing, stable provider/platform/song identity, exclusion of transient credentials/signature fields, and preservation of skipped/failed batch entries in the active UI session.
+
+The batch's valid source tasks persist independently. Skip/failure explanations generated during the initial playlist matching pass remain session-level UI results rather than separate durable task records; a process restart restores the queued/downloaded task records, not the explanatory text for candidates that were never queued.

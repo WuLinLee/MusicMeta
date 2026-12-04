@@ -315,6 +315,8 @@ class MainActivity : ComponentActivity() {
                     ),
                 ),
                 downloadUrlRepository = DownloadUrlRepository(downloadProvider),
+                taskStore = SqliteDownloadTaskStore(applicationContext),
+                downloadScheduler = WorkManagerDownloadScheduler(applicationContext),
             ),
         ).get(DownloadViewModel::class.java)
         setContent {

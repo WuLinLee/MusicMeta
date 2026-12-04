@@ -13,6 +13,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.takeWhile
+import java.util.UUID
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,7 +51,7 @@ internal data class DownloadBatchWorkItem(
     val failedReason: String? = null,
 )
 
-internal enum class DownloadBatchStatus { SUCCESS, SKIPPED, FAILED, CANCELED }
+internal enum class DownloadBatchStatus { QUEUED, RUNNING, SUCCESS, SKIPPED, FAILED, CANCELED }
 
 internal data class DownloadBatchItemResult(
     val title: String,
@@ -73,6 +79,8 @@ internal sealed interface DownloadEvent {
     data class ResolutionFailed(val error: Exception) : DownloadEvent
     data class SourceResolved(val usedGdStudio: Boolean) : DownloadEvent
     data class MetadataWarning(val error: Exception) : DownloadEvent
+    data class TaskQueued(val title: String, val isBatch: Boolean) : DownloadEvent
+    data class TaskFinished(val taskId: String, val title: String, val stage: DownloadTaskStage, val errorCategory: DownloadTaskErrorCategory?, val isBatch: Boolean) : DownloadEvent
 }
 
 /** Owns URL resolution and the complete download workflow independently of the Activity. */
@@ -80,6 +88,8 @@ internal class DownloadViewModel(
     private val workflow: DownloadWorkflow,
     private val downloadUrlRepository: DownloadUrlRepository? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val taskStore: DownloadTaskStore? = null,
+    private val downloadScheduler: DownloadScheduler? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(DownloadUiState())
     val state: StateFlow<DownloadUiState> = _state.asStateFlow()
@@ -89,6 +99,37 @@ internal class DownloadViewModel(
     private val _batchState = MutableStateFlow(DownloadBatchUiState())
     val batchState: StateFlow<DownloadBatchUiState> = _batchState.asStateFlow()
     private var activeJob: Job? = null
+    private var activeScheduledTaskId: String? = null
+    private var activeScheduledBatchId: String? = null
+    private val durableWatchJobs = mutableMapOf<String, Job>()
+
+    init {
+        if (taskStore != null) viewModelScope.launch {
+            taskStore.observeTasks().collect { records ->
+                val active = records.filterNot { it.stage.isTerminal }
+                val singles = active.filter { it.submission.batchId == null }
+                if (singles.isNotEmpty() && activeJob?.isActive != true) {
+                    val latest = singles.maxByOrNull { it.updatedAtEpochMillis }!!
+                    activeScheduledTaskId = latest.submission.taskId
+                    _state.update { it.copy(
+                        isResolvingUrl = latest.stage == DownloadTaskStage.QUEUED || latest.stage == DownloadTaskStage.RESOLVING,
+                        isDownloading = true,
+                        progressMessage = durableStageMessage(latest),
+                    ) }
+                } else if (singles.isEmpty() && activeScheduledTaskId != null && activeJob?.isActive != true) {
+                    activeScheduledTaskId = null
+                    _state.update { it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null) }
+                }
+                val latestBatch = records.mapNotNull { it.submission.batchId }.distinct().lastOrNull()
+                if (latestBatch != null) {
+                    val batchRecords = records.filter { it.submission.batchId == latestBatch }
+                    _batchState.value = batchUiState(latestBatch, batchRecords)
+                    activeScheduledBatchId = latestBatch.takeIf { batchRecords.any { record -> !record.stage.isTerminal } }
+                }
+                active.forEach { record -> watchDurableTask(record.submission.taskId) }
+            }
+        }
+    }
 
     fun start(request: DownloadWorkflowRequest) {
         launchWorkflow(
@@ -98,6 +139,10 @@ internal class DownloadViewModel(
     }
 
     fun startFromSource(request: DownloadSourceRequest) {
+        if (taskStore != null && downloadScheduler != null) {
+            startDurableSource(request)
+            return
+        }
         launchWorkflow(
             resolving = true,
             initialProgressMessage = "正在解析《" + request.song.title + "》的下载地址……",
@@ -106,6 +151,10 @@ internal class DownloadViewModel(
 
     /** Serial batch execution through the same selected provider, URL resolver and coordinator. */
     fun startBatch(items: List<DownloadBatchWorkItem>) {
+        if (taskStore != null && downloadScheduler != null) {
+            startDurableBatch(items)
+            return
+        }
         if (items.isEmpty() || activeJob?.isActive == true || _state.value.isResolvingUrl || _state.value.isDownloading) return
         _batchState.value = DownloadBatchUiState(isRunning = true, total = items.size)
 
@@ -234,6 +283,232 @@ internal class DownloadViewModel(
         job.start()
     }
 
+
+    private fun startDurableSource(request: DownloadSourceRequest) {
+        if (activeJob?.isActive == true || _state.value.isResolvingUrl || _state.value.isDownloading || _batchState.value.isRunning) return
+        _state.update { it.copy(isResolvingUrl = true, isDownloading = false, progressMessage = "正在加入后台下载队列……") }
+        val job = viewModelScope.launch {
+            var createdTaskId: String? = null
+            try {
+                val submission = createTaskSubmission(request, UUID.randomUUID().toString(), null)
+                val now = System.currentTimeMillis()
+                if (taskStore?.create(DownloadTaskRecord(submission, createdAtEpochMillis = now, updatedAtEpochMillis = now)) != true) {
+                    throw IllegalStateException("无法创建下载任务记录。")
+                }
+                createdTaskId = submission.taskId
+                downloadScheduler?.enqueue(submission) ?: throw IllegalStateException("后台下载调度器不可用。")
+                activeScheduledTaskId = submission.taskId
+                eventsChannel.trySend(DownloadEvent.TaskQueued(taskTitle(submission), false))
+                watchDurableTask(submission.taskId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                createdTaskId?.let { taskStore?.markFailed(it, DownloadTaskErrorCategory.UNKNOWN, System.currentTimeMillis()) }
+                _state.update { it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null) }
+                eventsChannel.trySend(DownloadEvent.ResolutionFailed(error))
+            } finally {
+                activeJob = null
+            }
+        }
+        activeJob = job
+    }
+
+    private fun startDurableBatch(items: List<DownloadBatchWorkItem>) {
+        if (items.isEmpty() || activeJob?.isActive == true || _state.value.isResolvingUrl || _state.value.isDownloading || _batchState.value.isRunning) return
+        val batchId = UUID.randomUUID().toString()
+        activeScheduledBatchId = batchId
+        _batchState.value = DownloadBatchUiState(isRunning = true, total = items.size)
+        val job = viewModelScope.launch {
+            val results = MutableList<DownloadBatchItemResult?>(items.size) { null }
+            val taskIndexes = linkedMapOf<String, Int>()
+            try {
+                for ((index, item) in items.withIndex()) {
+                    currentCoroutineContext().ensureActive()
+                    if (item.failedReason != null) {
+                        results[index] = DownloadBatchItemResult(item.title, DownloadBatchStatus.FAILED, item.failedReason)
+                        publishBatchProgress(items.size, results)
+                        continue
+                    }
+                    val request = item.request
+                    if (item.skippedReason != null || request == null) {
+                        results[index] = DownloadBatchItemResult(item.title, DownloadBatchStatus.SKIPPED, item.skippedReason ?: "没有唯一匹配的音源。")
+                        publishBatchProgress(items.size, results)
+                        continue
+                    }
+                    val submission = createTaskSubmission(request, UUID.randomUUID().toString(), batchId)
+                    val now = System.currentTimeMillis()
+                    if (taskStore?.create(DownloadTaskRecord(submission, createdAtEpochMillis = now, updatedAtEpochMillis = now)) != true) {
+                        results[index] = DownloadBatchItemResult(item.title, DownloadBatchStatus.FAILED, "无法创建持久下载任务。")
+                        publishBatchProgress(items.size, results)
+                        continue
+                    }
+                    try {
+                        downloadScheduler?.enqueue(submission) ?: throw IllegalStateException("后台下载调度器不可用。")
+                        taskIndexes[submission.taskId] = index
+                        results[index] = DownloadBatchItemResult(item.title, DownloadBatchStatus.QUEUED, "已加入后台队列。")
+                        eventsChannel.trySend(DownloadEvent.TaskQueued(item.title, true))
+                    } catch (error: Exception) {
+                        taskStore.markFailed(submission.taskId, DownloadTaskErrorCategory.UNKNOWN, System.currentTimeMillis())
+                        results[index] = DownloadBatchItemResult(item.title, DownloadBatchStatus.FAILED, error.message ?: "加入后台队列失败。")
+                    }
+                    publishBatchProgress(items.size, results)
+                }
+                observeDurableBatch(batchId, items, taskIndexes, results)
+            } catch (cancelled: CancellationException) {
+                results.indices.filter { results[it] == null || results[it]?.status == DownloadBatchStatus.QUEUED }
+                    .forEach { index -> results[index] = DownloadBatchItemResult(items[index].title, DownloadBatchStatus.CANCELED, "批量任务已取消。") }
+                publishBatchProgress(items.size, results, running = false)
+                throw cancelled
+            } finally {
+                activeJob = null
+            }
+        }
+        activeJob = job
+    }
+
+    private suspend fun observeDurableBatch(
+        batchId: String,
+        items: List<DownloadBatchWorkItem>,
+        taskIndexes: Map<String, Int>,
+        results: MutableList<DownloadBatchItemResult?>,
+    ) {
+        val store = taskStore ?: return
+        var finished = taskIndexes.isEmpty()
+        while (!finished) {
+            val records = store.observeTasks(batchId).first()
+            records.forEach { record ->
+                val index = taskIndexes[record.submission.taskId] ?: return@forEach
+                results[index] = DownloadBatchItemResult(
+                    title = items[index].title,
+                    status = when (record.stage) {
+                        DownloadTaskStage.COMPLETED -> DownloadBatchStatus.SUCCESS
+                        DownloadTaskStage.FAILED -> DownloadBatchStatus.FAILED
+                        DownloadTaskStage.CANCELLED -> DownloadBatchStatus.CANCELED
+                        DownloadTaskStage.QUEUED -> DownloadBatchStatus.QUEUED
+                        else -> DownloadBatchStatus.RUNNING
+                    },
+                    message = if (record.stage.isTerminal) taskTerminalMessage(record) else durableStageMessage(record),
+                )
+            }
+            publishBatchProgress(items.size, results)
+            finished = records.count { it.submission.taskId in taskIndexes } >= taskIndexes.size &&
+                records.filter { it.submission.taskId in taskIndexes }.all { it.stage.isTerminal }
+            if (!finished) kotlinx.coroutines.delay(500)
+        }
+        publishBatchProgress(items.size, results, running = false)
+        if (activeScheduledBatchId == batchId) activeScheduledBatchId = null
+    }
+
+    private fun publishBatchProgress(total: Int, results: List<DownloadBatchItemResult?>, running: Boolean = true) {
+        val completed = results.count { it != null && it.status !in setOf(DownloadBatchStatus.QUEUED, DownloadBatchStatus.RUNNING) }
+        _batchState.value = DownloadBatchUiState(
+            isRunning = running && completed < total,
+            total = total,
+            completed = completed,
+            results = results.filterNotNull(),
+        )
+    }
+
+    private fun watchDurableTask(taskId: String) {
+        val store = taskStore ?: return
+        if (durableWatchJobs[taskId]?.isActive == true) return
+        val job = viewModelScope.launch {
+            store.observeTask(taskId).filterNotNull().onEach { record ->
+                if (record.submission.batchId == null) _state.update {
+                    it.copy(
+                        isResolvingUrl = record.stage == DownloadTaskStage.QUEUED || record.stage == DownloadTaskStage.RESOLVING,
+                        isDownloading = !record.stage.isTerminal,
+                        progressMessage = if (record.stage.isTerminal) null else durableStageMessage(record),
+                    )
+                }
+            }.takeWhile { !it.stage.isTerminal }.collect { }
+            val record = store.get(taskId) ?: return@launch
+            val title = taskTitle(record.submission)
+            if (record.submission.batchId == null) {
+                _state.update { it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null) }
+                if (activeScheduledTaskId == taskId) activeScheduledTaskId = null
+            }
+            eventsChannel.trySend(DownloadEvent.TaskFinished(taskId, title, record.stage, record.errorCategory, record.submission.batchId != null))
+        }
+        durableWatchJobs[taskId] = job
+    }
+
+    private fun createTaskSubmission(request: DownloadSourceRequest, taskId: String, batchId: String?): DownloadTaskSubmission {
+        val isGd = request.song.platform.startsWith("gd:")
+        val providerId = if (isGd) MusicSourceConfig.BACKEND_GD_STUDIO else MusicSourceConfig.BACKEND_FLAC_SITE
+        val rawPlatform = if (isGd) request.song.platform.removePrefix("gd:") else request.song.platform
+        val track = request.track
+        val trackMetadata = track?.let {
+            DownloadTaskTrackMetadata(it.title, it.artists, it.album, it.id, it.coverUrl, it.durationMs)
+        }
+        val destination = request.destinationTreeUri?.let { DownloadTaskDestination.safTree(it.toString()) }
+            ?: DownloadTaskDestination.mediaStore()
+        return DownloadTaskSubmission(
+            taskId = taskId,
+            batchId = batchId,
+            source = DownloadTaskSourceReference(
+                providerId = providerId,
+                platformId = MusicSourceConfig.normalizePlatform(rawPlatform),
+                songId = request.song.id,
+                searchTitle = request.song.title,
+                searchArtist = request.song.artist,
+            ),
+            track = trackMetadata,
+            selectedQuality = request.selectedQuality,
+            namingFormat = request.namingFormat,
+            subfolderName = DownloadFolderResolver.resolve(request.folderRule, request.playlist, track),
+            writeAudioTags = request.writeAudioTags,
+            downloadLyrics = request.downloadLyrics,
+            saveWordByWordLyrics = request.saveWordByWordLyrics,
+            saveTranslatedLyrics = request.saveTranslatedLyrics,
+            saveRomanizationLyrics = request.saveRomanizationLyrics,
+            destination = destination,
+        )
+    }
+
+    private fun taskTitle(submission: DownloadTaskSubmission): String =
+        submission.track?.title?.ifBlank { null } ?: submission.source?.searchTitle ?: "下载任务"
+
+    private fun durableStageMessage(record: DownloadTaskRecord): String = when (record.stage) {
+        DownloadTaskStage.QUEUED -> "已加入后台下载队列：" + taskTitle(record.submission)
+        DownloadTaskStage.RESOLVING -> "正在重新解析音源：" + taskTitle(record.submission)
+        DownloadTaskStage.DOWNLOADING -> "正在后台下载：" + taskTitle(record.submission)
+        DownloadTaskStage.TAGGING -> "正在写入歌曲信息：" + taskTitle(record.submission)
+        DownloadTaskStage.PUBLISHING -> "正在保存歌曲：" + taskTitle(record.submission)
+        DownloadTaskStage.COMPLETED -> "后台下载完成：" + taskTitle(record.submission)
+        DownloadTaskStage.FAILED -> taskTerminalMessage(record)
+        DownloadTaskStage.CANCELLED -> "已取消：" + taskTitle(record.submission)
+    }
+
+    private fun taskTerminalMessage(record: DownloadTaskRecord): String = when (record.stage) {
+        DownloadTaskStage.COMPLETED -> "已保存：" + taskTitle(record.submission)
+        DownloadTaskStage.CANCELLED -> "已取消：" + taskTitle(record.submission)
+        else -> "后台下载失败：" + taskTitle(record.submission) + "（" +
+            (record.errorCategory ?: DownloadTaskErrorCategory.UNKNOWN) + "）"
+    }
+
+    private fun batchUiState(batchId: String, records: List<DownloadTaskRecord>): DownloadBatchUiState {
+        val batch = records.filter { it.submission.batchId == batchId }.sortedBy { it.createdAtEpochMillis }
+        return DownloadBatchUiState(
+            isRunning = batch.any { !it.stage.isTerminal },
+            total = batch.size,
+            completed = batch.count { it.stage.isTerminal },
+            results = batch.map { record ->
+                DownloadBatchItemResult(
+                    title = taskTitle(record.submission),
+                    status = when (record.stage) {
+                        DownloadTaskStage.COMPLETED -> DownloadBatchStatus.SUCCESS
+                        DownloadTaskStage.FAILED -> DownloadBatchStatus.FAILED
+                        DownloadTaskStage.CANCELLED -> DownloadBatchStatus.CANCELED
+                        DownloadTaskStage.QUEUED -> DownloadBatchStatus.QUEUED
+                        else -> DownloadBatchStatus.RUNNING
+                    },
+                    message = if (record.stage.isTerminal) taskTerminalMessage(record) else durableStageMessage(record),
+                )
+            },
+        )
+    }
+
     private suspend fun resolveSourceRequest(
         request: DownloadSourceRequest,
         emitSourceResolved: Boolean,
@@ -353,10 +628,32 @@ internal class DownloadViewModel(
 
     fun cancel() {
         activeJob?.cancel()
+        val batchId = activeScheduledBatchId
+        val taskId = activeScheduledTaskId
+        val store = taskStore
+        val scheduler = downloadScheduler
+        if (batchId != null && store != null && scheduler != null) {
+            viewModelScope.launch {
+                scheduler.cancelBatch(batchId)
+                store.observeTasks(batchId).first().filterNot { it.stage.isTerminal }.forEach {
+                    store.markCancelled(it.submission.taskId, System.currentTimeMillis())
+                }
+                _batchState.value = batchUiState(batchId, store.observeTasks(batchId).first())
+            }
+            activeScheduledBatchId = null
+        } else if (taskId != null && store != null && scheduler != null) {
+            viewModelScope.launch {
+                scheduler.cancel(taskId)
+                store.markCancelled(taskId, System.currentTimeMillis())
+            }
+            activeScheduledTaskId = null
+        }
     }
 
     override fun onCleared() {
         activeJob?.cancel()
+        durableWatchJobs.values.forEach { it.cancel() }
+        durableWatchJobs.clear()
         eventsChannel.close()
         super.onCleared()
     }
@@ -372,12 +669,14 @@ internal class DownloadViewModel(
 internal class DownloadViewModelFactory(
     private val workflow: DownloadWorkflow,
     private val downloadUrlRepository: DownloadUrlRepository,
+    private val taskStore: DownloadTaskStore? = null,
+    private val downloadScheduler: DownloadScheduler? = null,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (!modelClass.isAssignableFrom(DownloadViewModel::class.java)) {
             throw IllegalArgumentException("Unknown ViewModel class: " + modelClass.name)
         }
-        return DownloadViewModel(workflow, downloadUrlRepository) as T
+        return DownloadViewModel(workflow, downloadUrlRepository, taskStore = taskStore, downloadScheduler = downloadScheduler) as T
     }
 }

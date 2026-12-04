@@ -692,7 +692,23 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     LaunchedEffect(downloadViewModel) {
         downloadViewModel.events.collect { event ->
             when (event) {
+
                 is DownloadEvent.MetadataWarning -> captureError("获取封面或歌词", event.error)
+                is DownloadEvent.TaskQueued -> {
+                    status = if (event.isBatch) "已将《" + event.title + "》加入后台批量下载队列。" else "已将《" + event.title + "》加入后台下载队列；离开页面后仍会继续。"
+                    if (!event.isBatch) manualSourceSearchActive = false
+                }
+                is DownloadEvent.TaskFinished -> {
+                    status = when (event.stage) {
+                        DownloadTaskStage.COMPLETED -> "后台下载完成：" + event.title
+                        DownloadTaskStage.CANCELLED -> "后台下载已取消：" + event.title
+                        else -> "后台下载失败：" + event.title + "（" + (event.errorCategory ?: DownloadTaskErrorCategory.UNKNOWN) + "）"
+                    }
+                    if (!event.isBatch && event.stage == DownloadTaskStage.COMPLETED) {
+                        musicSearchViewModel.clearResults()
+                        selectedTrack = null
+                    }
+                }
                 is DownloadEvent.SourceResolved -> {
                     manualSourceSearchActive = false
                     if (event.usedGdStudio) status = "本次由 GD Studio 解析下载地址。"

@@ -1,0 +1,226 @@
+package com.wulinlee.musicmeta
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DownloadViewModelDurableQueueTest {
+    @Test
+    fun singleSourceIsQueuedUsingOnlyStableNonSecretReference() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+        val store = RecordingTaskStore()
+        val scheduler = RecordingDownloadScheduler()
+        val song = sampleSong().copy(sign = "one-time-signature", time = "one-time-time")
+        val request = sampleSourceRequest(song)
+        val viewModel = DownloadViewModel(
+            workflow = FakeWorkflow(),
+            taskStore = store,
+            downloadScheduler = scheduler,
+        )
+
+        viewModel.startFromSource(request)
+        runCurrent()
+
+        assertEquals(1, scheduler.submissions.size)
+        val submission = scheduler.submissions.single()
+        assertEquals(MusicSourceConfig.BACKEND_GD_STUDIO, submission.source?.providerId)
+        assertEquals("netease", submission.source?.platformId)
+        assertEquals(song.id, submission.source?.songId)
+        assertEquals(song.title, submission.source?.searchTitle)
+        val serialized = DownloadTaskJson.encode(submission)
+        assertFalse(serialized.contains("selected-cookie"))
+        assertFalse(serialized.contains("one-time-signature"))
+        assertFalse(serialized.contains("one-time-time"))
+        assertFalse(serialized.contains("https://"))
+        assertEquals(DownloadTaskStage.QUEUED, store.records.single().stage)
+        assertTrue(viewModel.state.value.isResolvingUrl || viewModel.state.value.isDownloading)
+        viewModel.cancel()
+        runCurrent()
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test
+    fun batchQueuesOnlyResolvableItemsAndRetainsSkippedAndFailedResults() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+        val store = RecordingTaskStore()
+        val scheduler = RecordingDownloadScheduler()
+        val viewModel = DownloadViewModel(
+            workflow = FakeWorkflow(),
+            taskStore = store,
+            downloadScheduler = scheduler,
+        )
+        val valid = sampleSourceRequest(sampleSong())
+        viewModel.startBatch(
+            listOf(
+                DownloadBatchWorkItem("可下载歌曲", request = valid),
+                DownloadBatchWorkItem("跳过歌曲", skippedReason = "未能唯一匹配。"),
+                DownloadBatchWorkItem("失败歌曲", failedReason = "搜索失败。"),
+            ),
+        )
+        runCurrent()
+
+        assertEquals(1, scheduler.submissions.size)
+        assertEquals(
+            listOf(DownloadBatchStatus.QUEUED, DownloadBatchStatus.SKIPPED, DownloadBatchStatus.FAILED),
+            viewModel.batchState.value.results.map { it.status },
+        )
+        assertEquals(3, viewModel.batchState.value.total)
+        viewModel.cancel()
+        runCurrent()
+        } finally { Dispatchers.resetMain() }
+    }
+
+    private fun sampleSong() = FlacSiteSong(
+        id = "candidate-123",
+        platform = "gd:netease",
+        title = "测试歌曲",
+        artist = "测试歌手",
+        album = "测试专辑",
+        sign = "",
+        time = "",
+        coverUrl = "",
+    )
+
+    private fun sampleSourceRequest(song: FlacSiteSong) = DownloadSourceRequest(
+        song = song,
+        cookie = "selected-cookie",
+        userAgent = "private-user-agent",
+        track = null,
+        namingFormat = "song_artist",
+        selectedQuality = "FLAC",
+        writeAudioTags = true,
+        downloadLyrics = true,
+        saveWordByWordLyrics = true,
+        saveTranslatedLyrics = false,
+        saveRomanizationLyrics = false,
+        folderRule = "none",
+        playlist = null,
+        destinationTreeUri = null,
+    )
+
+    private class FakeWorkflow : DownloadWorkflow {
+        override suspend fun execute(
+            request: DownloadWorkflowRequest,
+            onProgress: (String) -> Unit,
+            onMetadataError: (Exception) -> Unit,
+        ): DownloadWorkflowResult = error("Durable source requests must not execute in the ViewModel.")
+    }
+
+    private class RecordingDownloadScheduler : DownloadScheduler {
+        val submissions = mutableListOf<DownloadTaskSubmission>()
+        override suspend fun enqueue(submission: DownloadTaskSubmission): String {
+            submissions += submission
+            return submission.taskId
+        }
+        override suspend fun cancel(taskId: String) = Unit
+        override suspend fun cancelBatch(batchId: String): Int = 1
+    }
+
+    private class RecordingTaskStore : DownloadTaskStore {
+        val records = linkedMapOf<String, DownloadTaskRecord>()
+        private val taskFlows = linkedMapOf<String, MutableStateFlow<DownloadTaskRecord?>>()
+
+        override suspend fun create(record: DownloadTaskRecord): Boolean {
+            if (records.containsKey(record.submission.taskId)) return false
+            records[record.submission.taskId] = record
+            taskFlows[record.submission.taskId] = MutableStateFlow(record)
+            return true
+        }
+
+        override suspend fun get(taskId: String): DownloadTaskRecord? = records[taskId]
+        override fun observeTask(taskId: String): Flow<DownloadTaskRecord?> = taskFlows[taskId] ?: MutableStateFlow(null)
+        override fun observeTasks(batchId: String?): Flow<List<DownloadTaskRecord>> = flow {
+            while (true) {
+                emit(records.values.filter { batchId == null || it.submission.batchId == batchId })
+                delay(500)
+            }
+        }
+
+        override suspend fun transitionStage(
+            taskId: String,
+            expectedStage: DownloadTaskStage,
+            nextStage: DownloadTaskStage,
+            updatedAtEpochMillis: Long,
+        ): Boolean {
+            val record = records[taskId] ?: return false
+            if (record.stage != expectedStage || !expectedStage.canTransitionTo(nextStage)) return false
+            records[taskId] = record.copy(
+                stage = nextStage,
+                progressPercent = if (nextStage == DownloadTaskStage.COMPLETED) 100 else record.progressPercent,
+                updatedAtEpochMillis = updatedAtEpochMillis,
+            )
+            return true
+        }
+
+        override suspend fun updateProgress(
+            taskId: String,
+            expectedStage: DownloadTaskStage,
+            progressPercent: Int,
+            updatedAtEpochMillis: Long,
+        ): Boolean = false
+
+        override suspend fun savePrivateTemporaryPaths(
+            taskId: String,
+            incomingAudioPath: String?,
+            preparedAudioPath: String?,
+            updatedAtEpochMillis: Long,
+        ): Boolean = false
+
+        override suspend fun savePublicationReceipt(
+            taskId: String,
+            receipt: DownloadTaskPublicationReceipt?,
+            updatedAtEpochMillis: Long,
+        ): Boolean = false
+
+        override suspend fun recordRetry(
+            taskId: String,
+            category: DownloadTaskErrorCategory,
+            updatedAtEpochMillis: Long,
+        ): Int? = null
+
+        override suspend fun markFailed(
+            taskId: String,
+            category: DownloadTaskErrorCategory,
+            updatedAtEpochMillis: Long,
+        ): Boolean {
+            val record = records[taskId] ?: return false
+            val updated = record.copy(
+                stage = DownloadTaskStage.FAILED,
+                errorCategory = category,
+                updatedAtEpochMillis = updatedAtEpochMillis,
+            )
+            records[taskId] = updated
+            taskFlows[taskId]?.value = updated
+            return true
+        }
+
+        override suspend fun markCancelled(taskId: String, updatedAtEpochMillis: Long): Boolean {
+            val record = records[taskId] ?: return false
+            val updated = record.copy(
+                stage = DownloadTaskStage.CANCELLED,
+                errorCategory = DownloadTaskErrorCategory.USER_CANCELLED,
+                updatedAtEpochMillis = updatedAtEpochMillis,
+            )
+            records[taskId] = updated
+            taskFlows[taskId]?.value = updated
+            return true
+        }
+
+        override suspend fun pruneTerminalTasks(olderThanEpochMillis: Long): Int = 0
+    }
+}
