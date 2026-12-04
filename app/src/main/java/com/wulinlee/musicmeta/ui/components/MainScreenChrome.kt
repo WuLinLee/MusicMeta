@@ -2,6 +2,7 @@ package com.wulinlee.musicmeta.ui.components
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -132,9 +134,7 @@ internal fun MainScreenTopBar(
 }
 
 @Composable
-internal fun MainScreenBottomBar(
-    hasPlaylist: Boolean,
-    inputMode: String,
+internal fun MainScreenPaginationFooter(
     pageItemCount: Int,
     pageCount: Int,
     currentPage: Int,
@@ -142,178 +142,235 @@ internal fun MainScreenBottomBar(
     jumpPageInput: String,
     jumpFieldFocused: Boolean,
     busy: Boolean,
-    status: String,
     onPageRequest: (Int) -> Unit,
     onPageSizeChange: (Int) -> Unit,
     onJumpPageInputChange: (String) -> Unit,
     onJumpFieldFocusChange: (Boolean) -> Unit,
-    onJumpPageFromIme: () -> Unit,
-    onJumpPageFromButton: () -> Unit,
+    onJumpPage: () -> Unit,
     onBackToTop: () -> Unit,
 ) {
-    Surface(color = SurfaceColor, shadowElevation = 3.dp) {
-        Column(Modifier.fillMaxWidth()) {
-            if ((hasPlaylist || inputMode == "local") && pageItemCount > 0) {
-                if (pageCount > 1) {
-                    val footerPageNumbers = if (pageCount <= 7) {
-                        (1..pageCount).toList()
-                    } else {
-                        buildList {
-                            add(1)
-                            if (currentPage > 3) add(-1)
-                            val windowStart = if (currentPage <= 3) 2 else maxOf(2, currentPage - 1)
-                            val windowEnd = if (currentPage <= 3) 5 else minOf(pageCount - 1, currentPage + 2)
-                            for (number in windowStart..windowEnd) if (number !in this) add(number)
-                            if (currentPage < pageCount - 2) add(-1)
-                            if (pageCount !in this) add(pageCount)
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
-                        IconButton(
-                            onClick = { onPageRequest(currentPage - 1) },
-                            enabled = !busy && currentPage > 1,
-                            modifier = Modifier.size(28.dp).semantics { contentDescription = "上一页" },
-                        ) {
-                            PageArrowGlyph(pointsLeft = true, tint = if (!busy && currentPage > 1) Ink else SubInk)
-                        }
-                        Row(
-                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            footerPageNumbers.forEach { number ->
-                                if (number == -1) {
-                                    Text("…", color = SubInk, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 1.dp))
-                                } else {
-                                    TextButton(
-                                        onClick = { onPageRequest(number) },
-                                        enabled = !busy && number != currentPage,
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                    ) {
-                                        Text(
-                                            number.toString(),
-                                            color = if (number == currentPage) Accent else Ink,
-                                            fontWeight = if (number == currentPage) FontWeight.Bold else FontWeight.Normal,
-                                            fontSize = 10.sp,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        IconButton(
-                            onClick = { onPageRequest(currentPage + 1) },
-                            enabled = !busy && currentPage < pageCount,
-                            modifier = Modifier.size(28.dp).semantics { contentDescription = "下一页" },
-                        ) {
-                            PageArrowGlyph(pointsLeft = false, tint = if (!busy && currentPage < pageCount) Ink else SubInk)
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(1.dp),
-                ) {
-                    Text("每页", color = SubInk, fontSize = 9.sp)
-                    Text(
-                        currentPage.toString() + "/" + pageCount + "页",
-                        modifier = Modifier.padding(start = 3.dp, end = 2.dp),
-                        color = Accent,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    listOf(25, 50, 100).forEach { count ->
-                        TextButton(
-                            onClick = { onPageSizeChange(count) },
-                            enabled = !busy,
-                            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-                        ) {
-                            Text(
-                                count.toString(),
-                                color = if (pageSize == count) Accent else Ink,
-                                fontSize = 10.sp,
-                                fontWeight = if (pageSize == count) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        modifier = Modifier
-                            .width(48.dp)
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(PageBackground)
-                            .border(
-                                width = 1.dp,
-                                color = if (jumpFieldFocused) Accent else Hairline,
-                                shape = RoundedCornerShape(7.dp),
-                            )
-                            .padding(horizontal = 4.dp, vertical = 3.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BasicTextField(
-                            value = jumpPageInput,
-                            onValueChange = onJumpPageInputChange,
-                            modifier = Modifier.fillMaxWidth().onFocusChanged { onJumpFieldFocusChange(it.isFocused) },
-                            singleLine = true,
-                            textStyle = TextStyle(color = Ink, fontSize = 11.sp, textAlign = TextAlign.Center),
-                            cursorBrush = SolidColor(Accent),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { onJumpPageFromIme() }),
-                            enabled = !busy && pageCount > 1,
-                            decorationBox = { innerTextField ->
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (jumpPageInput.isEmpty()) Text("页", color = SubInk, fontSize = 9.sp)
-                                    innerTextField()
-                                }
-                            },
-                        )
-                    }
-                    IconButton(
-                        onClick = onJumpPageFromButton,
-                        enabled = !busy && pageCount > 1,
-                        modifier = Modifier.size(28.dp).semantics { contentDescription = "跳转到页码" },
-                    ) {
-                        EnterGlyph()
-                    }
-                    IconButton(
-                        onClick = onBackToTop,
-                        modifier = Modifier.size(28.dp).semantics { contentDescription = "回到顶部" },
-                    ) { HomeGlyph() }
-                }
-            }
-            if ((!hasPlaylist && inputMode != "local") || pageItemCount <= 0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(25.dp).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    IconButton(
-                        onClick = onBackToTop,
-                        modifier = Modifier.size(28.dp).semantics { contentDescription = "回到顶部" },
-                    ) { HomeGlyph() }
-                }
-            }
+    if (pageItemCount <= 0) return
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        color = SurfaceColor,
+        shape = RoundedCornerShape(18.dp),
+        tonalElevation = 1.dp,
+        shadowElevation = 1.dp,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             if (busy) {
                 LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                     color = Accent,
                     trackColor = SoftAccent,
                 )
             }
-            Text(
-                text = status,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 1.dp),
-                color = SubInk,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            if (pageCount > 1) {
+                val footerPageNumbers = if (pageCount <= 7) {
+                    (1..pageCount).toList()
+                } else {
+                    buildList {
+                        add(1)
+                        if (currentPage > 3) add(-1)
+                        val windowStart = if (currentPage <= 3) 2 else maxOf(2, currentPage - 1)
+                        val windowEnd = if (currentPage <= 3) 5 else minOf(pageCount - 1, currentPage + 2)
+                        for (number in windowStart..windowEnd) if (number !in this) add(number)
+                        if (currentPage < pageCount - 2) add(-1)
+                        if (pageCount !in this) add(pageCount)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(34.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    IconButton(
+                        onClick = { onPageRequest(currentPage - 1) },
+                        enabled = !busy && currentPage > 1,
+                        modifier = Modifier.size(30.dp).semantics { contentDescription = "上一页" },
+                    ) {
+                        PageArrowGlyph(pointsLeft = true, tint = if (!busy && currentPage > 1) Ink else SubInk)
+                    }
+                    Row(
+                        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        footerPageNumbers.forEach { number ->
+                            if (number == -1) {
+                                Text("…", color = SubInk, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 2.dp))
+                            } else {
+                                TextButton(
+                                    onClick = { onPageRequest(number) },
+                                    enabled = !busy && number != currentPage,
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                ) {
+                                    Text(
+                                        number.toString(),
+                                        color = if (number == currentPage) Accent else Ink,
+                                        fontWeight = if (number == currentPage) FontWeight.Bold else FontWeight.Normal,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    IconButton(
+                        onClick = { onPageRequest(currentPage + 1) },
+                        enabled = !busy && currentPage < pageCount,
+                        modifier = Modifier.size(30.dp).semantics { contentDescription = "下一页" },
+                    ) {
+                        PageArrowGlyph(pointsLeft = false, tint = if (!busy && currentPage < pageCount) Ink else SubInk)
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().height(34.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    "$currentPage/$pageCount 页",
+                    color = Accent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("每页", color = SubInk, fontSize = 10.sp)
+                listOf(25, 50, 100).forEach { count ->
+                    TextButton(
+                        onClick = { onPageSizeChange(count) },
+                        enabled = !busy,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            count.toString(),
+                            color = if (pageSize == count) Accent else Ink,
+                            fontSize = 10.sp,
+                            fontWeight = if (pageSize == count) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .width(48.dp)
+                        .height(28.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(PageBackground)
+                        .border(
+                            width = 1.dp,
+                            color = if (jumpFieldFocused) Accent else Hairline,
+                            shape = RoundedCornerShape(9.dp),
+                        )
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicTextField(
+                        value = jumpPageInput,
+                        onValueChange = onJumpPageInputChange,
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { onJumpFieldFocusChange(it.isFocused) },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Ink, fontSize = 11.sp, textAlign = TextAlign.Center),
+                        cursorBrush = SolidColor(Accent),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = onJumpPage),
+                        enabled = !busy && pageCount > 1,
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.Center) {
+                                if (jumpPageInput.isEmpty()) Text("页", color = SubInk, fontSize = 9.sp)
+                                innerTextField()
+                            }
+                        },
+                    )
+                }
+                IconButton(
+                    onClick = onJumpPage,
+                    enabled = !busy && pageCount > 1,
+                    modifier = Modifier.size(30.dp).semantics { contentDescription = "跳转到页码" },
+                ) { EnterGlyph() }
+                IconButton(
+                    onClick = onBackToTop,
+                    modifier = Modifier.size(30.dp).semantics { contentDescription = "回到顶部" },
+                ) { HomeGlyph() }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CompactMainNavigationBar(
+    currentTab: String,
+    onNavigate: (String) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+        color = SurfaceColor,
+        shadowElevation = 2.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 10.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompactNavigationItem(
+                selected = currentTab == "playlist",
+                label = "歌单",
+                glyph = "♫",
+                onClick = { onNavigate("playlist") },
+                modifier = Modifier.weight(1f),
+            )
+            CompactNavigationItem(
+                selected = currentTab == "local",
+                label = "本地",
+                glyph = "♪",
+                onClick = { onNavigate("local") },
+                modifier = Modifier.weight(1f),
+            )
+            CompactNavigationItem(
+                selected = currentTab == "settings",
+                label = "设置",
+                glyph = "⚙",
+                onClick = { onNavigate("settings") },
+                modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+@Composable
+private fun CompactNavigationItem(
+    selected: Boolean,
+    label: String,
+    glyph: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) SoftAccent else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            glyph,
+            color = if (selected) Accent else SubInk,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label,
+            color = if (selected) Accent else SubInk,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        )
     }
 }
