@@ -19,17 +19,25 @@ Phase 3 的目标是让内置音源通过清晰的 Kotlin 能力契约与精确�
 | 1. Provider 合约 | [#71](https://github.com/WuLinLee/MusicMeta/pull/71) / refactor/phase-3-provider-contract | b9cfc66730c6d29ec874cd52d6dcc43b25af3bdb | [Run #1027 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47264973733) | 能力接口、描述符、精确注册表、Cookie 和请求字符串脱敏；零运行时改动 |
 | 2. 内置 Provider 适配器 | [#72](https://github.com/WuLinLee/MusicMeta/pull/72) / refactor/phase-3-builtin-adapters | 99f027c72fcc09ef37f3bb0dc56a6b668f6d94d5 | [Run #1030 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47278343455) | GD Studio / hi.cn typed adapters、ProviderRegistry 路由、兼容门面、适配器测试 |
 | 3. 声明式 JSON 安全门 | [#73](https://github.com/WuLinLee/MusicMeta/pull/73) / refactor/phase-3-declarative-rules | 474ca4f62887e5a7c0c1567df540bbf92f586727 | 待补最终 HEAD 对应的 Actions 结果 | ECDSA 签名、精确 schema、HTTPS host allowlist、参数/响应白名单、revision 防回滚 |
-| 4. 设置与文档收尾 | [#74](https://github.com/WuLinLee/MusicMeta/pull/74) / docs/phase-3-closeout | 待补 | 待补最终 HEAD 对应的 Actions 结果 | 设置页只读能力说明、真机回归清单、项目文档和阶段快照 |
+| 4. 设置与文档收尾 | [#74](https://github.com/WuLinLee/MusicMeta/pull/74) / docs/phase-3-closeout | 实施提交 18273ab9891728fc2a1b93f97300860a0497901c | [Run #1038 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47279496586) | 设置页只读能力说明、真机回归清单、项目文档和阶段快照 |
 
 PR #71 的 Artifacts：
 - [MusicMeta-v1.72-debug](https://github.com/WuLinLee/MusicMeta/actions/runs/47264973733/artifacts/15807479942)（13,449,887 bytes）。
 - [MusicMeta-v1.72 Release-build artifact](https://github.com/WuLinLee/MusicMeta/actions/runs/47264973733/artifacts/15807559663)（11,122,458 bytes；不是正式 Release）。
 
+PR #73 的 Artifacts：
+- [MusicMeta-v1.72-debug](https://github.com/WuLinLee/MusicMeta/actions/runs/47279294137/artifacts/15814368928)（13,470,048 bytes）。
+- [MusicMeta-v1.72 Release-build artifact](https://github.com/WuLinLee/MusicMeta/actions/runs/47279294137/artifacts/15814314156)（11,138,577 bytes；不是正式 Release）。
+
+PR #74 实施提交的 Artifacts：
+- [MusicMeta-v1.72-debug](https://github.com/WuLinLee/MusicMeta/actions/runs/47279496586/artifacts/15815335711)（13,473,904 bytes）。
+- [MusicMeta-v1.72 Release-build artifact](https://github.com/WuLinLee/MusicMeta/actions/runs/47279496586/artifacts/15814437213)（11,142,099 bytes；不是正式 Release）。
+
 PR #72 的 Artifacts：
 - [MusicMeta-v1.72-debug](https://github.com/WuLinLee/MusicMeta/actions/runs/47278343455/artifacts/15814153176)（13,453,025 bytes）。
 - [MusicMeta-v1.72 Release-build artifact](https://github.com/WuLinLee/MusicMeta/actions/runs/47278343455/artifacts/15814407796)（11,123,324 bytes；不是正式 Release）。
 
-两组工件在检查时均显示未过期。最终下载期限以 Actions Artifact 页面为准。工作流发布步骤对这些非 main 分支均跳过，没有发布正式版。
+两组工件在检查时均显示未过期。最终下载期限以 Actions Artifact 页面为准。PR #73 / #74 的上述工件也均显示未过期，预期保留至 2027-01-03 UTC。工作流发布步骤对这些非 main 分支均跳过，没有发布正式版。
 
 ## Phase 3 已建立的架构
 
@@ -78,7 +86,7 @@ PR #72 的 Artifacts：
 
 ## 不属于本阶段的事项
 
-- PR #71–#74 不合并、不关闭，分支不删除。
+- PR #71–#74 不合并、不关闭，分支不删除。PR #73 的最终测试提交和 PR #74 当前实施提交均已有对应 PR Actions Success；收尾文档快照提交仍须以其自身最终 HEAD 的 CI 结果为准。
 - 不创建正式 Release，不覆盖现有 v1.72 Release。
 - 不改 versionName / versionCode、包名、签名配置或发布策略。
 - 不启用远程源、不配置生产信任根、不允许远程执行。

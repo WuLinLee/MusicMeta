@@ -248,8 +248,10 @@ Phase 3 的四个堆叠 PR 分别推进契约、内置适配器、声明式 JSON
 |---|---|---|---|---|
 | Provider 合约 | [#71](https://github.com/WuLinLee/MusicMeta/pull/71) / refactor/phase-3-provider-contract | b9cfc66730c6d29ec874cd52d6dcc43b25af3bdb | [Run #1027 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47264973733) | 能力接口、静态描述符、精确注册表和脱敏测试 |
 | 内置适配器 | [#72](https://github.com/WuLinLee/MusicMeta/pull/72) / refactor/phase-3-builtin-adapters | 99f027c72fcc09ef37f3bb0dc56a6b668f6d94d5 | [Run #1030 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47278343455) | GD Studio / hi.cn 适配器，旧网络实现兼容迁移 |
-| 声明式规则 | [#73](https://github.com/WuLinLee/MusicMeta/pull/73) / refactor/phase-3-declarative-rules | 474ca4f62887e5a7c0c1567df540bbf92f586727 | 待补最终 HEAD / Actions | ECDSA 签名、严格 JSON、HTTPS host allowlist、隐私与 revision 防回滚 |
-| 设置与收尾 | [#74](https://github.com/WuLinLee/MusicMeta/pull/74) / docs/phase-3-closeout | 待补 | 待补最终 HEAD / Actions | 只读展示内置能力、文档和真机回归清单 |
+| 声明式规则 | [#73](https://github.com/WuLinLee/MusicMeta/pull/73) / refactor/phase-3-declarative-rules | 474ca4f62887e5a7c0c1567df540bbf92f586727 | [Run #1037 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47279294137) | ECDSA 签名、严格 JSON、HTTPS host allowlist、隐私与 revision 防回滚 |
+| 设置与收尾 | [#74](https://github.com/WuLinLee/MusicMeta/pull/74) / docs/phase-3-closeout | 实施提交 18273ab9891728fc2a1b93f97300860a0497901c | [Run #1038 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47279496586) | 只读展示内置能力、文档和真机回归清单 |
+
+PR #73 的 Debug / Release-build 工件见 [Run #1037](https://github.com/WuLinLee/MusicMeta/actions/runs/47279294137)；PR #74 实施提交的工件见 [Run #1038](https://github.com/WuLinLee/MusicMeta/actions/runs/47279496586)。这些均为 Actions 构建工件，不是正式 Release。
 
 ### 当前运行与授权边界
 
