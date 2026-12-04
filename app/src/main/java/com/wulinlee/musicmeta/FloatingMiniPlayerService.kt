@@ -514,6 +514,7 @@ class FloatingMiniPlayerService : LifecycleService() {
     private var isPlaying by mutableStateOf(false)
     private var isLoading by mutableStateOf(false)
     private var expanded by mutableStateOf(false)
+    private var sideControlsVisible by mutableStateOf(true)
     // Keep expanded bounds during the exit animation, then shrink to the side keys only.
     private var lyricsPanelWindowMounted = false
     private var lyricsPanelOnRight by mutableStateOf(false)
@@ -871,13 +872,16 @@ class FloatingMiniPlayerService : LifecycleService() {
                 OverlaySideTrackControls(
                     onPrevious = { sendCommand(this@FloatingMiniPlayerService, COMMAND_PREVIOUS) },
                     onNext = { sendCommand(this@FloatingMiniPlayerService, COMMAND_NEXT) },
+                    expanded = expanded,
+                    sideControlsVisible = sideControlsVisible,
+                    onToggleSideControls = { sideControlsVisible = !sideControlsVisible },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
         val params = createLayoutParams(
             dp(sideControlsWidthDp),
-            dp(64),
+            dp(if (expanded) 64 else 90),
             sideControlsWindowX(),
             coverY,
         )
@@ -979,7 +983,7 @@ class FloatingMiniPlayerService : LifecycleService() {
             val nextX = sideControlsWindowX()
             val nextY = coverY
             val nextWidth = dp(sideControlsWidthDp)
-            val nextHeight = dp(64)
+            val nextHeight = dp(if (expanded) 64 else 90)
             if (params.x != nextX || params.y != nextY ||
                 params.width != nextWidth || params.height != nextHeight
             ) {
@@ -1327,6 +1331,9 @@ private fun OverlayLyricsUi(
 private fun OverlaySideTrackControls(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    expanded: Boolean,
+    sideControlsVisible: Boolean,
+    onToggleSideControls: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val arrowColor = Color(0xFF9FF0C9)
@@ -1335,75 +1342,90 @@ private fun OverlaySideTrackControls(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Box(
-            modifier = Modifier.fillMaxWidth().height(31.dp)
-                .clickable { onPrevious() }
-                .semantics { contentDescription = "上一首" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.size(18.dp)) {
-                val stroke = 1.7.dp.toPx()
-                val centerX = size.width / 2f
-                val top = 1.75.dp.toPx()
-                val bottom = size.height - 1.75.dp.toPx()
-                val headDepth = 5.5.dp.toPx()
-                drawLine(
-                    arrowColor,
-                    Offset(centerX, bottom),
-                    Offset(centerX, top + headDepth),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    arrowColor,
-                    Offset(centerX, top),
-                    Offset(centerX - headDepth, top + headDepth),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    arrowColor,
-                    Offset(centerX, top),
-                    Offset(centerX + headDepth, top + headDepth),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
+        if (sideControlsVisible) {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(31.dp)
+                    .clickable { onPrevious() }
+                    .semantics { contentDescription = "上一首" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(Modifier.size(18.dp)) {
+                    val stroke = 1.7.dp.toPx()
+                    val centerX = size.width / 2f
+                    val top = 1.75.dp.toPx()
+                    val bottom = size.height - 1.75.dp.toPx()
+                    val headDepth = 5.5.dp.toPx()
+                    drawLine(
+                        arrowColor,
+                        Offset(centerX, bottom),
+                        Offset(centerX, top + headDepth),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        arrowColor,
+                        Offset(centerX, top),
+                        Offset(centerX - headDepth, top + headDepth),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        arrowColor,
+                        Offset(centerX, top),
+                        Offset(centerX + headDepth, top + headDepth),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
             }
+            Box(
+                modifier = Modifier.fillMaxWidth().height(31.dp)
+                    .clickable { onNext() }
+                    .semantics { contentDescription = "下一首" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(Modifier.size(18.dp)) {
+                    val stroke = 1.7.dp.toPx()
+                    val centerX = size.width / 2f
+                    val top = 1.75.dp.toPx()
+                    val bottom = size.height - 1.75.dp.toPx()
+                    val headDepth = 5.5.dp.toPx()
+                    drawLine(
+                        arrowColor,
+                        Offset(centerX, top),
+                        Offset(centerX, bottom - headDepth),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        arrowColor,
+                        Offset(centerX, bottom),
+                        Offset(centerX - headDepth, bottom - headDepth),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        arrowColor,
+                        Offset(centerX, bottom),
+                        Offset(centerX + headDepth, bottom - headDepth),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        } else {
+            // Keep the two original hit targets reserved so hiding the glyphs does not move
+            // the cover, lyrics, mirrored side column, or any gesture / placement geometry.
+            Spacer(Modifier.height(64.dp))
         }
-        Box(
-            modifier = Modifier.fillMaxWidth().height(31.dp)
-                .clickable { onNext() }
-                .semantics { contentDescription = "下一首" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.size(18.dp)) {
-                val stroke = 1.7.dp.toPx()
-                val centerX = size.width / 2f
-                val top = 1.75.dp.toPx()
-                val bottom = size.height - 1.75.dp.toPx()
-                val headDepth = 5.5.dp.toPx()
-                drawLine(
-                    arrowColor,
-                    Offset(centerX, top),
-                    Offset(centerX, bottom - headDepth),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    arrowColor,
-                    Offset(centerX, bottom),
-                    Offset(centerX - headDepth, bottom - headDepth),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    arrowColor,
-                    Offset(centerX, bottom),
-                    Offset(centerX + headDepth, bottom - headDepth),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-            }
+        if (!expanded) {
+            // Deliberately blank: a transparent tap target directly below the down arrow.
+            Box(
+                modifier = Modifier.fillMaxWidth()
+                    .height(24.dp)
+                    .background(Color.Transparent)
+                    .clickable(onClick = onToggleSideControls),
+            )
         }
     }
 }
