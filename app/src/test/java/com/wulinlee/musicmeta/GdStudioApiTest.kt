@@ -757,4 +757,31 @@ class GdStudioApiTest {
     }
 
 
+
+    @Test
+    fun previewResolutionRetryAllowsOnlyTransientTransportAndFiveHundredErrors() {
+        assertTrue(
+            GdStudioApiClient.isTransientPreviewResolutionFailure(
+                IOException("GD Studio 公开接口暂时不可用（HTTP 503）"),
+            ),
+        )
+        assertTrue(
+            GdStudioApiClient.isTransientPreviewResolutionFailure(
+                SocketTimeoutException("read timeout"),
+            ),
+        )
+        assertFalse(
+            GdStudioApiClient.isTransientPreviewResolutionFailure(IOException("HTTP 401 Invalid request")),
+        )
+        assertFalse(
+            GdStudioApiClient.isTransientPreviewResolutionFailure(IOException("HTTP 429 Too Many Requests")),
+        )
+        assertFalse(
+            GdStudioApiClient.isTransientPreviewResolutionFailure(IOException("HTTP 468 Policy")),
+        )
+        assertFalse(
+            GdStudioApiClient.isTransientPreviewResolutionFailure(IOException("Song not found")),
+        )
+    }
+
 }
