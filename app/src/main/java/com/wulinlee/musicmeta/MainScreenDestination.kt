@@ -1228,11 +1228,16 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                 ) throw error
                                 retryAttempt++
                                 previewResolveRetryAttemptedSongKey = songKey
+                                downloadUrlRepository.invalidateDownloadUrl(
+                                    song,
+                                    PREVIEW_AUDIO_FORMAT,
+                                    PREVIEW_AUDIO_BITRATE,
+                                )
                                 status = "试听地址暂时不可用，650ms 后在当前音源重试一次……"
                                 delay(650)
                             }
                         }
-                        resolved
+                        resolved ?: throw IOException("当前音源未能返回可用试听地址。")
                     }
                     if (playbackGeneration != previewPlaybackGeneration ||
                         previewSong?.let(sourceSongKey) != songKey
@@ -2082,6 +2087,13 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 isPreviewPlaying = false
                 isPreviewLoading = false
                 if (snapshot.retryRecommended && previewUrlRetryAttemptedSongKey != activeKey) {
+                    RecentOperationTrace.record(
+                        RecentOperationTrace.start(),
+                        if (activeSong.platform == "local") "本地文件" else if (activeSong.platform.startsWith("gd:")) "GD Studio" else "hi.cn",
+                        if (activeSong.platform == "local") "local" else activeSong.platform.removePrefix("gd:"),
+                        "试听", "Media3", "播放失败",
+                        if (activeSong.platform == "local") "本地文件" else "在线试听流",
+                    )
                     previewUrlRetryAttemptedSongKey = activeKey
                     status = "试听流读取失败，正在刷新直链并自动重试一次……"
                     playbackScope.launch {
