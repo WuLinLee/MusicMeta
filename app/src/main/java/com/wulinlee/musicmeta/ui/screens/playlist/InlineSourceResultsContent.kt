@@ -201,7 +201,7 @@ internal fun InlineSourceResultsContent(
                                 }
                                 SourceCoverImage(
                                     song = song,
-                                    size = 46.dp,
+                                    size = 42.dp,
                                     coverResolver = coverResolver,
                                 )
                                 Column(
@@ -239,7 +239,7 @@ internal fun InlineSourceResultsContent(
                                     IconButton(
                                         onClick = { onPlay(song) },
                                         enabled = !isPreviewLoading && !isResolvingUrl && !isDownloading,
-                                        modifier = Modifier.size(32.dp).semantics {
+                                        modifier = Modifier.size(28.dp).semantics {
                                             contentDescription = "播放音源"
                                         },
                                     ) {
@@ -250,24 +250,25 @@ internal fun InlineSourceResultsContent(
                                     }
                                     IconButton(
                                         onClick = { onCopy(song) },
-                                        modifier = Modifier.size(30.dp).semantics {
+                                        modifier = Modifier.size(28.dp).semantics {
                                             contentDescription = "复制歌曲名和艺人"
                                         },
-                                    ) { CopyGlyph() }
-                                    Button(
+                                    ) {
+                                        Icon(painterResource(R.drawable.lucide_copy), contentDescription = null, tint = SubInk, modifier = Modifier.size(16.dp))
+                                    }
+                                    IconButton(
                                         onClick = { onDownload(song) },
                                         enabled = !isResolvingUrl && !isDownloading,
-                                        shape = RoundedCornerShape(12.dp),
-                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.size(28.dp).semantics { contentDescription = "下载音源" },
                                     ) {
                                         if (isResolvingUrl) {
                                             CircularProgressIndicator(
                                                 modifier = Modifier.size(14.dp),
                                                 strokeWidth = 2.dp,
-                                                color = Color.White,
+                                                color = Accent,
                                             )
                                         } else {
-                                            Text("下载", fontSize = 12.sp)
+                                            Icon(painterResource(R.drawable.lucide_download), contentDescription = null, tint = Accent, modifier = Modifier.size(17.dp))
                                         }
                                     }
                                 }               }
