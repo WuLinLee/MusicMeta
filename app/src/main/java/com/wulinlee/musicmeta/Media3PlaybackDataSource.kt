@@ -19,7 +19,10 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.URI
+import java.net.ConnectException
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
@@ -193,7 +196,7 @@ internal data class Media3PlaybackFailure(
     fun safeSummary(): String = when (kind) {
         Media3PlaybackFailureKind.HTTP_FORBIDDEN -> "HTTP 403：试听地址被拒绝"
         Media3PlaybackFailureKind.HTTP_NOT_FOUND -> "HTTP 404：试听地址不存在或已失效"
-        Media3PlaybackFailureKind.HTTP_UNAVAILABLE -> "HTTP 503：远端服务暂不可用"
+        Media3PlaybackFailureKind.HTTP_UNAVAILABLE -> "HTTP ${httpStatus ?: 503}：远端服务暂不可用"
         Media3PlaybackFailureKind.NON_AUDIO_RESPONSE -> "远端返回非音频内容（${contentType.orEmpty()}）"
         Media3PlaybackFailureKind.NETWORK -> "网络连接或流读取失败"
         Media3PlaybackFailureKind.DECODER -> "音频格式或解码器不支持"
