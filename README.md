@@ -29,6 +29,23 @@ MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 A
 
 Phase 3 已建立 Provider 能力契约、GD Studio / hi.cn 内置适配器和签名声明式 JSON 校验边界；这些改动仍位于开放的堆叠 PR #71–#74，没有合并进当前 main（1.72），也不包含在现有 v1.73 正式 Release 中；v1.73 来自 Phase 1A 备份分支，不是 Phase 2 / Phase 3 集成结果。远程音源规则默认关闭，当前未配置生产签名公钥或远程主机白名单。各 PR 的精确 HEAD、Actions、Artifacts 与未完成真机项目见 [Phase 3 收尾记录](docs/refactor/phase-3-closeout.md) 和 [真机回归清单](docs/refactor/phase-3-device-regression-checklist.md)。
 
+### Phase 4 后台下载任务（代码与 CI 已完成，真机待验收）
+
+Phase 4 的四个堆叠 PR #75–#78 已完成实现并通过各自精确提交的 GitHub Actions；截至 2026-12-04，它们仍保持 Open / 未合并，改动尚未进入 `main`。当前 `main` 仍为 MusicMeta 1.72 / `versionCode = 76`，Phase 4 分支构建不是正式 Release。
+
+| 步骤 | PR / 分支 | 最终 HEAD | Actions |
+|---|---|---|---|
+| 任务架构与契约 | [#75](https://github.com/WuLinLee/MusicMeta/pull/75) / `refactor/phase-4-download-architecture` | `2ddcafb0db96826044f3499af37634009ae32f98` | [Run #1044 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47305608798) |
+| SQLite / WorkManager Worker | [#76](https://github.com/WuLinLee/MusicMeta/pull/76) / `refactor/phase-4-background-worker` | `3951149782ba4a424cabb398d24f862280aa2b24` | [Run #1047 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47317763843) |
+| 单曲 / 批量队列接入 | [#77](https://github.com/WuLinLee/MusicMeta/pull/77) / `refactor/phase-4-download-ui` | `70b979e6f916b80c6fe54da33c024822541d4725` | [Run #1063 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47321123946) |
+| 发布恢复 / 临时文件清理 | [#78](https://github.com/WuLinLee/MusicMeta/pull/78) / `refactor/phase-4-download-hardening` | `8ad481ec1614c81712920c172a3d0b756dace544` | [Run #1067 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47323176351) |
+
+实现包括 SQLite 持久任务记录、taskId-only WorkRequest Data、WorkManager 串行批量链、同 Provider / 平台重新解析、状态恢复、取消与退避重试，以及 MediaStore / SAF 暂存回执和崩溃恢复。清理任务只处理应用私有 `incoming-audio` 根目录内超过 24 小时且无活动引用的普通文件，终态任务记录保留 30 天。
+
+边界仍需明确：网站 WebView 任意直链没有稳定且非敏感的 resolver ID，继续使用旧前台流程；不把 URL、Cookie、Referer、User-Agent、签名或 Token 持久化。SAF Provider 不支持重命名时 fail closed，不创建第二份可见文件。
+
+PR #78 的 Debug 构建工件：[MusicMeta-v1.72-debug（14,066,211 bytes）](https://github.com/WuLinLee/MusicMeta/actions/runs/47323176351/artifacts/15834672016)。同一 Run 的 Release 构建工件只是 CI 工件，不是正式发布。设备验收仍未完成，逐项清单见 [Phase 4 真机回归验收清单](docs/refactor/phase-4-device-regression-checklist.md)。
+
 ### 悬浮播放器历史演进（v1.42–v1.55）
 
 v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景不透明度统一调整为 70%，保留半透明效果。v1.52 修复应用内备用播放器歌词栏垂直偏移：歌词卡片改为相对播放器组顶部定位，保持与封面顶部对齐；v1.47 在保留薄荷绿歌词颜色（#9FF0C9）的前提下，提高复杂背景上的可读性。默认歌词字号调整为 17.28sp，歌词栏高度调整为 70dp。v1.46 的无权限备用播放器拖动、歌单归属上一首 / 下一首导航，以及 v1.45 的五秒彻底关闭与画圈定位行为继续保留；v1.44 引入时间轴歌词与本地内嵌双语歌词保守解析；v1.43 将侧键与歌词卡片拆成独立窗口，修复展开 / 收起时的布局闪烁；v1.42 修复收起歌词后透明窗口遮挡后方触摸的问题。具体当前行为以本 README 的“悬浮迷你播放器”章节和当前源码为准。
@@ -50,6 +67,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 - [重构路线与基线](docs/refactor/README.md)
 - [Phase 3 Provider 插件化收尾](docs/refactor/phase-3-closeout.md)
 - [Phase 3 Provider 真机回归清单](docs/refactor/phase-3-device-regression-checklist.md)
+- [Phase 4 后台下载真机回归验收清单](docs/refactor/phase-4-device-regression-checklist.md)
 - [Phase 2 真机回归验收清单](docs/refactor/phase-2-device-regression-checklist.md)
 - [分支管理与分支清单](docs/BRANCHES.md)
 - [数据源与使用边界](#数据源与使用边界)
