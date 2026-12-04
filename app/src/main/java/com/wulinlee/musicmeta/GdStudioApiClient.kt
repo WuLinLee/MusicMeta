@@ -350,14 +350,12 @@ internal object GdStudioApiClient {
         Regex("""HTTP 5\d{2}""", RegexOption.IGNORE_CASE)
             .containsMatchIn(error.message.orEmpty())
 
-    /** Describe HTTP and transport failures without copying untrusted exception messages. */
-
     /** One retry is allowed only for transport failures or HTTP 5xx; never retry denial / rate limits. */
     internal fun isTransientPreviewResolutionFailure(error: IOException): Boolean {
         if (isRequestCancellation(error) || isRateLimitError(error) || isSignatureRejection(error)) return false
         val causes = generateSequence(error as Throwable?) { it.cause }.take(12).toList()
         val message = causes.mapNotNull { it.message }.joinToString(" ")
-        val status = Regex("""(?i)\\bHTTP\\s+(\\d{3})\\b""").find(message)
+        val status = Regex("""(?i)\bHTTP\s+(\d{3})\b""").find(message)
             ?.groupValues?.getOrNull(1)?.toIntOrNull()
         if (status != null) return status in 500..599
         return causes.any {
