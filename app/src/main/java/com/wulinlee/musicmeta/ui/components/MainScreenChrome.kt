@@ -73,7 +73,6 @@ internal fun MainScreenTopBar(
     onCopyErrorReport: () -> Unit,
     onOpenDownloadSiteSession: () -> Unit,
     onToggleFloatingOverlay: () -> Unit,
-    onOpenDownloadSettings: () -> Unit,
 ) {
     CenterAlignedTopAppBar(
         navigationIcon = {
@@ -120,11 +119,6 @@ internal fun MainScreenTopBar(
                     contentDescription = if (floatingOverlayEnabled) "关闭跨应用悬浮窗" else "开启跨应用悬浮窗"
                 },
             ) { FloatingWindowGlyph(enabled = floatingOverlayEnabled) }
-            IconButton(
-                onClick = onOpenDownloadSettings,
-                enabled = !busy,
-                modifier = Modifier.size(38.dp).semantics { contentDescription = "设置与维护" },
-            ) { SettingsGlyph() }
         },
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
             containerColor = PageBackground,
