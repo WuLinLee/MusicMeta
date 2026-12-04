@@ -1129,8 +1129,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         val songKey = sourceSongKey(song)
         if (previewUrlRetryAttemptedSongKey != songKey) {
             previewUrlRetryAttemptedSongKey = null
-        }
-        if (previewResolveRetryAttemptedSongKey != songKey) {
+            // A newly initiated play gets a fresh one-shot retry budget. A retry of the
+            // currently failing stream keeps its budget because the key is still marked.
             previewResolveRetryAttemptedSongKey = null
         }
         val historyRestore = pendingHistoryRestore?.takeIf { it.mediaId == songKey }
@@ -1348,6 +1348,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         isPreviewLyricsLoading = false
                         if (pendingPreviewTrace?.mediaId == songKey) pendingPreviewTrace = null
                         if (pendingHistoryRestore?.mediaId == songKey) pendingHistoryRestore = null
+                        if (skipHistoryPushForMediaId == songKey) skipHistoryPushForMediaId = null
                         RecentOperationTrace.record(
                             playbackTraceStartedAt, traceService, tracePlatform,
                             "试听", "Media3", "播放失败", traceSourceType,
@@ -2024,6 +2025,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
 
             if (snapshot.isPlaying && lastStartedMediaId != activeKey) {
                 lastStartedMediaId = activeKey
+                if (previewUrlRetryAttemptedSongKey == activeKey) previewUrlRetryAttemptedSongKey = null
+                if (previewResolveRetryAttemptedSongKey == activeKey) previewResolveRetryAttemptedSongKey = null
                 val currentHistoryEntry = PreviewPlaybackHistoryEntry(
                     mediaId = activeKey,
                     song = activeSong,
