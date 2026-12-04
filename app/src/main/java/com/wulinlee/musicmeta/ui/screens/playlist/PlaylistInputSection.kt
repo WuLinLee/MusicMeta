@@ -164,8 +164,9 @@ private fun PlaylistModeInputContent(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(
             modifier = Modifier.padding(15.dp),
@@ -204,7 +205,7 @@ private fun PlaylistModeInputContent(
                         singleLine = true,
                         label = { Text("直接搜歌") },
                         placeholder = { Text("输入歌名或歌手") },
-                        shape = RoundedCornerShape(13.dp),
+                        shape = RoundedCornerShape(15.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { onSearchSourceKeyword() }),
                         enabled = !busy,
