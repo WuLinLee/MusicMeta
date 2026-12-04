@@ -17,7 +17,7 @@
 
 依赖链：PR #75 以 Phase 3 收尾分支的精确提交 `f1b0f81449ee132de50e466ecb9d9ab8215f97d5` 为基线；#76 堆叠在 #75；#77 堆叠在 #76；#78 堆叠在 #77 的精确成功 HEAD。已用 compare commits 核实 #78 相对 #77 正好有 2 个后续提交，未改写 #77 基线。
 
-| PR | 分支 | 精确 HEAD | Base | CI |
+| PR | 分支 | 代码验收 HEAD | Base | CI |
 |---:|---|---|---|---|
 | #75 | `refactor/phase-4-download-architecture` | `2ddcafb0db96826044f3499af37634009ae32f98` | `docs/phase-3-closeout` | [Run #1044 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47305608798) |
 | #76 | `refactor/phase-4-background-worker` | `3951149782ba4a424cabb398d24f862280aa2b24` | #75 | [Run #1047 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47317763843) |
