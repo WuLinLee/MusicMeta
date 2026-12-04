@@ -394,7 +394,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
             .setSlots(CommandButton.SLOT_FORWARD)
             .build(),
         CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-            .setCustomIconResId(if (floatingOverlayEnabled) R.drawable.lucide_toggle_left else R.drawable.lucide_toggle_right)
+            .setCustomIconResId(if (floatingOverlayEnabled) R.drawable.lucide_toggle_right else R.drawable.lucide_toggle_left)
             .setDisplayName(if (floatingOverlayEnabled) "关闭悬浮窗" else "开启悬浮窗")
             .setSessionCommand(toggleOverlayCommand)
             .setEnabled(true)
