@@ -1,9 +1,28 @@
 package com.wulinlee.musicmeta.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.FontWeight
 
-/**
- * Start from Material 3's unchanged defaults. Individual text roles can be tuned
- * in a later visual pass after screens have stable boundaries.
- */
-internal val MusicMetaTypography = Typography()
+/** Keep Material 3's type scale while strengthening title hierarchy and reading contrast. */
+private val DefaultMusicMetaTypography = Typography()
+
+internal val MusicMetaTypography = DefaultMusicMetaTypography.copy(
+    headlineSmall = DefaultMusicMetaTypography.headlineSmall.copy(
+        fontWeight = FontWeight.SemiBold,
+    ),
+    titleLarge = DefaultMusicMetaTypography.titleLarge.copy(
+        fontWeight = FontWeight.SemiBold,
+    ),
+    titleMedium = DefaultMusicMetaTypography.titleMedium.copy(
+        fontWeight = FontWeight.SemiBold,
+    ),
+    bodyLarge = DefaultMusicMetaTypography.bodyLarge.copy(
+        fontWeight = FontWeight.Normal,
+    ),
+    bodyMedium = DefaultMusicMetaTypography.bodyMedium.copy(
+        fontWeight = FontWeight.Normal,
+    ),
+    labelLarge = DefaultMusicMetaTypography.labelLarge.copy(
+        fontWeight = FontWeight.SemiBold,
+    ),
+)
