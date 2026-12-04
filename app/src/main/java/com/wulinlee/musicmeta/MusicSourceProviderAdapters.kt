@@ -300,7 +300,7 @@ class FlacMusicProvider internal constructor(
 
     override suspend fun resolveCoverUrl(song: FlacSiteSong): String {
         val provider = providerForSong(song) as MusicCoverProvider
-        return provider.resolveCoverUrl(ProviderCoverRequest(song))
+        return provider.resolveCoverUrl(ProviderCoverRequest(song)).orEmpty()
     }
 
     private fun providerForSong(song: FlacSiteSong): MusicSourceProvider {

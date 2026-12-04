@@ -462,7 +462,7 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
         songs
     }
 
-    suspend fun resolveDownloadUrl(
+    override suspend fun resolveDownloadUrl(
         song: FlacSiteSong,
         format: String,
         bitrate: String,
