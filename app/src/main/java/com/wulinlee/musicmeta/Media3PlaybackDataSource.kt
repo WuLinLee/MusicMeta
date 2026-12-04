@@ -3,6 +3,7 @@
 package com.wulinlee.musicmeta
 
 import android.content.Context
+import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -54,10 +55,19 @@ internal data class Media3PlaybackItem(
             playlistId?.let { putLong(EXTRA_METADATA_PLAYLIST_ID, it) }
             trackId?.let { putLong(EXTRA_METADATA_TRACK_ID, it) }
         }
+        val artworkUri = coverUrl.takeIf(String::isNotBlank)
+            ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            ?.takeIf { uri ->
+                uri.scheme.equals("https", true) ||
+                    uri.scheme.equals("http", true) ||
+                    uri.scheme.equals("content", true) ||
+                    uri.scheme.equals("file", true)
+            }
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(artist)
             .setAlbumTitle(album)
+            .setArtworkUri(artworkUri)
             .setExtras(metadataExtras)
             .build()
         return MediaItem.Builder()
@@ -202,7 +212,7 @@ internal fun classifyMedia3PlaybackFailure(
     val kind = when {
         httpStatus == 403 -> Media3PlaybackFailureKind.HTTP_FORBIDDEN
         httpStatus == 404 -> Media3PlaybackFailureKind.HTTP_NOT_FOUND
-        httpStatus == 503 -> Media3PlaybackFailureKind.HTTP_UNAVAILABLE
+        httpStatus != null && httpStatus in 500..599 -> Media3PlaybackFailureKind.HTTP_UNAVAILABLE
         normalizedType != null &&
             !normalizedType.startsWith("audio/") &&
             normalizedType != "application/octet-stream" -> Media3PlaybackFailureKind.NON_AUDIO_RESPONSE
@@ -221,8 +231,11 @@ internal fun classifyMedia3PlaybackException(error: Throwable): Media3PlaybackFa
     val contentType = content?.contentType ?: response?.headerFields
         ?.entries?.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
         ?.value?.firstOrNull()
-    val networkFailure = causes.any {
-        it is UnknownHostException || it is SocketTimeoutException || it is IOException
+    // InvalidResponseCodeException is also an IOException. Do not classify HTTP 401 / 429 /
+    // 468 as a transient stream read failure and accidentally retry denied or rate-limited URLs.
+    val networkFailure = response == null && causes.any {
+        it is UnknownHostException || it is SocketTimeoutException ||
+            it is ConnectException || (it is IOException && it !is InterruptedIOException)
     }
     val errorCode = causes.filterIsInstance<PlaybackException>().firstOrNull()?.errorCode
     val decoderFailure = errorCode in setOf(
@@ -246,4 +259,10 @@ internal fun shouldRetryMedia3OnlineStream(
     retryCount: Int,
 ): Boolean = !isLocalMedia &&
     retryCount < MAX_AUTOMATIC_PREVIEW_URL_RETRIES &&
-    failure.kind == Media3PlaybackFailureKind.NETWORK
+    when (failure.httpStatus) {
+        null -> failure.kind == Media3PlaybackFailureKind.NETWORK
+        else -> failure.httpStatus in 500..599
+    }
+
+internal fun isRetryablePreviewHttpStatus(statusCode: Int): Boolean =
+    statusCode in 500..599
