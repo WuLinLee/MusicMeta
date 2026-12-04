@@ -3,14 +3,15 @@
 MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 Android 应用：读取可公开访问的网易云歌单，搜索并核对音源，下载音频，并尽可能补齐封面、歌词和音频标签。
 
 > **当前 main 源码版本：1.72** · `versionCode = 76`  
+> **最新正式发布：** [v1.73 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.73) · 2026-12-02 · 来自 `backup/phase-1a-final`（commit `34efc5bba3e443ae6dd738691bec8ddc46027c8f`），不是当前 main 集成分支  
 > 应用 ID：`com.wulinlee.musicmeta` · 最低 Android：10（API 29）· `compileSdk/targetSdk = 35`  
-> 当前正式版：[v1.72 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.72) · 发布日期：2026-10-29  
 > Phase 0 原始行为基线（重构前）：[`911fedab8d`](https://github.com/WuLinLee/MusicMeta/commit/911fedab8d4e3e858179ce618c467c0e8176ea29)
 
-- **正式版 APK：** [MusicMeta-v1.72.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.72/MusicMeta-v1.72.apk)
-- **APK SHA-256：** `3e589f7073845e12f51fef5a213cd7f50fc274a3028048b570b8364ff23f1f27`
-- **APK 大小：** 22,101,075 bytes（约 21.1 MiB）
-- **对应成功构建：** [GitHub Actions run 40865645405](https://github.com/WuLinLee/MusicMeta/actions/runs/40865645405)
+- **最新正式 APK：** [MusicMeta-v1.73.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.73/MusicMeta-v1.73.apk)（22,297,683 bytes；来自 Phase 1A 备份分支）
+- **此前 v1.72 APK：** [MusicMeta-v1.72.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.72/MusicMeta-v1.72.apk)
+- **v1.72 APK SHA-256：** `3e589f7073845e12f51fef5a213cd7f50fc274a3028048b570b8364ff23f1f27`
+- **v1.72 对应成功构建：** [GitHub Actions run 40865645405](https://github.com/WuLinLee/MusicMeta/actions/runs/40865645405)
+- **签名提醒：** v1.73 备份 Release 使用临时签名密钥，不保证可覆盖安装使用另一签名证书的 APK；安装前请备份数据。
 - **所有正式版本：** [GitHub Releases](https://github.com/WuLinLee/MusicMeta/releases)
 - **技术栈：** Kotlin、Jetpack Compose、Material 3、Coroutines、OkHttp、Coil、jaudiotagger。
 
@@ -26,7 +27,7 @@ MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 A
 
 ### Phase 3 Provider 架构（未合并开发分支）
 
-Phase 3 已建立 Provider 能力契约、GD Studio / hi.cn 内置适配器和签名声明式 JSON 校验边界；这些改动仍位于开放的堆叠 PR #71–#74，没有合并进当前 main，也不包含在 v1.72 正式 Release 中。远程音源规则默认关闭，当前未配置生产签名公钥或远程主机白名单。各 PR 的精确 HEAD、Actions、Artifacts 与未完成真机项目见 [Phase 3 收尾记录](docs/refactor/phase-3-closeout.md) 和 [真机回归清单](docs/refactor/phase-3-device-regression-checklist.md)。
+Phase 3 已建立 Provider 能力契约、GD Studio / hi.cn 内置适配器和签名声明式 JSON 校验边界；这些改动仍位于开放的堆叠 PR #71–#74，没有合并进当前 main（1.72），也不包含在现有 v1.73 正式 Release 中；v1.73 来自 Phase 1A 备份分支，不是 Phase 2 / Phase 3 集成结果。远程音源规则默认关闭，当前未配置生产签名公钥或远程主机白名单。各 PR 的精确 HEAD、Actions、Artifacts 与未完成真机项目见 [Phase 3 收尾记录](docs/refactor/phase-3-closeout.md) 和 [真机回归清单](docs/refactor/phase-3-device-regression-checklist.md)。
 
 ### 悬浮播放器历史演进（v1.42–v1.55）
 

@@ -208,7 +208,7 @@ PR #57 完成状态所有权与生命周期审计，新增 `docs/refactor/phase-
 
 ## Phase 1C — 实施收尾进度（2026-12-03）
 
-**四个功能 PR 与一个文档收尾 PR 均已完成，各自最终精确 HEAD 的 GitHub Actions 均 Success；真机回归仍待执行。** PR #47–#65 在本次收尾快照中保持 Open / 未合并，没有创建正式 Release。
+**四个功能 PR 与一个文档收尾 PR 均已完成，各自最终精确 HEAD 的 GitHub Actions 均 Success；真机回归仍待执行。** PR #47–#65 在本次收尾快照中保持 Open / 未合并，本轮没有创建或更新 Release；仓库原有 v1.73 备份 Release 保持不变。
 
 | 步骤 | PR / 分支 | 最终 HEAD | PR Actions | 内容 |
 |---|---|---|---|---|
@@ -242,7 +242,7 @@ CI 成功不代表真实设备验收。Phase 1C 尚未获得实际设备回归�
 
 ## Phase 3 — Provider 插件化实施状态
 
-Phase 3 的四个堆叠 PR 分别推进契约、内置适配器、声明式 JSON 安全门和设置 / 文档收尾。它们保持 Open / 未合并；当前 main 与正式 v1.72 Release 不包含这些变更。
+Phase 3 的四个堆叠 PR 分别推进契约、内置适配器、声明式 JSON 安全门和设置 / 文档收尾。它们保持 Open / 未合并；当前 main 源码仍为 1.72。仓库现存 v1.73 正式 Release 来自 Phase 1A 备份分支 `backup/phase-1a-final`（commit `34efc5bba3e443ae6dd738691bec8ddc46027c8f`），也不包含 Phase 2 / Phase 3 堆叠改动。
 
 | 步骤 | PR / 分支 | 最终 HEAD | Actions | 说明 |
 |---|---|---|---|---|

@@ -8,7 +8,7 @@ Phase 3 的目标是让内置音源通过清晰的 Kotlin 能力契约与精确�
 - GD Studio / hi.cn 内置适配器与兼容门面：PR #72。
 - 签名 JSON 规则校验器：PR #73。
 - 设置页能力展示、设备回归矩阵与文档收尾：PR #74。
-- 所有 PR 均为堆叠式开放 PR，不应合并、关闭或删除分支；当前 main 与正式 v1.72 Release 不包含这些未合并变更。
+- 所有 PR 均为堆叠式开放 PR，不应合并、关闭或删除分支。当前 main 源码仍为 1.72（main HEAD 快照 `4140fea6c3bd48ee277e7597713d7b74131789f6`）；仓库另有最新正式 Release v1.73，它来自 `backup/phase-1a-final` commit `34efc5bba3e443ae6dd738691bec8ddc46027c8f`，不是 main 集成分支。PR #71–#74 均不包含在当前 main 或该 v1.73 备份 Release 中。
 - JVM 测试 / GitHub Actions 成功只代表自动化测试与构建通过，不等同于真实 Android 设备验收。
 - 本阶段不执行远程 Provider 规则：没有配置生产签名公钥或远程 host allowlist，默认拒绝所有规则。
 
