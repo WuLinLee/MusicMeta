@@ -33,6 +33,12 @@ import java.util.concurrent.TimeUnit
 class MusicMetaApplication : Application(), Configuration.Provider {
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setMinimumLoggingLevel(android.util.Log.INFO).build()
+
+    override fun onCreate() {
+        super.onCreate()
+        // PR #75 deliberately removed WorkManager's App Startup initializer, so initialize once here.
+        WorkManager.initialize(this, workManagerConfiguration)
+    }
 }
 
 internal class WorkManagerDownloadScheduler(
