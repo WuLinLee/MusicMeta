@@ -63,7 +63,6 @@ internal fun MiniPlayer(
     onNext: () -> Unit,
     playbackMode: Int,
     onCyclePlaybackMode: () -> Unit,
-    onStop: () -> Unit,
 ) {
     Card(
         onClick = onOpenNowPlaying,
@@ -104,16 +103,36 @@ internal fun MiniPlayer(
                         fontSize = 10.sp,
                     )
                 }
-                IconButton(onClick = onPrevious, enabled = !isLoading) {
-                    Icon(painterResource(R.drawable.lucide_skip_back), contentDescription = "上一首", tint = Accent)
+                Box(
+                    modifier = Modifier.size(32.dp).clickable(enabled = !isLoading, onClick = onPrevious)
+                        .semantics { contentDescription = "上一首" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(R.drawable.lucide_skip_back), contentDescription = null, tint = Accent, modifier = Modifier.size(17.dp))
                 }
-                IconButton(onClick = onTogglePlayPause, enabled = !isLoading) {
-                    PlayGlyph(isPlaying = isPlaying, isLoading = isLoading)
+                Box(
+                    modifier = Modifier.size(32.dp).clickable(enabled = !isLoading, onClick = onTogglePlayPause)
+                        .semantics { contentDescription = if (isPlaying) "暂停播放" else "继续播放" },
+                    contentAlignment = Alignment.Center,
+                ) { PlayGlyph(isPlaying = isPlaying, isLoading = isLoading) }
+                Box(
+                    modifier = Modifier.size(32.dp).clickable(enabled = !isLoading, onClick = onNext)
+                        .semantics { contentDescription = "下一首" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(R.drawable.lucide_skip_forward), contentDescription = null, tint = Accent, modifier = Modifier.size(17.dp))
                 }
-                IconButton(onClick = onNext, enabled = !isLoading) {
-                    Icon(painterResource(R.drawable.lucide_skip_forward), contentDescription = "下一首", tint = Accent)
-                }
-                IconButton(onClick = onCyclePlaybackMode, enabled = !isLoading) {
+                Box(
+                    modifier = Modifier.size(32.dp).clickable(enabled = !isLoading, onClick = onCyclePlaybackMode)
+                        .semantics {
+                            contentDescription = when (playbackMode) {
+                                1 -> "乱序播放"
+                                2 -> "单曲循环"
+                                else -> "顺序播放"
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         painterResource(
                             when (playbackMode) {
@@ -122,16 +141,10 @@ internal fun MiniPlayer(
                                 else -> R.drawable.ic_playback_sequential
                             },
                         ),
-                        contentDescription = when (playbackMode) {
-                            1 -> "乱序播放"
-                            2 -> "单曲循环"
-                            else -> "顺序播放"
-                        },
+                        contentDescription = null,
                         tint = Accent,
+                        modifier = Modifier.size(17.dp),
                     )
-                }
-                IconButton(onClick = onStop, modifier = Modifier.semantics { contentDescription = "停止播放" }) {
-                    Text("×", color = SubInk, fontSize = 21.sp)
                 }
             }
             Canvas(Modifier.fillMaxWidth().height(3.dp)) {
