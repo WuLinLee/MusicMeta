@@ -170,6 +170,22 @@ private const val FLAC_SITE_HOME = "https://flac.music.hi.cn/"
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
+private data class PreviewPlaybackHistoryEntry(
+    val mediaId: String,
+    val song: FlacSiteSong,
+    val playlistTrack: MusicTrack?,
+    val playlistId: Long?,
+    val playlistMode: String?,
+)
+
+private data class PendingPreviewTrace(
+    val mediaId: String,
+    val startedAtNanos: Long,
+    val service: String,
+    val platform: String,
+    val sourceType: String,
+)
+
 @Composable
 internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel, musicSearchViewModel: MusicSearchViewModel, downloadViewModel: DownloadViewModel, appState: MusicMetaAppState, playerConnection: PlayerConnection, playbackScope: kotlinx.coroutines.CoroutineScope, tabNavController: NavHostController) {
     val context = LocalContext.current
@@ -473,6 +489,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var highlightedLocalTrackUri by remember { mutableStateOf("") }
     var recentlyPlayedKeys by remember { mutableStateOf<List<String>>(emptyList()) }
     var recentPlaylistPositions by remember { mutableStateOf<Map<String, List<Int>>>(emptyMap()) }
+    var previewPlaybackHistory by remember { mutableStateOf<List<PreviewPlaybackHistoryEntry>>(emptyList()) }
+    var lastStartedPreviewHistoryEntry by remember { mutableStateOf<PreviewPlaybackHistoryEntry?>(null) }
+    var pendingHistoryRestore by remember { mutableStateOf<PreviewPlaybackHistoryEntry?>(null) }
+    var skipHistoryPushForMediaId by remember { mutableStateOf<String?>(null) }
+    var previewResolveRetryAttemptedSongKey by remember { mutableStateOf<String?>(null) }
+    var pendingPreviewTrace by remember { mutableStateOf<PendingPreviewTrace?>(null) }
     var localMusicFilter by remember { mutableStateOf("") }
     var localMusicFolderUri by remember { mutableStateOf(folderPreferences.getString("local_music_tree_uri", null)?.let(Uri::parse)) }
     var previewSong by appState.previewSong
@@ -1108,15 +1130,29 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         if (previewUrlRetryAttemptedSongKey != songKey) {
             previewUrlRetryAttemptedSongKey = null
         }
-        val recentPlaylistTrack = selectedTrack
-        val artworkSong = if (song.platform == "local") song else {
-            preferPlaylistTrackCover(song, recentPlaylistTrack?.coverUrl)
+        if (previewResolveRetryAttemptedSongKey != songKey) {
+            previewResolveRetryAttemptedSongKey = null
         }
-        val recentPlaylist = playlist.takeIf { recentPlaylistTrack != null }
-        val recentPlaylistMode = inputMode
+        val historyRestore = pendingHistoryRestore?.takeIf { it.mediaId == songKey }
+        val recentPlaylistTrack = historyRestore?.playlistTrack ?: selectedTrack
+        val recentPlaylistId = historyRestore?.playlistId
+            ?: if (recentPlaylistTrack != null) playlist?.id else previewCurrentPlaylistId
+        val recentPlaylist = when (recentPlaylistId) {
+            likedPlaylist?.id -> likedPlaylist
+            publicPlaylist?.id -> publicPlaylist
+            else -> playlist?.takeIf { it.id == recentPlaylistId && recentPlaylistTrack != null }
+        }
+        val recentPlaylistMode = historyRestore?.playlistMode ?: when (recentPlaylistId) {
+            likedPlaylist?.id -> "liked"
+            publicPlaylist?.id -> "playlist"
+            else -> inputMode
+        }
         val recentPlaylistPosition = if (recentPlaylist != null && recentPlaylistTrack != null) {
             findPlaylistTrackPosition(recentPlaylistTrack.id, recentPlaylist, pageCache, recentPlaylistMode)
         } else null
+        val artworkSong = if (song.platform == "local") song else {
+            preferPlaylistTrackCover(song, recentPlaylistTrack?.coverUrl)
+        }
         val activePlaybackState = playerConnection.snapshot.value.playbackState
         if (
             previewSong?.let(sourceSongKey) == songKey &&
@@ -1141,8 +1177,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             val playbackGeneration = previewPlaybackGeneration
             playerConnection.stop()
             previewSong = song
-            previewCurrentTrack = selectedTrack
-            previewCurrentPlaylistId = if (selectedTrack != null) playlist?.id else null
+            previewCurrentTrack = recentPlaylistTrack
+            previewCurrentPlaylistId = recentPlaylist?.id ?: recentPlaylistId
             previewQueue = when {
                 flacResults.any { sourceSongKey(it) == songKey } -> flacResults.toList()
                 previewQueue.any { sourceSongKey(it) == songKey } -> previewQueue
@@ -1168,15 +1204,35 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     val (audioUrl, usedGdStudio) = if (song.platform == "local") {
                         song.id to false
                     } else {
-                        withContext(Dispatchers.IO) {
-                            downloadUrlRepository.resolveDownloadUrl(
-                                song = song,
-                                format = PREVIEW_AUDIO_FORMAT,
-                                bitrate = PREVIEW_AUDIO_BITRATE,
-                                cookie = cookie,
-                                userAgent = fallbackUserAgent,
-                            )
+                        var resolved: Pair<String, Boolean>? = null
+                        var retryAttempt = 0
+                        while (resolved == null) {
+                            try {
+                                resolved = withContext(Dispatchers.IO) {
+                                    downloadUrlRepository.resolveDownloadUrl(
+                                        song = song,
+                                        format = PREVIEW_AUDIO_FORMAT,
+                                        bitrate = PREVIEW_AUDIO_BITRATE,
+                                        cookie = cookie,
+                                        userAgent = fallbackUserAgent,
+                                    )
+                                }
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                val ioFailure = generateSequence(error as Throwable?) { it.cause }
+                                    .filterIsInstance<IOException>()
+                                    .firstOrNull()
+                                if (retryAttempt >= 1 || ioFailure == null ||
+                                    !GdStudioApiClient.isTransientPreviewResolutionFailure(ioFailure)
+                                ) throw error
+                                retryAttempt++
+                                previewResolveRetryAttemptedSongKey = songKey
+                                status = "试听地址暂时不可用，650ms 后在当前音源重试一次……"
+                                delay(650)
+                            }
                         }
+                        resolved
                     }
                     if (playbackGeneration != previewPlaybackGeneration ||
                         previewSong?.let(sourceSongKey) != songKey
@@ -1213,11 +1269,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         platform = song.platform,
                         requestHeaders = requestHeaders,
                         playlistMode = recentPlaylistMode.takeIf { recentPlaylist != null && recentPlaylistTrack != null },
-                        playlistId = recentPlaylist?.id,
+                        playlistId = recentPlaylist?.id ?: recentPlaylistId,
                         trackId = recentPlaylistTrack?.id,
-                        retryCount = if (previewUrlRetryAttemptedSongKey == songKey) {
-                            MAX_AUTOMATIC_PREVIEW_URL_RETRIES
-                        } else 0,
+                        retryCount = if (
+                            previewUrlRetryAttemptedSongKey == songKey ||
+                            previewResolveRetryAttemptedSongKey == songKey
+                        ) MAX_AUTOMATIC_PREVIEW_URL_RETRIES else 0,
                     )
                     playerConnection.awaitController()
                     if (playbackGeneration != previewPlaybackGeneration ||
@@ -1226,10 +1283,14 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     if (!playerConnection.playQueue(listOf(playbackItem), 0)) {
                         throw IOException("播放服务尚未准备好，无法提交播放请求。")
                     }
-                    RecentOperationTrace.record(
-                        playbackTraceStartedAt, traceService, tracePlatform,
-                        "试听", "MediaController", "已提交播放请求", traceSourceType,
+                    pendingPreviewTrace = PendingPreviewTrace(
+                        mediaId = songKey,
+                        startedAtNanos = playbackTraceStartedAt,
+                        service = traceService,
+                        platform = tracePlatform,
+                        sourceType = traceSourceType,
                     )
+                    if (historyRestore != null) pendingHistoryRestore = null
 
                     if (song.platform != "local") playbackScope.launch {
                         val cover = withContext(Dispatchers.IO) { resolveSourceCoverUrl(artworkSong) }
@@ -1237,6 +1298,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             previewSong?.let(sourceSongKey) == songKey && cover.isNotBlank()
                         ) {
                             previewCoverUrl = cover
+                            playerConnection.updateCurrentArtwork(songKey, cover)
                         }
                     }
                     playbackScope.launch {
@@ -1279,9 +1341,11 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     ) {
                         isPreviewLoading = false
                         isPreviewLyricsLoading = false
+                        if (pendingPreviewTrace?.mediaId == songKey) pendingPreviewTrace = null
+                        if (pendingHistoryRestore?.mediaId == songKey) pendingHistoryRestore = null
                         RecentOperationTrace.record(
                             playbackTraceStartedAt, traceService, tracePlatform,
-                            "试听", "Media3", safeOperationFailureResult(error), traceSourceType,
+                            "试听", "Media3", "播放失败", traceSourceType,
                         )
                         val chainMessage = generateSequence(error as Throwable?) { it.cause }
                             .mapNotNull { it.message }
@@ -1727,7 +1791,22 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
 
     val navigatePreviewAction: (Int, Boolean) -> Unit = { direction, automaticAdvance ->
         val activeSong = previewSong
-        when {
+        if (direction < 0 && playbackMode == 1) {
+            val previousEntry = previewPlaybackHistory.lastOrNull()
+            if (previousEntry == null) {
+                status = "随机播放历史中没有可返回的上一首。"
+            } else {
+                previewPlaybackHistory = previewPlaybackHistory.dropLast(1)
+                pendingHistoryRestore = previousEntry
+                skipHistoryPushForMediaId = previousEntry.mediaId
+                selectedTrack = previousEntry.playlistTrack
+                previewCurrentTrack = previousEntry.playlistTrack
+                previewCurrentPlaylistId = previousEntry.playlistId
+                previousEntry.playlistMode?.let { inputMode = it }
+                status = "正在返回刚才播放的歌曲：《${previousEntry.song.title}》。"
+                playPreviewRef.value(previousEntry.song)
+            }
+        } else when {
             isResolvingUrl || isDownloading ||
                 (isSearchingFlac && adjacentPreviewSearchJob?.isActive != true) -> {
                 status = "正在准备当前歌曲，请稍候。"
@@ -1771,8 +1850,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     }
     SideEffect {
         previewNavigationHandler = navigatePreviewAction
-        playerConnection.setNavigationHandler { direction ->
-            previewNavigationHandler?.invoke(direction, false)
+        playerConnection.setNavigationHandler { direction, automaticAdvance ->
+            previewNavigationHandler?.invoke(direction, automaticAdvance)
         }
     }
 
@@ -1940,6 +2019,34 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
 
             if (snapshot.isPlaying && lastStartedMediaId != activeKey) {
                 lastStartedMediaId = activeKey
+                val currentHistoryEntry = PreviewPlaybackHistoryEntry(
+                    mediaId = activeKey,
+                    song = activeSong,
+                    playlistTrack = previewCurrentTrack,
+                    playlistId = previewCurrentPlaylistId,
+                    playlistMode = when (previewCurrentPlaylistId) {
+                        likedPlaylist?.id -> "liked"
+                        publicPlaylist?.id -> "playlist"
+                        else -> null
+                    },
+                )
+                if (lastStartedPreviewHistoryEntry?.mediaId != activeKey) {
+                    if (skipHistoryPushForMediaId == activeKey) {
+                        skipHistoryPushForMediaId = null
+                    } else {
+                        lastStartedPreviewHistoryEntry?.takeIf { it.mediaId != activeKey }?.let { previous ->
+                            previewPlaybackHistory = (previewPlaybackHistory + previous).takeLast(64)
+                        }
+                    }
+                    lastStartedPreviewHistoryEntry = currentHistoryEntry
+                }
+                pendingPreviewTrace?.takeIf { it.mediaId == activeKey }?.let { trace ->
+                    RecentOperationTrace.record(
+                        trace.startedAtNanos, trace.service, trace.platform,
+                        "试听", "Media3", "开始播放", trace.sourceType,
+                    )
+                    pendingPreviewTrace = null
+                }
                 recentlyPlayedKeys = rememberRecentTrackKeys(
                     previousKeys = recentlyPlayedKeys,
                     sourceKey = activeKey,
@@ -1979,6 +2086,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     status = "试听流读取失败，正在刷新直链并自动重试一次……"
                     playbackScope.launch {
                         try {
+                            delay(650)
                             downloadUrlRepository.invalidateDownloadUrl(
                                 activeSong, PREVIEW_AUDIO_FORMAT, PREVIEW_AUDIO_BITRATE,
                             )
@@ -2035,19 +2143,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     }
                     status = "正在播放已排队的下一首：《${pendingNext.title}》。"
                     playPreviewRef.value(pendingNext)
-                } else if (
-                    activeSong.platform == "local" ||
-                    (previewCurrentTrack != null && previewCurrentPlaylistId != null) ||
-                    previewQueue.size > 1
-                ) {
-                    status = if (activeSong.platform == "local") {
-                        "本地歌曲播放结束，正在切换下一首。"
-                    } else {
-                        "《${activeSong.title}》播放结束，正在切换下一首。"
-                    }
-                    navigatePreviewAction(1, true)
                 } else {
-                    status = "播放结束：《${activeSong.title}》。"
+                    // The Media3 service issues one queue-aware automatic-next request when
+                    // the current service item ends. Avoid issuing a second app-side request.
+                    status = "《${activeSong.title}》播放结束，正在检查下一首。"
                 }
             } else if (snapshot.playbackState != androidx.media3.common.Player.STATE_ENDED) {
                 lastCompletedMediaId = null
