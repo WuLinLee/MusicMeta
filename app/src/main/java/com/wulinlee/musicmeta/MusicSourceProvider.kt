@@ -230,7 +230,7 @@ internal class ProviderRegistry(
     fun find(providerId: String, platformId: String): MusicSourceProvider? =
         find(providerId)?.takeIf { it.descriptor.supportsPlatform(platformId) }
 
-    fun require(providerId: String, platformId: String): MusicSourceProvider =
+    fun requireProvider(providerId: String, platformId: String): MusicSourceProvider =
         find(providerId, platformId) ?: throw IllegalArgumentException(
             "No registered provider supports providerId=$providerId and platformId=$platformId.",
         )
