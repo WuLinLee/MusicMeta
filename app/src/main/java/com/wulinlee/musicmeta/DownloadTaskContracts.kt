@@ -228,7 +228,7 @@ internal interface DownloadTaskStore {
     suspend fun pruneTerminalTasks(olderThanEpochMillis: Long): Int
 }
 
-/** WorkManager scheduling boundary; later implementation will put only taskId in WorkRequest Data. */
+/** WorkManager scheduling boundary. The WorkRequest Data contains taskId only. */
 internal interface DownloadScheduler {
     suspend fun enqueue(submission: DownloadTaskSubmission): String
     suspend fun cancel(taskId: String)

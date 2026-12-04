@@ -38,6 +38,7 @@ class MusicMetaApplication : Application(), Configuration.Provider {
         super.onCreate()
         // PR #75 deliberately removed WorkManager's App Startup initializer, so initialize once here.
         WorkManager.initialize(this, workManagerConfiguration)
+        DownloadOrphanCleanupScheduler.schedule(this)
     }
 }
 
@@ -101,20 +102,18 @@ class DownloadTaskWorker(
         if (initial.stage == DownloadTaskStage.COMPLETED) return Result.success()
         if (initial.stage.isTerminal) return Result.failure()
 
-        // Never repeat an ambiguous publication. A later app UI can ask the user to inspect the
-        // selected destination rather than silently creating a second public audio file.
-        if (initial.stage == DownloadTaskStage.PUBLISHING) {
-            store.markFailed(taskId, DownloadTaskErrorCategory.UNKNOWN, System.currentTimeMillis())
-            return Result.failure(workDataOf("reason" to "publication_requires_user_check"))
-        }
-
         try {
             setForeground(foregroundInfo(initial.submission.track?.title.orEmpty()))
-            DownloadTaskWorkerEngine.execute(applicationContext, store, initial)
+            if (initial.stage == DownloadTaskStage.PUBLISHING) {
+                resumePublication(store, initial)
+            } else {
+                DownloadTaskWorkerEngine.execute(applicationContext, store, initial)
+            }
             return Result.success()
         } catch (cancelled: CancellationException) {
-            cleanupTemporaryFiles(store, taskId)
-            store.markCancelled(taskId, System.currentTimeMillis())
+            val current = store.get(taskId)
+            // A WorkManager/system stop during publication must retain the prepared file and receipt.
+            if (current?.stage != DownloadTaskStage.PUBLISHING) cleanupTemporaryFiles(store, taskId)
             throw cancelled
         } catch (error: Exception) {
             cleanupTemporaryFiles(store, taskId)
@@ -129,6 +128,51 @@ class DownloadTaskWorker(
             if (canRetry) return Result.retry()
             store.markFailed(taskId, category, System.currentTimeMillis())
             return Result.failure(workDataOf("error_category" to category.name))
+        }
+    }
+
+    private suspend fun resumePublication(store: DownloadTaskStore, record: DownloadTaskRecord) {
+        val taskId = record.submission.taskId
+        val receipt = record.publicationReceipt
+        if (receipt != null && !receipt.isPending) {
+            if (!TaskMediaPublisher.isCommitted(applicationContext, receipt)) {
+                throw IOException("已记录的发布回执目标不再存在；为避免重复写入，停止自动恢复。")
+            }
+            store.savePrivateTemporaryPaths(taskId, null, null, System.currentTimeMillis())
+            if (!store.transitionStage(taskId, DownloadTaskStage.PUBLISHING, DownloadTaskStage.COMPLETED, System.currentTimeMillis())) {
+                throw IOException("无法完成已发布任务的终态更新。")
+            }
+            return
+        }
+
+        val preparedPath = record.preparedAudioPath
+            ?: throw IOException("发布中断后找不到已准备好的音频临时文件。")
+        val root = File(applicationContext.cacheDir, "incoming-audio").canonicalFile
+        val preparedFile = File(preparedPath).canonicalFile
+        if (!preparedFile.path.startsWith(root.path + File.separator) || !preparedFile.isFile) {
+            throw IOException("发布恢复文件不在应用私有临时目录或已丢失。")
+        }
+        val track = record.submission.track?.let {
+            MusicTrack(it.id, it.title, it.artists, it.album, it.coverUrl, it.durationMs)
+        }
+        val treeUri = record.submission.destination.persistedSafTreeUri()?.let(android.net.Uri::parse)
+        TaskMediaPublisher.publishRecoverably(
+            context = applicationContext,
+            file = preparedFile,
+            track = track,
+            destinationTreeUri = treeUri,
+            subfolderName = record.submission.subfolderName,
+            taskId = taskId,
+            existingReceipt = receipt,
+            onReceipt = { nextReceipt ->
+                if (!store.savePublicationReceipt(taskId, nextReceipt, System.currentTimeMillis())) {
+                    throw IOException("无法持久化发布回执。")
+                }
+            },
+        )
+        store.savePrivateTemporaryPaths(taskId, null, null, System.currentTimeMillis())
+        if (!store.transitionStage(taskId, DownloadTaskStage.PUBLISHING, DownloadTaskStage.COMPLETED, System.currentTimeMillis())) {
+            throw IOException("无法将恢复发布任务标记为完成。")
         }
     }
 
@@ -297,6 +341,14 @@ private object DownloadTaskWorkerEngine {
                 playlist = null,
                 destinationTreeUri = destinationUri,
                 resolvedSubfolderName = submission.subfolderName,
+                publicationTaskId = taskId,
+                existingPublicationReceipt = store.get(taskId)?.publicationReceipt,
+                onPublicationReceipt = { receipt ->
+                    if (!store.savePublicationReceipt(taskId, receipt, System.currentTimeMillis())) {
+                        throw IOException("无法持久化音频发布回执。")
+                    }
+                },
+                preservePreparedFileOnPublicationCancellation = true,
                 onTaskStage = { stage -> advance(stage) },
                 onTemporaryFile = { kind, file ->
                     val latest = store.get(taskId) ?: throw IOException("下载任务记录已丢失。")
@@ -314,8 +366,8 @@ private object DownloadTaskWorkerEngine {
             onProgress = {},
             onMetadataError = {},
         )
-        advance(DownloadTaskStage.COMPLETED)
         store.savePrivateTemporaryPaths(taskId, null, null, System.currentTimeMillis())
+        advance(DownloadTaskStage.COMPLETED)
     }
 
     private const val DEFAULT_USER_AGENT =

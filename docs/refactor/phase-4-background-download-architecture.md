@@ -181,3 +181,17 @@ CI runs JVM tests and Debug / Release builds. It does not execute Android instru
 - JVM tests verify source task queuing, stable provider/platform/song identity, exclusion of transient credentials/signature fields, and preservation of skipped/failed batch entries in the active UI session.
 
 The batch's valid source tasks persist independently. Skip/failure explanations generated during the initial playlist matching pass remain session-level UI results rather than separate durable task records; a process restart restores the queued/downloaded task records, not the explanatory text for candidates that were never queued.
+
+
+## PR #78 implementation status
+
+- Durable Worker publication now uses deterministic hidden staging names. MediaStore rows are inserted with `IS_PENDING=1`; the row URI is committed to SQLite before audio bytes are copied, and the display name / `IS_PENDING=0` transition commits the visible file.
+- SAF publication uses a deterministic hidden staging document, persists its URI before writing, and renames only after the file copy completes. A provider that refuses rename fails closed and leaves the tracked staging item for cleanup rather than creating a second final file.
+- On Worker restart in `PUBLISHING`, the app inspects the persisted receipt and underlying MediaStore / SAF item. A committed receipt is finalized without a second write; a pending receipt resumes from the app-private prepared file; when the process died after MediaStore insert but before the receipt write, the deterministic staging name is queried and reused.
+- On WorkManager cancellation during publication, the prepared private file is retained so a system stop can resume safely. Explicit user cancellation marks the task terminal; the cleanup worker later removes only app-owned pending publication artifacts.
+- Daily cleanup runs through a unique periodic WorkManager job. It deletes only old, unreferenced regular files immediately inside `cacheDir/incoming-audio`, preserves files referenced by active tasks, and never traverses Music, MediaStore, SAF trees or other app caches. Terminal task records are retained for 30 days; receipts for pending items must be resolved before pruning.
+- JVM coverage verifies the orphan cleaner's path / age / active-reference boundaries and deterministic staging-name normalization.
+
+### Real-device acceptance still required
+
+CI cannot simulate Android process death, scoped-storage provider differences or OEM background policies. Before declaring the feature device-validated, test at least: MediaStore and SAF destinations; process kill before and after pending receipt persistence; process kill during copy and after commit; Android 13 notification permission denied; Android 14/15 foreground-service enforcement; WorkManager retries under network loss; explicit task/batch cancel; reboot with queued work; and SAF providers with rename support and unsupported rename. The code deliberately fails closed for SAF providers which do not support rename.

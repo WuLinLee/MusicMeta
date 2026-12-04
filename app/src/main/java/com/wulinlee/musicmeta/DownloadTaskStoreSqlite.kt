@@ -86,7 +86,8 @@ internal class SqliteDownloadTaskStore(context: Context) : DownloadTaskStore {
             if (receipt == null) putNull("publication_pending")
             else put("publication_pending", if (receipt.isPending) 1 else 0)
             put("updated_at", updatedAtEpochMillis)
-        }, "task_id=? AND stage NOT IN ('COMPLETED','FAILED','CANCELLED')", arrayOf(taskId)) == 1
+        }, "task_id=? AND (stage NOT IN ('COMPLETED','FAILED','CANCELLED') OR ?=1)",
+            arrayOf(taskId, if (receipt == null) "1" else "0")) == 1
     }
 
     override suspend fun recordRetry(
@@ -127,7 +128,8 @@ internal class SqliteDownloadTaskStore(context: Context) : DownloadTaskStore {
 
     override suspend fun pruneTerminalTasks(olderThanEpochMillis: Long): Int = io {
         helper.writableDatabase.delete(
-            TABLE, "stage IN ('COMPLETED','FAILED','CANCELLED') AND updated_at < ?",
+            TABLE, "stage IN ('COMPLETED','FAILED','CANCELLED') AND updated_at < ? AND " +
+                "(publication_pending IS NULL OR publication_pending=0)",
             arrayOf(olderThanEpochMillis.toString()),
         )
     }
