@@ -45,9 +45,14 @@ internal object DownloadOrphanTempCleaner {
             olderThanEpochMillis = nowEpochMillis - TEMP_FILE_MAX_AGE_MILLIS,
         ).size
 
-        records.filter { it.stage.isTerminal && it.publicationReceipt?.isPending == true }.forEach { record ->
-            val receipt = record.publicationReceipt ?: return@forEach
-            if (TaskMediaPublisher.deletePendingPublication(context, receipt)) {
+        records.filter { it.stage.isTerminal }.forEach { record ->
+            val receipt = record.publicationReceipt
+            val cleaned = when {
+                receipt?.isPending == true -> TaskMediaPublisher.deletePendingPublication(context, receipt)
+                receipt == null -> TaskMediaPublisher.deleteUnreceiptedStaging(context, record.submission)
+                else -> true
+            }
+            if (cleaned && receipt != null) {
                 store.savePublicationReceipt(record.submission.taskId, null, nowEpochMillis)
             }
         }
