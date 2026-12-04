@@ -65,8 +65,9 @@ internal fun MiniPlayer(
     Card(
         onClick = onOpenNowPlaying,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     ) {
         Column {
             Row(
