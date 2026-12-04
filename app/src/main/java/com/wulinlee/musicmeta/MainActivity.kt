@@ -121,7 +121,6 @@ import com.wulinlee.musicmeta.ui.navigation.MusicMetaNavigation
 import com.wulinlee.musicmeta.ui.screens.local.localMusicContent
 import com.wulinlee.musicmeta.ui.screens.playlist.InlineSourceResultsContent
 import com.wulinlee.musicmeta.ui.screens.playlist.playlistInputSections
-import com.wulinlee.musicmeta.ui.components.MainScreenBottomBar
 import com.wulinlee.musicmeta.ui.components.MainScreenTopBar
 import com.wulinlee.musicmeta.ui.components.ClearCacheConfirmationDialog
 import com.wulinlee.musicmeta.ui.components.DownloadSettingsDialog
