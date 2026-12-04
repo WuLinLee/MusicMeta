@@ -163,22 +163,17 @@ class Media3PlaybackQueueTest {
 
 
     @Test
-    fun navigationCommandsAreEnabledOnlyWhenAQueueExists() {
-        val base = androidx.media3.common.Player.Commands.Builder()
-            .add(androidx.media3.common.Player.COMMAND_PLAY_PAUSE)
-            .build()
+    fun queueNavigationPolicyExposesAllFourSkipCommandsOnlyWhenQueueExists() {
+        assertTrue(queueNavigationCommandIds(hasQueue = false).isEmpty())
 
-        val empty = queueNavigationCommands(base, hasQueue = false)
-        assertFalse(empty.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS))
-        assertFalse(empty.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM))
-        assertFalse(empty.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT))
-        assertFalse(empty.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
-
-        val queued = queueNavigationCommands(base, hasQueue = true)
-        assertTrue(queued.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS))
-        assertTrue(queued.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM))
-        assertTrue(queued.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT))
-        assertTrue(queued.contains(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
+        assertEquals(
+            listOf(
+                androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS,
+                androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT,
+                androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            ),
+            queueNavigationCommandIds(hasQueue = true).toList(),
+        )
     }
-
 }
