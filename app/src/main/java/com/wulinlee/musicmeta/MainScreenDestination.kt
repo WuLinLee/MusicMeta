@@ -2993,8 +2993,11 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         positionMs = previewPositionMs,
                         durationMs = previewDurationMs,
                         onOpenNowPlaying = { showNowPlayingSheet = true },
+                        onPrevious = { playAdjacentPreview(-1) },
                         onTogglePlayPause = { playPreview(song) },
                         onNext = { playAdjacentPreview(1) },
+                        playbackMode = playbackMode,
+                        onCyclePlaybackMode = cyclePlaybackMode,
                         onStop = { stopPreview() },
                     )
                 }
