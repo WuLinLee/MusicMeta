@@ -277,7 +277,7 @@ internal fun MainScreenPaginationFooter(
                         textStyle = TextStyle(color = Ink, fontSize = 11.sp, textAlign = TextAlign.Center),
                         cursorBrush = SolidColor(Accent),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = onJumpPage),
+                        keyboardActions = KeyboardActions(onDone = { _ -> onJumpPage() }),
                         enabled = !busy && pageCount > 1,
                         decorationBox = { innerTextField ->
                             Box(contentAlignment = Alignment.Center) {
