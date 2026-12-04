@@ -54,7 +54,6 @@ import com.wulinlee.musicmeta.FloatingWindowGlyph
 import com.wulinlee.musicmeta.HomeGlyph
 import com.wulinlee.musicmeta.PageArrowGlyph
 import com.wulinlee.musicmeta.R
-import com.wulinlee.musicmeta.SettingsGlyph
 import com.wulinlee.musicmeta.WebpageGlyph
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Hairline
@@ -69,7 +68,6 @@ import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SurfaceColor
 internal fun MainScreenTopBar(
     errorReportContentDescription: String,
     floatingOverlayEnabled: Boolean,
-    busy: Boolean,
     onCopyErrorReport: () -> Unit,
     onOpenDownloadSiteSession: () -> Unit,
     onToggleFloatingOverlay: () -> Unit,
