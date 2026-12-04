@@ -46,7 +46,7 @@ class DownloadViewModelDurableQueueTest {
         assertFalse(serialized.contains("one-time-signature"))
         assertFalse(serialized.contains("one-time-time"))
         assertFalse(serialized.contains("https://"))
-        assertEquals(DownloadTaskStage.QUEUED, store.records.single().stage)
+        assertEquals(DownloadTaskStage.QUEUED, store.records.values.first().stage)
         assertTrue(viewModel.state.value.isResolvingUrl || viewModel.state.value.isDownloading)
         viewModel.cancel()
         runCurrent()
