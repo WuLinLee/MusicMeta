@@ -296,11 +296,13 @@ internal class DownloadViewModel(
                     throw IllegalStateException("无法创建下载任务记录。")
                 }
                 createdTaskId = submission.taskId
+                activeScheduledTaskId = submission.taskId
                 downloadScheduler?.enqueue(submission) ?: throw IllegalStateException("后台下载调度器不可用。")
                 activeScheduledTaskId = submission.taskId
                 eventsChannel.trySend(DownloadEvent.TaskQueued(taskTitle(submission), false))
                 watchDurableTask(submission.taskId)
             } catch (error: CancellationException) {
+                createdTaskId?.let { taskStore?.markCancelled(it, System.currentTimeMillis()) }
                 throw error
             } catch (error: Exception) {
                 createdTaskId?.let { taskStore?.markFailed(it, DownloadTaskErrorCategory.UNKNOWN, System.currentTimeMillis()) }
