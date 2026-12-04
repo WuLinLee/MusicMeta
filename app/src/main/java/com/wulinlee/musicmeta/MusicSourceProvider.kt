@@ -140,7 +140,11 @@ internal data class ProviderSearchRequest(
     val forceRefresh: Boolean = false,
     val allowSecondaryKeyword: Boolean = true,
     val session: ProviderSessionContext = ProviderSessionContext.withoutSession(),
-)
+) {
+    override fun toString(): String =
+        "ProviderSearchRequest(platformId=$platformId, keyword=[OMITTED], " +
+            "userAgent=[OMITTED], session=$session)"
+}
 
 internal enum class ProviderUrlPurpose {
     PREVIEW,
@@ -153,7 +157,11 @@ internal data class ProviderUrlRequest(
     val quality: ProviderAudioQuality,
     val userAgent: String,
     val session: ProviderSessionContext = ProviderSessionContext.withoutSession(),
-)
+) {
+    override fun toString(): String =
+        "ProviderUrlRequest(platform=${song.platform}, purpose=$purpose, quality=$quality, " +
+            "song=[OMITTED], userAgent=[OMITTED], session=$session)"
+}
 
 /** URL values may be signed / short-lived; never include the raw value in diagnostic toString. */
 internal class ProviderResolvedUrl(
@@ -164,13 +172,19 @@ internal class ProviderResolvedUrl(
 
 internal data class ProviderCoverRequest(
     val song: FlacSiteSong,
-)
+) {
+    override fun toString(): String = "ProviderCoverRequest(song=[OMITTED])"
+}
 
 internal data class ProviderLyricsRequest(
     val song: FlacSiteSong,
     val userAgent: String,
     val session: ProviderSessionContext = ProviderSessionContext.withoutSession(),
-)
+) {
+    override fun toString(): String =
+        "ProviderLyricsRequest(platform=${song.platform}, song=[OMITTED], " +
+            "userAgent=[OMITTED], session=$session)"
+}
 
 /** Base contract only carries identity / metadata; optional operation interfaces declare support. */
 internal interface MusicSourceProvider {
