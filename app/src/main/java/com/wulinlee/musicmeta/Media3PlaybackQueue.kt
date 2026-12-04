@@ -156,18 +156,27 @@ internal class Media3PlaybackQueueCoordinator(
     }
 }
 
+/** Exact Media3 commands exposed while the app has a navigation queue. */
+internal fun queueNavigationCommandIds(hasQueue: Boolean): IntArray =
+    if (!hasQueue) {
+        intArrayOf()
+    } else {
+        intArrayOf(
+            Player.COMMAND_SEEK_TO_PREVIOUS,
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_NEXT,
+            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+        )
+    }
+
 /** Adds queue-backed skip commands without exposing them for an empty player. */
 internal fun queueNavigationCommands(
     commands: Player.Commands,
     hasQueue: Boolean,
 ): Player.Commands {
-    if (!hasQueue) return commands
-    return commands.buildUpon()
-        .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-        .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-        .add(Player.COMMAND_SEEK_TO_NEXT)
-        .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-        .build()
+    val queueCommands = queueNavigationCommandIds(hasQueue)
+    if (queueCommands.isEmpty()) return commands
+    return commands.buildUpon().addAll(*queueCommands).build()
 }
 
 /**
