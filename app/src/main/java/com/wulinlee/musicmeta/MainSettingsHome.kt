@@ -28,8 +28,8 @@ internal fun MainSettingsHome(
     onOpenDownloadSite: () -> Unit,
     onCopyDiagnostics: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("设置与维护", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("设置与维护", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Text("管理音源、下载、存储与应用维护。原有偏好设置保持不变。", fontSize = 13.sp, color = SubInk)
         SettingsAction(
             title = "播放、音源与下载设置",
@@ -55,13 +55,13 @@ internal fun MainSettingsHome(
         Text("诊断", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(15.dp),
             colors = CardDefaults.cardColors(containerColor = SurfaceColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().padding(11.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(
                     "错误类型：$errorClassCount · 错误次数：$errorOccurrences · 最近操作：$recentOperationCount 条",
@@ -92,8 +92,8 @@ private fun BuiltInProviderCapabilities() {
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.fillMaxWidth().padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Text("内置音源能力", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
             Text(
@@ -168,11 +168,11 @@ private fun SettingsAction(
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 2.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(title, fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 14.sp)
-            Text(description, color = SubInk, fontSize = 11.sp)
+            Text(title, fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 13.sp)
+            Text(description, color = SubInk, fontSize = 10.sp)
         }
     }
 }

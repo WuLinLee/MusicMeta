@@ -5,7 +5,6 @@ import com.wulinlee.musicmeta.CopyGlyph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,13 +62,7 @@ internal fun playlistTrackRow(
     val rowShape = RoundedCornerShape(14.dp)
     Surface(
         modifier = Modifier.fillMaxWidth()
-            .then(if (highlightLabel != null) Modifier.border(1.5.dp, Accent, rowShape) else Modifier)
-            .pointerInput(track.id, selectionMode) {
-                detectTapGestures(
-                    onTap = { if (selectionMode) onToggleSelection() },
-                    onLongPress = { if (selectionMode) onToggleSelection() else onEnterSelection() },
-                )
-            },
+            .then(if (highlightLabel != null) Modifier.border(1.5.dp, Accent, rowShape) else Modifier),
         shape = rowShape,
         color = if (isSelected || highlightLabel != null) SoftAccent else SurfaceColor,
         tonalElevation = if (isSelected || highlightLabel != null) 2.dp else 1.dp,

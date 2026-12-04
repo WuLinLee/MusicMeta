@@ -2897,36 +2897,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             )
         },
         topBar = {
-            MainScreenTopBar(
-                errorReportContentDescription = "复制错误摘要和最近操作轨迹（" + errorReports.size + "类错误，" + RecentOperationTrace.snapshot().size + "条轨迹）",
-                floatingOverlayEnabled = floatingOverlayEnabled,
-                onCopyErrorReport = copyErrorReport,
-                onOpenDownloadSiteSession = openDownloadSiteSessionPage,
-                onToggleFloatingOverlay = {
-                    if (floatingOverlayEnabled) {
-                        floatingOverlayEnabled = false
-                        folderPreferences.edit().putBoolean("floating_overlay_enabled", false).apply()
-                        FloatingMiniPlayerService.stop(context)
-                        Toast.makeText(context, "已关闭跨应用悬浮窗。", Toast.LENGTH_SHORT).show()
-                    } else if (Settings.canDrawOverlays(context)) {
-                        floatingOverlayEnabled = true
-                        folderPreferences.edit().putBoolean("floating_overlay_enabled", true).apply()
-                        if (previewSong == null) {
-                            Toast.makeText(context, "悬浮窗已开启；播放歌曲试听后会显示。", Toast.LENGTH_LONG).show()
-                        }
-                    } else {
-                        overlayPermissionLauncher.launch(
-                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)),
-                        )
-                    }
-                },
-            )
+            MainScreenTopBar()
         },
         bottomBar = {
             Column {
                 val showSelectionToolbar =
-                    (currentMainTab == MusicMetaMainTab.PLAYLIST && batchSelectionMode in setOf("playlist", "source")) ||
-                        (currentMainTab == MusicMetaMainTab.LOCAL && batchSelectionMode == "local")
+                    currentMainTab == MusicMetaMainTab.PLAYLIST && batchSelectionMode in setOf("playlist", "source")
                 val selectedCount = when (batchSelectionMode) {
                     "playlist" -> selectedPlaylistTrackIds.size
                     "source" -> selectedSourceKeys.size
@@ -3039,8 +3015,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             onDragCancel = { dragDistance = 0f },
                         )
                     },
-                contentPadding = PaddingValues(start = 18.dp, top = 12.dp, end = 18.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 playlistInputSections(
                     inputMode = inputMode,
@@ -3300,8 +3276,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 LazyColumn(
                     state = localListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 18.dp, top = 12.dp, end = 18.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                                 if (inputMode == "local") {
                                     localMusicContent(
@@ -3364,16 +3340,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                         onCopyTrack = { title, artist ->
                                             copySongAndArtist(title, artist)
                                         },
-                                        selectionMode = batchSelectionMode == "local",
-                                        selectedTrackUris = selectedLocalUris,
-                                        onEnterSelection = { track ->
-                                            batchSelectionMode = "local"
-                                            selectedLocalUris = selectedLocalUris + track.uri.toString()
-                                        },
-                                        onToggleSelection = { track ->
-                                            val key = track.uri.toString()
-                                            selectedLocalUris = if (key in selectedLocalUris) selectedLocalUris - key else selectedLocalUris + key
-                                        },
                                     )
                                     item(key = "local-tab-pagination-footer") {
                                         MainScreenPaginationFooter(
@@ -3399,8 +3365,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             settingsContent = {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 18.dp, top = 18.dp, end = 18.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item(key = "settings-home") {
                         MainSettingsHome(

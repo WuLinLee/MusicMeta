@@ -8,6 +8,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
@@ -77,10 +78,14 @@ internal data class Media3PlaybackItem(
             .setMediaId(mediaId)
             .setUri(uri)
             .setMediaMetadata(metadata)
-            .setTag(Media3RequestTag(requestHeaders.toMap(), sourceKey, uri.startsWith("content:", ignoreCase = true) || uri.startsWith("file:", ignoreCase = true), retryCount))
+            .setTag(Media3RequestTag(requestHeaders.toMap(), sourceKey, isLocalPlaybackUri(Uri.parse(uri)), retryCount))
             .build()
     }
 }
+
+/** Native local media schemes (MediaStore / SAF / direct file URIs). */
+internal fun isLocalPlaybackUri(uri: Uri): Boolean =
+    uri.scheme.equals("content", ignoreCase = true) || uri.scheme.equals("file", ignoreCase = true)
 
 internal const val EXTRA_METADATA_MEDIA_ID = "musicmeta_media_id"
 internal const val EXTRA_METADATA_SOURCE_KEY = "musicmeta_source_key"
@@ -158,20 +163,22 @@ internal class MusicMetaMediaSourceFactory(
     }
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
-        val suppliedHeaders = (mediaItem.localConfiguration?.tag as? Media3RequestTag)
-            ?.headers.orEmpty()
-        val resolvingFactory = ResolvingDataSource.Factory(
-            OkHttpDataSource.Factory(okHttpClient),
-        ) { dataSpec: DataSpec ->
-            val safeHeaders = media3RequestHeaders(
-                dataSpec.uri.scheme,
-                dataSpec.uri.host,
-                suppliedHeaders,
-            )
-            if (safeHeaders.isEmpty()) dataSpec else dataSpec.withRequestHeaders(safeHeaders)
+        val uri = mediaItem.localConfiguration?.uri
+        val localMedia = uri != null && isLocalPlaybackUri(uri)
+        val sourceFactory: DataSource.Factory = if (localMedia) {
+            // SAF and MediaStore content URIs are opened by Android's native data sources.
+            DefaultDataSource.Factory(appContext)
+        } else {
+            val suppliedHeaders = (mediaItem.localConfiguration?.tag as? Media3RequestTag)?.headers.orEmpty()
+            val resolvingFactory = ResolvingDataSource.Factory(
+                OkHttpDataSource.Factory(okHttpClient),
+            ) { dataSpec: DataSpec ->
+                val safeHeaders = media3RequestHeaders(dataSpec.uri.scheme, dataSpec.uri.host, suppliedHeaders)
+                if (safeHeaders.isEmpty()) dataSpec else dataSpec.withRequestHeaders(safeHeaders)
+            }
+            DefaultDataSource.Factory(appContext, resolvingFactory)
         }
-        val defaultDataSourceFactory = DefaultDataSource.Factory(appContext, resolvingFactory)
-        val delegate = DefaultMediaSourceFactory(defaultDataSourceFactory)
+        val delegate = DefaultMediaSourceFactory(sourceFactory)
         drmSessionManagerProvider?.let(delegate::setDrmSessionManagerProvider)
         loadErrorHandlingPolicy?.let(delegate::setLoadErrorHandlingPolicy)
         return delegate.createMediaSource(mediaItem)

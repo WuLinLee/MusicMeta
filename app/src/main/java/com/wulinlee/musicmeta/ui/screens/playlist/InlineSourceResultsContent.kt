@@ -2,6 +2,8 @@ package com.wulinlee.musicmeta.ui.screens.playlist
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -117,8 +119,8 @@ internal fun InlineSourceResultsContent(
                 colors = CardDefaults.cardColors(containerColor = SurfaceColor),
             ) {
                 Column(
-                    modifier = Modifier.padding(15.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -126,8 +128,8 @@ internal fun InlineSourceResultsContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column {
-                            Text("选择音源", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                            Text(selectedTrack?.title.orEmpty(), color = SubInk, fontSize = 12.sp)
+                            Text("选择音源", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(selectedTrack?.title.orEmpty(), color = SubInk, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Row(
                             modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
@@ -146,55 +148,37 @@ internal fun InlineSourceResultsContent(
                             }
                         }
                     }
-                    Text("下载音质", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = SubInk)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = selectedQuality == "128k",
-                            onClick = { onQualityChange("128k") },
-                            enabled = !isDownloading && !isResolvingUrl,
-                            label = { Text("标准 128k") },
-                        )
-                        FilterChip(
-                            selected = selectedQuality == "320k",
-                            onClick = { onQualityChange("320k") },
-                            enabled = !isDownloading && !isResolvingUrl,
-                            label = { Text("高品质 320k") },
-                        )
-                        FilterChip(
-                            selected = selectedQuality == "FLAC",
-                            onClick = { onQualityChange("FLAC") },
-                            enabled = !isDownloading && !isResolvingUrl,
-                            label = { Text("无损 FLAC") },
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("下载音质", fontWeight = FontWeight.Medium, fontSize = 11.sp, color = SubInk)
+                        Text(if (selectedQuality == "FLAC") "输出 FLAC" else "输出 MP3 · $selectedQuality", color = SubInk, fontSize = 10.sp)
                     }
-                    Text(
-                        if (selectedQuality == "FLAC") "保存无损 FLAC 文件" else "保存 MP3 · " + selectedQuality,
-                        color = SubInk,
-                        fontSize = 11.sp,
-                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        CompactQualityOption("128k", selectedQuality == "128k", !isDownloading && !isResolvingUrl) { onQualityChange("128k") }
+                        CompactQualityOption("320k", selectedQuality == "320k", !isDownloading && !isResolvingUrl) { onQualityChange("320k") }
+                        CompactQualityOption("FLAC", selectedQuality == "FLAC", !isDownloading && !isResolvingUrl) { onQualityChange("FLAC") }
+                    }
                     Column(
                         modifier = Modifier.fillMaxWidth()
                             .heightIn(max = 280.dp)
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         flacResults.forEach { song ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(15.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(PageBackground)
-                                    .padding(10.dp)
-                                    .pointerInput(song.id, song.platform, selectionMode) {
-                                        detectTapGestures(
-                                            onTap = { if (selectionMode) onToggleSelection(song) },
-                                            onLongPress = {
-                                                if (selectionMode) onToggleSelection(song) else onEnterSelection(song)
-                                            },
-                                        )
-                                    },
+                                    .padding(horizontal = 9.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 if (selectionMode) {
                                     Checkbox(
@@ -204,7 +188,7 @@ internal fun InlineSourceResultsContent(
                                 }
                                 SourceCoverImage(
                                     song = song,
-                                    size = 42.dp,
+                                    size = 40.dp,
                                     coverResolver = coverResolver,
                                 )
                                 Column(
@@ -221,8 +205,8 @@ internal fun InlineSourceResultsContent(
                                     Text(
                                         listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
                                         color = SubInk,
-                                        fontSize = 11.sp,
-                                        maxLines = 2,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     if (song.platform.startsWith("gd:")) {
@@ -259,12 +243,18 @@ internal fun InlineSourceResultsContent(
                                     ) {
                                         Icon(painterResource(R.drawable.lucide_copy), contentDescription = null, tint = SubInk, modifier = Modifier.size(16.dp))
                                     }
-                                    IconButton(
-                                        onClick = { onDownload(song) },
-                                        enabled = !isResolvingUrl && !isDownloading,
-                                        modifier = Modifier.size(28.dp).semantics { contentDescription = "下载音源" },
+                                    Box(
+                                        modifier = Modifier.size(28.dp)
+                                            .pointerInput(song.id, song.platform, selectionMode) {
+                                                detectTapGestures(
+                                                    onTap = { if (!isResolvingUrl && !isDownloading) onDownload(song) },
+                                                    onLongPress = { if (!selectionMode) onEnterSelection(song) },
+                                                )
+                                            }
+                                            .semantics { contentDescription = "下载音源；长按加入多选" },
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        if (isResolvingUrl) {
+                                        if (isResolvingUrl || isDownloading) {
                                             CircularProgressIndicator(
                                                 modifier = Modifier.size(14.dp),
                                                 strokeWidth = 2.dp,
@@ -282,6 +272,28 @@ internal fun InlineSourceResultsContent(
             }
         }
     }
+
+@Composable
+private fun CompactQualityOption(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.clickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) SoftAccent else PageBackground,
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            color = if (selected) Accent else SubInk,
+            fontSize = 10.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
+}
 
 internal fun sourceSelectionKey(song: FlacSiteSong): String = song.platform + ":" + song.id
 

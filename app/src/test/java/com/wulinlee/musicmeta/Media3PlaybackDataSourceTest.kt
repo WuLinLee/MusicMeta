@@ -143,6 +143,23 @@ class Media3PlaybackDataSourceTest {
     }
 
     @Test
+    fun localContentAndFileUrisAreSeparatedFromHttpStreams() {
+        assertTrue(isLocalPlaybackUri(Uri.parse("content://media/external/audio/media/42")))
+        assertTrue(isLocalPlaybackUri(Uri.parse("file:///storage/emulated/0/Music/song.flac")))
+        assertFalse(isLocalPlaybackUri(Uri.parse("https://audio.example.test/song.flac")))
+        val item = Media3PlaybackItem(
+            mediaId = "local:42",
+            uri = "content://media/external/audio/media/42",
+            sourceKey = "local:42",
+            title = "Local",
+            artist = "Artist",
+            platform = "local",
+        ).toMediaItem()
+        val tag = item.localConfiguration?.tag as? Media3RequestTag
+        assertTrue(tag?.isLocalMedia == true)
+    }
+
+    @Test
     fun mediaItemPublishesTheResolvedArtworkUriInMediaMetadata() {
         val artwork = "https://cdn.example.test/covers/track.jpg"
         val item = Media3PlaybackItem(

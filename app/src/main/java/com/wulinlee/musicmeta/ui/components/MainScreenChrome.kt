@@ -65,34 +65,8 @@ import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SurfaceColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MainScreenTopBar(
-    errorReportContentDescription: String,
-    floatingOverlayEnabled: Boolean,
-    onCopyErrorReport: () -> Unit,
-    onOpenDownloadSiteSession: () -> Unit,
-    onToggleFloatingOverlay: () -> Unit,
-) {
+internal fun MainScreenTopBar() {
     CenterAlignedTopAppBar(
-        navigationIcon = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
-                IconButton(
-                    onClick = onCopyErrorReport,
-                    enabled = true,
-                    modifier = Modifier.padding(start = 4.dp).size(38.dp).semantics {
-                        contentDescription = errorReportContentDescription
-                    },
-                ) {
-                    ErrorReportGlyph(enabled = true)
-                }
-                IconButton(
-                    onClick = onOpenDownloadSiteSession,
-                    modifier = Modifier.size(38.dp).semantics { contentDescription = "打开下载站页面" },
-                ) { WebpageGlyph() }
-            }
-        },
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -101,22 +75,14 @@ internal fun MainScreenTopBar(
                 Image(
                     painter = painterResource(id = R.drawable.musicmeta_cover),
                     contentDescription = "音笺应用图标",
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(9.dp)),
+                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(9.dp)),
                     contentScale = ContentScale.Crop,
                 )
                 Column(horizontalAlignment = Alignment.Start) {
-                    Text("音笺", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                    Text("音笺", fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
                     Text("MUSIC META", color = SubInk, fontSize = 9.sp, letterSpacing = 2.sp)
                 }
             }
-        },
-        actions = {
-            IconButton(
-                onClick = onToggleFloatingOverlay,
-                modifier = Modifier.size(38.dp).semantics {
-                    contentDescription = if (floatingOverlayEnabled) "关闭跨应用悬浮窗" else "开启跨应用悬浮窗"
-                },
-            ) { FloatingWindowGlyph(enabled = floatingOverlayEnabled) }
         },
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
             containerColor = PageBackground,

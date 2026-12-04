@@ -873,7 +873,6 @@ class FloatingMiniPlayerService : LifecycleService() {
                 OverlaySideTrackControls(
                     onPrevious = { sendCommand(this@FloatingMiniPlayerService, COMMAND_PREVIOUS) },
                     onNext = { sendCommand(this@FloatingMiniPlayerService, COMMAND_NEXT) },
-                    expanded = expanded,
                     sideControlsVisible = sideControlsVisible,
                     onToggleSideControls = {
                 sideControlsVisible = !sideControlsVisible
@@ -885,7 +884,7 @@ class FloatingMiniPlayerService : LifecycleService() {
         }
         val params = createLayoutParams(
             dp(sideControlsWidthDp),
-            dp(if (expanded) 64 else 90),
+            dp(90),
             sideControlsWindowX(),
             coverY,
         )
@@ -987,7 +986,7 @@ class FloatingMiniPlayerService : LifecycleService() {
             val nextX = sideControlsWindowX()
             val nextY = coverY
             val nextWidth = dp(sideControlsWidthDp)
-            val nextHeight = dp(if (expanded) 64 else 90)
+            val nextHeight = dp(90)
             if (params.x != nextX || params.y != nextY ||
                 params.width != nextWidth || params.height != nextHeight
             ) {
@@ -1336,7 +1335,6 @@ private fun OverlayLyricsUi(
 private fun OverlaySideTrackControls(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
-    expanded: Boolean,
     sideControlsVisible: Boolean,
     onToggleSideControls: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1423,15 +1421,15 @@ private fun OverlaySideTrackControls(
             // the cover, lyrics, mirrored side column, or any gesture / placement geometry.
             Spacer(Modifier.height(64.dp))
         }
-        if (!expanded) {
-            // Deliberately blank: a transparent tap target directly below the down arrow.
-            Box(
-                modifier = Modifier.fillMaxWidth()
-                    .height(24.dp)
-                    .background(Color.Transparent)
-                    .clickable(onClick = onToggleSideControls),
-            )
-        }
+        Box(
+            modifier = Modifier.fillMaxWidth()
+                .height(24.dp)
+                .background(Color.Transparent)
+                .clickable(onClick = onToggleSideControls)
+                .semantics {
+                    contentDescription = if (sideControlsVisible) "隐藏封面旁控制按钮" else "显示封面旁控制按钮"
+                },
+        )
     }
 }
 
