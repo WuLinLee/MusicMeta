@@ -2900,7 +2900,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             MainScreenTopBar(
                 errorReportContentDescription = "复制错误摘要和最近操作轨迹（" + errorReports.size + "类错误，" + RecentOperationTrace.snapshot().size + "条轨迹）",
                 floatingOverlayEnabled = floatingOverlayEnabled,
-                busy = busy,
                 onCopyErrorReport = copyErrorReport,
                 onOpenDownloadSiteSession = openDownloadSiteSessionPage,
                 onToggleFloatingOverlay = {
