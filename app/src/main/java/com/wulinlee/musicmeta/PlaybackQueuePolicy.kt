@@ -107,3 +107,18 @@ internal fun previewPlaylistModeForTrack(
     currentPlaylistId != null && currentPlaylistId == publicPlaylistId -> "playlist"
     else -> fallbackMode
 }
+
+
+/** Pushes an actually played queue position onto a bounded navigation history stack. */
+internal fun rememberPlayedQueuePosition(
+    history: List<Int>,
+    position: Int,
+    maxEntries: Int = 64,
+): List<Int> {
+    if (position < 0 || maxEntries <= 0) return history
+    return (history + position).takeLast(maxEntries)
+}
+
+/** Pops, rather than merely peeks, the most recently played position for shuffle-previous. */
+internal fun popPlayedQueuePosition(history: List<Int>): Pair<Int?, List<Int>> =
+    if (history.isEmpty()) null to history else history.last() to history.dropLast(1)
