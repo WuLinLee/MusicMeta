@@ -170,6 +170,8 @@ internal fun LocalTagBatchResultsDialog(
 }
 
 private fun batchStatusLabel(status: DownloadBatchStatus): String = when (status) {
+    DownloadBatchStatus.QUEUED -> "排队中"
+    DownloadBatchStatus.RUNNING -> "进行中"
     DownloadBatchStatus.SUCCESS -> "成功"
     DownloadBatchStatus.SKIPPED -> "跳过"
     DownloadBatchStatus.FAILED -> "失败"
