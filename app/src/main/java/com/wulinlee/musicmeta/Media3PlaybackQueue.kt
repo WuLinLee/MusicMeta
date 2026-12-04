@@ -156,6 +156,20 @@ internal class Media3PlaybackQueueCoordinator(
     }
 }
 
+/** Adds queue-backed skip commands without exposing them for an empty player. */
+internal fun queueNavigationCommands(
+    commands: Player.Commands,
+    hasQueue: Boolean,
+): Player.Commands {
+    if (!hasQueue) return commands
+    return commands.buildUpon()
+        .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+        .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        .add(Player.COMMAND_SEEK_TO_NEXT)
+        .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        .build()
+}
+
 /**
  * MediaSession-facing Player adapter. ExoPlayer's own shuffle remains disabled; a shuffle
  * request is surfaced as state and previous / next seeks are routed through MusicMeta's queue policy.
@@ -167,16 +181,8 @@ internal class MusicMetaQueueAwarePlayer(
 ) : ForwardingSimpleBasePlayer(exoPlayer) {
     override fun getState(): SimpleBasePlayer.State {
         val state = super.getState()
-        val commands = state.availableCommands.buildUpon()
-        if (queueCoordinator.hasQueue) {
-            commands
-                .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-                .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                .add(Player.COMMAND_SEEK_TO_NEXT)
-                .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-        }
         return state.buildUpon()
-            .setAvailableCommands(commands.build())
+            .setAvailableCommands(queueNavigationCommands(state.availableCommands, queueCoordinator.hasQueue))
             .setShuffleModeEnabled(queueCoordinator.shuffleEnabled)
             .build()
     }
