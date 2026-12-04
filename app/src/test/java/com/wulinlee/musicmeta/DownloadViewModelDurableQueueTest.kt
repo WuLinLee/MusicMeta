@@ -1,5 +1,6 @@
 package com.wulinlee.musicmeta
 
+import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -26,11 +27,12 @@ class DownloadViewModelDurableQueueTest {
         val scheduler = RecordingDownloadScheduler()
         val song = sampleSong().copy(sign = "one-time-signature", time = "one-time-time")
         val request = sampleSourceRequest(song)
+        val viewModelStore = ViewModelStore()
         val viewModel = DownloadViewModel(
             workflow = FakeWorkflow(),
             taskStore = store,
             downloadScheduler = scheduler,
-        )
+        ).also { viewModelStore.put("download", it) }
 
         viewModel.startFromSource(request)
         runCurrent()
@@ -50,6 +52,7 @@ class DownloadViewModelDurableQueueTest {
         assertTrue(viewModel.state.value.isResolvingUrl || viewModel.state.value.isDownloading)
         viewModel.cancel()
         runCurrent()
+        viewModelStore.clear()
         } finally { Dispatchers.resetMain() }
     }
 
@@ -59,11 +62,12 @@ class DownloadViewModelDurableQueueTest {
         try {
         val store = RecordingTaskStore()
         val scheduler = RecordingDownloadScheduler()
+        val viewModelStore = ViewModelStore()
         val viewModel = DownloadViewModel(
             workflow = FakeWorkflow(),
             taskStore = store,
             downloadScheduler = scheduler,
-        )
+        ).also { viewModelStore.put("download", it) }
         val valid = sampleSourceRequest(sampleSong())
         viewModel.startBatch(
             listOf(
@@ -82,6 +86,7 @@ class DownloadViewModelDurableQueueTest {
         assertEquals(3, viewModel.batchState.value.total)
         viewModel.cancel()
         runCurrent()
+        viewModelStore.clear()
         } finally { Dispatchers.resetMain() }
     }
 
