@@ -3407,7 +3407,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             errorClassCount = errorReports.size,
                             errorOccurrences = errorReports.sumOf { it.count },
                             recentOperationCount = RecentOperationTrace.snapshot().size,
-                            statusMessage = status,
                             onOpenDownloadSettings = { showDownloadSettings = true },
                             onClearCache = { showClearCacheConfirm = true },
                             onOpenGuide = { showInteractionHelp = true },
