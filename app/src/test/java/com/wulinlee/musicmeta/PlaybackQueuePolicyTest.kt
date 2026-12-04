@@ -117,4 +117,25 @@ class PlaybackQueuePolicyTest {
         )
     }
 
+
+    @Test
+    fun playedPositionHistoryIsStackBasedAndPreservesRepeatedPlays() {
+        val first = rememberPlayedQueuePosition(emptyList(), 0)
+        val second = rememberPlayedQueuePosition(first, 2)
+        val third = rememberPlayedQueuePosition(second, 0)
+        assertEquals(listOf(0, 2, 0), third)
+
+        val (latest, remaining) = popPlayedQueuePosition(third)
+        assertEquals(0, latest)
+        assertEquals(listOf(0, 2), remaining)
+    }
+
+    @Test
+    fun playedPositionHistoryIsBounded() {
+        val history = (0..70).fold(emptyList<Int>()) { current, position ->
+            rememberPlayedQueuePosition(current, position, maxEntries = 4)
+        }
+        assertEquals(listOf(67, 68, 69, 70), history)
+    }
+
 }
