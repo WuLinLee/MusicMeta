@@ -58,8 +58,14 @@ internal class SharedPreferencesRemoteRuleRevisionStore(
         } catch (error: Exception) {
             throw IllegalStateException("Stored remote rule revision state is invalid.", error)
         }
-        val revision = requiredPositiveInteger(json, "revision")
-        val digest = requiredString(json, "payloadSha256")
+        val revisionNumber = json.opt("revision") as? Number
+            ?: throw IllegalStateException("Stored remote rule revision state is invalid.")
+        val revision = revisionNumber.toLong()
+        val digest = json.opt("payloadSha256") as? String
+            ?: throw IllegalStateException("Stored remote rule revision state is invalid.")
+        if (revision < 1L || revisionNumber.toDouble() != revision.toDouble()) {
+            throw IllegalStateException("Stored remote rule revision state is invalid.")
+        }
         if (!digest.matches(Regex("[a-f0-9]{64}"))) {
             throw IllegalStateException("Stored remote rule revision state is invalid.")
         }
