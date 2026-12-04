@@ -2620,9 +2620,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         ) {
             tabNavController.navigate(tab) {
                 launchSingleTop = true
-                restoreState = true
+                restoreState = false
                 popUpTo(tabNavController.graph.startDestinationId) {
-                    saveState = true
+                    saveState = false
                 }
             }
         }
