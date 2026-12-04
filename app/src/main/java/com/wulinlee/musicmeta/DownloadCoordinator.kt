@@ -28,6 +28,9 @@ internal data class DownloadWorkflowRequest(
     val folderRule: String,
     val playlist: PublicPlaylist?,
     val destinationTreeUri: Uri?,
+    val resolvedSubfolderName: String? = null,
+    val onTaskStage: suspend (DownloadTaskStage) -> Unit = {},
+    val onTemporaryFile: suspend (DownloadTaskTemporaryFileKind, File) -> Unit = { _, _ -> },
 )
 
 internal data class DownloadWorkflowResult(
@@ -111,6 +114,7 @@ internal class DownloadCoordinator(
         var outputFile: File? = null
 
         try {
+            request.onTaskStage(DownloadTaskStage.DOWNLOADING)
             onProgress("正在下载 " + (request.track?.title ?: "音频") + "……")
             val sourceFile = dataSource.downloadAudio(
                 url = request.url,
@@ -121,6 +125,7 @@ internal class DownloadCoordinator(
                 referer = request.referer,
             )
             downloadedFile = sourceFile
+            request.onTemporaryFile(DownloadTaskTemporaryFileKind.INCOMING_AUDIO, sourceFile)
 
             onProgress("下载完成，正在核对所选音质并写入歌曲信息……")
             val preparedFile = dataSource.prepareAudio(
@@ -130,6 +135,8 @@ internal class DownloadCoordinator(
                 selectedQuality = request.selectedQuality,
             )
             outputFile = preparedFile
+            request.onTemporaryFile(DownloadTaskTemporaryFileKind.PREPARED_AUDIO, preparedFile)
+            request.onTaskStage(DownloadTaskStage.TAGGING)
 
             var coverAvailable = false
             var lyricSummary = "未匹配歌单歌曲"
@@ -185,11 +192,12 @@ internal class DownloadCoordinator(
                 }
             }
 
-            val subfolderName = DownloadFolderResolver.resolve(
+            val subfolderName = request.resolvedSubfolderName ?: DownloadFolderResolver.resolve(
                 rule = request.folderRule,
                 playlist = request.playlist,
                 track = track,
             )
+            request.onTaskStage(DownloadTaskStage.PUBLISHING)
             onProgress("正在保存到手机音乐库……")
             dataSource.publishAudio(
                 outputFile = preparedFile,

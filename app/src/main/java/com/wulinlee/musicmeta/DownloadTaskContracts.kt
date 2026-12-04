@@ -55,6 +55,8 @@ internal data class DownloadTaskSourceReference(
     val providerId: String,
     val platformId: String,
     val songId: String,
+    val searchTitle: String = "",
+    val searchArtist: String = "",
 ) {
     init {
         require(providerId.isNotBlank())
@@ -67,7 +69,12 @@ internal data class DownloadTaskTrackMetadata(
     val title: String,
     val artists: String,
     val album: String,
+    val id: Long = 0L,
+    val coverUrl: String = "",
+    val durationMs: Long = 0L,
 )
+
+internal enum class DownloadTaskTemporaryFileKind { INCOMING_AUDIO, PREPARED_AUDIO }
 
 internal enum class DownloadTaskDestinationKind { MEDIA_STORE, SAF_TREE }
 

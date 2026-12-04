@@ -154,3 +154,18 @@ PR #75 的最终 CI 只能证明依赖解析、单元测试和 APK 构建通过�
 - [User-initiated data transfer](https://developer.android.com/develop/background-work/background-tasks/uidt) — API 34+ UIDT 的 JobScheduler、RUN_USER_INITIATED_JOBS 和通知要求。
 - [Notification runtime permission](https://developer.android.com/develop/ui/compose/notifications/notification-permission) — Android 13+ 拒绝 POST_NOTIFICATIONS 后前台服务任务管理器展示行为。
 - [WorkManager integration testing](https://developer.android.com/develop/background-work/background-tasks/testing/persistent/integration-testing) — work-testing 使用 androidTestImplementation 和 WorkManagerTestInitHelper。
+
+
+## PR #76 implementation status
+
+PR #76 adds the first durable execution layer:
+
+- SQLite task persistence with compare-and-set stage transitions, retry count, progress, private temporary paths, safe submission serialization, and 500 ms Flow snapshots.
+- WorkManager scheduler: only `taskId` is placed in WorkRequest Data. Batch work is appended to a unique serial chain; individual work uses unique task work.
+- Explicit `Configuration.Provider` initialization, connected-network constraint, exponential retry backoff, and a `dataSync` foreground notification.
+- A source worker refreshes the selected item from the same backend and platform before resolving a fresh audio URL. hi.cn Cookie is read ephemerally from the WebView CookieManager; sign/time, URL, Cookie, Referer and User-Agent are not written to SQLite or WorkRequest Data.
+- DownloadCoordinator reports durable stage boundaries and temporary private files to the task worker. Temporary paths are restricted to app-private `cacheDir/incoming-audio`.
+
+**Important safety boundary:** the legacy WebView arbitrary-URL entry is not eligible for durable scheduling because it has no stable, non-secret resolver identity. It remains on the existing in-process route until such a resolver exists. If a process is lost while a task is already in `PUBLISHING`, the worker fails closed for manual destination inspection rather than blindly publishing a duplicate. True pending-row / SAF-URI receipt-based publication replay remains a follow-up requirement and is not claimed complete by this PR.
+
+CI runs JVM tests and Debug / Release builds. It does not execute Android instrumentation, process-death tests, or device OEM background-policy tests.
