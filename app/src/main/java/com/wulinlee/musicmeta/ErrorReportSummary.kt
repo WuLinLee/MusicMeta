@@ -116,6 +116,7 @@ internal object RecentOperationTrace {
         "otter代理", "otter" -> "Otter代理"
         "旧签名镜像", "旧签名接口", "legacy", "legacy mirror" -> "旧签名镜像"
         "mediaplayer", "播放器" -> "MediaPlayer"
+        "media3", "mediacontroller", "media controller" -> "Media3"
         "http探测", "流探测", "audio probe" -> "HTTP探测"
         "本地播放器" -> "本地播放器"
         else -> "其他通路"
@@ -133,7 +134,7 @@ internal object RecentOperationTrace {
         }
         return when {
             text.contains("自动刷新直链重试") -> "自动刷新直链重试"
-            text.contains("播放开始") || text.contains("播放已开始") -> "播放开始"
+            text.contains("开始播放") || text.contains("播放开始") || text.contains("播放已开始") -> "播放开始"
             text.contains("播放失败") || text.contains("试听失败") -> "播放失败"
             text.contains("HTTP探测失败") -> "HTTP探测失败"
             text.contains("DNS", true) || text.contains("域名解析") -> "DNS 失败"
