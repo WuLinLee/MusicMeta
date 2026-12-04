@@ -18,10 +18,15 @@ internal class Media3PlaybackQueueCoordinator(
     private var items: List<Media3PlaybackItem> = emptyList()
     private var recentPositionOrder: List<Int> = emptyList()
     private var recentTrackKeys: List<String> = emptyList()
+    private var playbackHistory: List<Int> = emptyList()
+    private var pendingHistoryBackIndex: Int? = null
     private var queuedNextIndex: Int? = null
 
     var currentIndex: Int = C.INDEX_UNSET
         private set
+
+    val hasQueue: Boolean
+        get() = items.isNotEmpty() && currentIndex in items.indices
 
     var shuffleEnabled: Boolean = false
         private set
@@ -30,6 +35,8 @@ internal class Media3PlaybackQueueCoordinator(
         items = queue.toList()
         recentPositionOrder = emptyList()
         recentTrackKeys = emptyList()
+        playbackHistory = emptyList()
+        pendingHistoryBackIndex = null
         queuedNextIndex = null
         currentIndex = if (items.isEmpty()) C.INDEX_UNSET else startIndex.coerceIn(items.indices)
         rememberCurrent()
@@ -59,6 +66,16 @@ internal class Media3PlaybackQueueCoordinator(
 
     fun onMediaItemTransition(index: Int) {
         if (index !in items.indices) return
+        val previousIndex = currentIndex
+        if (previousIndex in items.indices && previousIndex != index) {
+            if (pendingHistoryBackIndex == index) {
+                // Returning to an already played entry must not push the track we just left
+                // back onto the stack, otherwise Previous would oscillate between two items.
+                pendingHistoryBackIndex = null
+            } else {
+                playbackHistory = rememberPlayedQueuePosition(playbackHistory, previousIndex)
+            }
+        }
         currentIndex = index
         if (queuedNextIndex == index) queuedNextIndex = null
         rememberCurrent()
@@ -95,7 +112,24 @@ internal class Media3PlaybackQueueCoordinator(
         return nextIndex()?.takeIf { it != sequentialIndex }
     }
 
-    fun previousIndex(): Int? = (currentIndex - 1).takeIf { it in items.indices }
+    fun previousIndex(): Int? = if (shuffleEnabled) {
+        playbackHistory.lastOrNull()?.takeIf { it in items.indices }
+    } else {
+        (currentIndex - 1).takeIf { it in items.indices }
+    }
+
+    /** Consumes the true play history in shuffle mode, not a random or ordinal predecessor. */
+    fun takePreviousIndex(): Int? {
+        if (!shuffleEnabled) return previousIndex()
+        val (target, remaining) = popPlayedQueuePosition(playbackHistory)
+        if (target !in items.indices) {
+            playbackHistory = remaining
+            return null
+        }
+        playbackHistory = remaining
+        pendingHistoryBackIndex = target
+        return target
+    }
 
     private fun rememberCurrent() {
         val item = items.getOrNull(currentIndex) ?: return
@@ -114,16 +148,28 @@ internal class Media3PlaybackQueueCoordinator(
 
 /**
  * MediaSession-facing Player adapter. ExoPlayer's own shuffle remains disabled; a shuffle
- * request is surfaced as state and next-item seeks are routed through MusicMeta's queue policy.
+ * request is surfaced as state and previous / next seeks are routed through MusicMeta's queue policy.
  */
 internal class MusicMetaQueueAwarePlayer(
     private val exoPlayer: ExoPlayer,
     private val queueCoordinator: Media3PlaybackQueueCoordinator,
+    private val onQueueNavigationRequested: (direction: Int, automaticAdvance: Boolean) -> Unit,
 ) : ForwardingSimpleBasePlayer(exoPlayer) {
-    override fun getState(): SimpleBasePlayer.State =
-        super.getState().buildUpon()
+    override fun getState(): SimpleBasePlayer.State {
+        val state = super.getState()
+        val commands = state.availableCommands.buildUpon()
+        if (queueCoordinator.hasQueue) {
+            commands
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                .add(Player.COMMAND_SEEK_TO_NEXT)
+                .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        }
+        return state.buildUpon()
+            .setAvailableCommands(commands.build())
             .setShuffleModeEnabled(queueCoordinator.shuffleEnabled)
             .build()
+    }
 
     override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
         queueCoordinator.setShuffleEnabled(shuffleModeEnabled)
@@ -135,11 +181,26 @@ internal class MusicMetaQueueAwarePlayer(
         positionMs: Long,
         seekCommand: Int,
     ): ListenableFuture<*> {
+        val isPreviousCommand = seekCommand == Player.COMMAND_SEEK_TO_PREVIOUS ||
+            seekCommand == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
         val isNextCommand = seekCommand == Player.COMMAND_SEEK_TO_NEXT ||
             seekCommand == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM
-        if (isNextCommand && queueCoordinator.shuffleEnabled) {
+        if (isPreviousCommand) {
+            val previousIndex = queueCoordinator.takePreviousIndex()
+            if (previousIndex != null) {
+                exoPlayer.seekTo(previousIndex, C.TIME_UNSET)
+            } else {
+                onQueueNavigationRequested(-1, false)
+            }
+            return Futures.immediateVoidFuture()
+        }
+        if (isNextCommand) {
             val nextIndex = queueCoordinator.nextIndex()
-            if (nextIndex != null) exoPlayer.seekTo(nextIndex, C.TIME_UNSET)
+            if (nextIndex != null) {
+                exoPlayer.seekTo(nextIndex, C.TIME_UNSET)
+            } else {
+                onQueueNavigationRequested(1, false)
+            }
             return Futures.immediateVoidFuture()
         }
         return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
