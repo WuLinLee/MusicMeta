@@ -1,4 +1,37 @@
-# GitHub 分支快照与 Phase 2 追加记录（历史快照：2026-12-03；追加核对：2026-12-04）
+# GitHub 分支快照与阶段追加记录（历史快照：2026-12-03；追加核对：2026-12-04）
+
+## 2026-12-04 — Phase 3 / Phase 4 当前 PR 堆叠快照
+
+> 本节是 2026-12-04 的增量快照，不覆盖下方旧分支分类历史，也不声称旧分支总数仍是当前值。PR 状态根据本次 GitHub 查询记录；所有下列阶段 PR 均为 Open / 未合并。
+
+### Phase 3 Provider 架构
+
+| PR | 分支 | 精确 HEAD | CI |
+|---:|---|---|---|
+| #71 | `refactor/phase-3-provider-contract` | `b9cfc66730c6d29ec874cd52d6dcc43b25af3bdb` | [Run #1027 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47264973733) |
+| #72 | `refactor/phase-3-builtin-adapters` | `99f027c72fcc09ef37f3bb0dc56a6b668f6d94d5` | [Run #1030 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47278343455) |
+| #73 | `refactor/phase-3-declarative-rules` | `474ca4f62887e5a7c0c1567df540bbf92f586727` | [Run #1037 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47279294137) |
+| #74 | `docs/phase-3-closeout` | `f1b0f81449ee132de50e466ecb9d9ab8215f97d5` | [Run #1041 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47281214893) |
+
+### Phase 4 后台下载任务
+
+依赖链：PR #75 以 Phase 3 收尾分支的精确提交 `f1b0f81449ee132de50e466ecb9d9ab8215f97d5` 为基线；#76 堆叠在 #75；#77 堆叠在 #76；#78 堆叠在 #77 的精确成功 HEAD。已用 compare commits 核实 #78 相对 #77 正好有 2 个后续提交，未改写 #77 基线。
+
+| PR | 分支 | 精确 HEAD | Base | CI |
+|---:|---|---|---|---|
+| #75 | `refactor/phase-4-download-architecture` | `2ddcafb0db96826044f3499af37634009ae32f98` | `docs/phase-3-closeout` | [Run #1044 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47305608798) |
+| #76 | `refactor/phase-4-background-worker` | `3951149782ba4a424cabb398d24f862280aa2b24` | #75 | [Run #1047 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47317763843) |
+| #77 | `refactor/phase-4-download-ui` | `70b979e6f916b80c6fe54da33c024822541d4725` | #76 | [Run #1063 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47321123946) |
+| #78 | `refactor/phase-4-download-hardening` | `8ad481ec1614c81712920c172a3d0b756dace544` | #77 | [Run #1067 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47323176351) |
+
+- PR #75–#78 均保持 Open / 未合并；没有移动 `main`、合并 PR、关闭 PR 或删除任何分支。
+- `main` 仍是 1.72 / `versionCode = 76`；Phase 3 / Phase 4 变更尚未集成到 main。当前仓库 v1.73 Release 仍来自 Phase 1A 备份分支，不代表这些堆叠改动已发布。
+- PR #78 Run #1067 的 Debug 工件：[MusicMeta-v1.72-debug](https://github.com/WuLinLee/MusicMeta/actions/runs/47323176351/artifacts/15834672016)，14,066,211 bytes；Release-build 工件为 CI 构建产物而非正式 Release。两者显示未过期，保留至 2027-01-03 UTC。
+- Phase 4 的 JVM / Actions 验收通过，但进程死亡、重启恢复、MediaStore / SAF、通知权限、Android 14 / 15 后台限制和厂商 ROM 测试仍未完成；见 `docs/refactor/phase-4-device-regression-checklist.md`。
+
+---
+
+## 2026-12-04 — Phase 2 PR stack 当前状态追加
 
 ## 2026-12-04 — Phase 2 PR stack 当前状态追加
 
