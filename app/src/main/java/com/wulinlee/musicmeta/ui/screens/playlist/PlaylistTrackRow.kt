@@ -128,7 +128,7 @@ internal fun playlistTrackRow(
                     enabled = !busy,
                     modifier = Modifier.size(28.dp).semantics { contentDescription = "找音源" },
                 ) {
-                    Icon(painterResource(R.drawable.lucide_globe), contentDescription = null, tint = SubInk, modifier = Modifier.size(16.dp))
+                    Icon(painterResource(R.drawable.lucide_search), contentDescription = null, tint = SubInk, modifier = Modifier.size(16.dp))
                 }
                 IconButton(
                     onClick = onFindAndPlay,
