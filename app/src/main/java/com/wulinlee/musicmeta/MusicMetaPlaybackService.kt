@@ -263,6 +263,14 @@ class MusicMetaPlaybackService : MediaSessionService() {
                                 }
                             }
                         }
+                        CUSTOM_ACTION_REQUEST_PREVIOUS -> {
+                            dispatchMediaNavigation(-1)
+                            Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
+                        CUSTOM_ACTION_REQUEST_NEXT -> {
+                            dispatchMediaNavigation(1)
+                            Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
                         CUSTOM_ACTION_QUEUE_NEXT -> {
                             if (controller.uid != android.os.Process.myUid()) {
                                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
@@ -381,7 +389,8 @@ class MusicMetaPlaybackService : MediaSessionService() {
     private fun buildMediaButtons(): List<CommandButton> = listOf(
         CommandButton.Builder(CommandButton.ICON_PREVIOUS)
             .setDisplayName("上一首")
-            .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            .setSessionCommand(requestPreviousCommand)
+            .setEnabled(true)
             .setSlots(CommandButton.SLOT_BACK)
             .build(),
         CommandButton.Builder(CommandButton.ICON_PLAY)
@@ -391,7 +400,8 @@ class MusicMetaPlaybackService : MediaSessionService() {
             .build(),
         CommandButton.Builder(CommandButton.ICON_NEXT)
             .setDisplayName("下一首")
-            .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            .setSessionCommand(requestNextCommand)
+            .setEnabled(true)
             .setSlots(CommandButton.SLOT_FORWARD)
             .build(),
         CommandButton.Builder(CommandButton.ICON_UNDEFINED)
@@ -407,12 +417,12 @@ class MusicMetaPlaybackService : MediaSessionService() {
         MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
             .buildUpon()
             .add(toggleOverlayCommand)
+            .add(requestPreviousCommand)
+            .add(requestNextCommand)
             .apply {
                 if (controller.uid == android.os.Process.myUid()) {
                     add(playQueueCommand)
                     add(queueNextCommand)
-                    add(requestPreviousCommand)
-                    add(requestNextCommand)
                     add(updateArtworkCommand)
                 }
             }
@@ -432,6 +442,19 @@ class MusicMetaPlaybackService : MediaSessionService() {
                 sessionCommandsFor(controller),
                 playerCommandsFor(controller),
             )
+        }
+    }
+
+    private fun dispatchMediaNavigation(direction: Int) {
+        val targetIndex = if (direction < 0) {
+            queueCoordinator.takePreviousIndex()
+        } else {
+            queueCoordinator.nextIndex()
+        }
+        if (targetIndex != null) {
+            exoPlayer.seekTo(targetIndex, C.TIME_UNSET)
+        } else {
+            requestAppNavigation(direction, automaticAdvance = false)
         }
     }
 
