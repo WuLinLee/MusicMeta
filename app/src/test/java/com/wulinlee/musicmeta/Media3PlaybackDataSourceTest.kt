@@ -144,9 +144,9 @@ class Media3PlaybackDataSourceTest {
 
     @Test
     fun localContentAndFileUrisAreSeparatedFromHttpStreams() {
-        assertTrue(isLocalPlaybackUri(Uri.parse("content://media/external/audio/media/42")))
-        assertTrue(isLocalPlaybackUri(Uri.parse("file:///storage/emulated/0/Music/song.flac")))
-        assertFalse(isLocalPlaybackUri(Uri.parse("https://audio.example.test/song.flac")))
+        assertTrue(isLocalPlaybackUri("content://media/external/audio/media/42"))
+        assertTrue(isLocalPlaybackUri("file:///storage/emulated/0/Music/song.flac"))
+        assertFalse(isLocalPlaybackUri("https://audio.example.test/song.flac"))
         val item = Media3PlaybackItem(
             mediaId = "local:42",
             uri = "content://media/external/audio/media/42",

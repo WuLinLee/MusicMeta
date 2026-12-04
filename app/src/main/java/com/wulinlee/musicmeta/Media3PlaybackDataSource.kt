@@ -78,14 +78,16 @@ internal data class Media3PlaybackItem(
             .setMediaId(mediaId)
             .setUri(uri)
             .setMediaMetadata(metadata)
-            .setTag(Media3RequestTag(requestHeaders.toMap(), sourceKey, isLocalPlaybackUri(Uri.parse(uri)), retryCount))
+            .setTag(Media3RequestTag(requestHeaders.toMap(), sourceKey, isLocalPlaybackUri(uri), retryCount))
             .build()
     }
 }
 
 /** Native local media schemes (MediaStore / SAF / direct file URIs). */
-internal fun isLocalPlaybackUri(uri: Uri): Boolean =
-    uri.scheme.equals("content", ignoreCase = true) || uri.scheme.equals("file", ignoreCase = true)
+internal fun isLocalPlaybackUri(uri: String): Boolean {
+    val scheme = runCatching { URI(uri).scheme }.getOrNull()
+    return scheme.equals("content", ignoreCase = true) || scheme.equals("file", ignoreCase = true)
+}
 
 internal const val EXTRA_METADATA_MEDIA_ID = "musicmeta_media_id"
 internal const val EXTRA_METADATA_SOURCE_KEY = "musicmeta_source_key"
@@ -164,7 +166,7 @@ internal class MusicMetaMediaSourceFactory(
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
         val uri = mediaItem.localConfiguration?.uri
-        val localMedia = uri != null && isLocalPlaybackUri(uri)
+        val localMedia = uri?.toString()?.let(::isLocalPlaybackUri) == true
         val sourceFactory: DataSource.Factory = if (localMedia) {
             // SAF and MediaStore content URIs are opened by Android's native data sources.
             DefaultDataSource.Factory(appContext)
