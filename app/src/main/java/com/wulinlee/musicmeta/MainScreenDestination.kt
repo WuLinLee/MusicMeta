@@ -77,8 +77,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -127,7 +128,8 @@ import com.wulinlee.musicmeta.ui.screens.local.localMusicContent
 import com.wulinlee.musicmeta.ui.screens.playlist.InlineSourceResultsContent
 import com.wulinlee.musicmeta.ui.screens.playlist.playlistInputSections
 import com.wulinlee.musicmeta.ui.screens.playlist.sourceSelectionKey
-import com.wulinlee.musicmeta.ui.components.MainScreenBottomBar
+import com.wulinlee.musicmeta.ui.components.CompactMainNavigationBar
+import com.wulinlee.musicmeta.ui.components.MainScreenPaginationFooter
 import com.wulinlee.musicmeta.ui.components.MainScreenTopBar
 import com.wulinlee.musicmeta.ui.components.ClearCacheConfirmationDialog
 import com.wulinlee.musicmeta.ui.components.DownloadSettingsDialog
@@ -341,6 +343,18 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         jumpPageInput = "1"
     }
     var status by appState.status
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(status) {
+        val message = status.trim()
+        val isTransientMessage = message.isNotBlank() &&
+            !message.startsWith("正在") &&
+            !message.contains("请稍候") &&
+            listOf("失败", "无法", "请输入", "已复制", "已切换", "已开启", "已关闭", "已完成", "播放结束", "已定位", "已停止", "没有找到")
+                .any(message::contains)
+        if (isTransientMessage) {
+            snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
+        }
+    }
     var errorReports by appState.errorReports
     val captureError: (String, Throwable) -> Unit = { stage, error ->
         if (!isUserInitiatedCancellation(error)) {
@@ -2705,6 +2719,30 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             }
         }
     }
+    val onPageSizeChange: (Int) -> Unit = { count ->
+        if (!busy && pageSize != count) {
+            pageSize = count
+            folderPreferences.edit().putInt("songs_per_page", count).apply()
+            setCurrentPage(1)
+            jumpPageInput = "1"
+            selectedTrack = null
+            musicSearchViewModel.clearResults()
+            scope.launch { listState.scrollToItem(0) }
+        }
+    }
+    val onPageJump: () -> Unit = {
+        val target = jumpPageInput.toIntOrNull()
+        if (target == null) {
+            status = "请输入页码。"
+            focusManager.clearFocus()
+        } else {
+            requestPage(target)
+        }
+    }
+    val onBackToListTop: () -> Unit = {
+        focusManager.clearFocus()
+        scope.launch { listState.animateScrollToItem(0) }
+    }
     val activity = context as MainActivity
     val pendingOpenRequest = activity.pendingOverlayOpenRequest
     LaunchedEffect(
@@ -2852,6 +2890,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
 
     Scaffold(
         containerColor = PageBackground,
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        },
         topBar = {
             MainScreenTopBar(
                 errorReportContentDescription = "复制错误摘要和最近操作轨迹（" + errorReports.size + "类错误，" + RecentOperationTrace.snapshot().size + "条轨迹）",
@@ -2954,69 +2998,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         onStop = { stopPreview() },
                     )
                 }
-                if (currentMainTab != MusicMetaMainTab.SETTINGS) {
-                    MainScreenBottomBar(
-                        hasPlaylist = playlist != null,
-                        inputMode = inputMode,
-                        pageItemCount = pageItemCount,
-                        pageCount = pageCount,
-                        currentPage = currentPage,
-                        pageSize = pageSize,
-                        jumpPageInput = jumpPageInput,
-                        jumpFieldFocused = jumpFieldFocused,
-                        busy = busy,
-                        status = status,
-                        onPageRequest = requestPage,
-                        onPageSizeChange = { count ->
-                            if (!busy && pageSize != count) {
-                                pageSize = count
-                                folderPreferences.edit().putInt("songs_per_page", count).apply()
-                                setCurrentPage(1)
-                                jumpPageInput = "1"
-                                selectedTrack = null
-                                musicSearchViewModel.clearResults()
-                                scope.launch { listState.scrollToItem(0) }
-                            }
-                        },
-                        onJumpPageInputChange = { jumpPageInput = it.filter(Char::isDigit).take(5) },
-                        onJumpFieldFocusChange = { jumpFieldFocused = it },
-                        onJumpPageFromIme = {
-                            val target = jumpPageInput.toIntOrNull()
-                            if (target == null) {
-                                status = "请输入页码。"
-                                focusManager.clearFocus()
-                            } else requestPage(target)
-                        },
-                        onJumpPageFromButton = {
-                            val target = jumpPageInput.toIntOrNull()
-                            if (target == null) status = "请输入页码。" else requestPage(target)
-                        },
-                        onBackToTop = {
-                            focusManager.clearFocus()
-                            scope.launch { listState.animateScrollToItem(0) }
-                        },
-                    )
-                }
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = currentMainTab == MusicMetaMainTab.PLAYLIST,
-                        onClick = { navigateMainTab(MusicMetaMainTab.PLAYLIST) },
-                        icon = { Text("♫") },
-                        label = { Text("歌单") },
-                    )
-                    NavigationBarItem(
-                        selected = currentMainTab == MusicMetaMainTab.LOCAL,
-                        onClick = { navigateMainTab(MusicMetaMainTab.LOCAL) },
-                        icon = { Text("♪") },
-                        label = { Text("本地") },
-                    )
-                    NavigationBarItem(
-                        selected = currentMainTab == MusicMetaMainTab.SETTINGS,
-                        onClick = { navigateMainTab(MusicMetaMainTab.SETTINGS) },
-                        icon = { SettingsGlyph() },
-                        label = { Text("设置") },
-                    )
-                }
+                CompactMainNavigationBar(
+                    currentTab = currentMainTab,
+                    onNavigate = navigateMainTab,
+                )
             }
         },
     ) { innerPadding ->
@@ -3181,6 +3166,23 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             copySongAndArtist(title, artist)
                         },
                     )
+                    item(key = "playlist-pagination-footer") {
+                        MainScreenPaginationFooter(
+                            pageItemCount = pageItemCount,
+                            pageCount = pageCount,
+                            currentPage = currentPage,
+                            pageSize = pageSize,
+                            jumpPageInput = jumpPageInput,
+                            jumpFieldFocused = jumpFieldFocused,
+                            busy = busy,
+                            onPageRequest = requestPage,
+                            onPageSizeChange = onPageSizeChange,
+                            onJumpPageInputChange = { jumpPageInput = it.filter(Char::isDigit).take(5) },
+                            onJumpFieldFocusChange = { jumpFieldFocused = it },
+                            onJumpPage = onPageJump,
+                            onBackToTop = onBackToListTop,
+                        )
+                    }
                 } else {
                 val currentPlaylist = playlist
                 if (currentPlaylist != null) {
@@ -3269,6 +3271,23 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             )
                         },
                     )
+                    item(key = "playlist-pagination-footer") {
+                        MainScreenPaginationFooter(
+                            pageItemCount = pageItemCount,
+                            pageCount = pageCount,
+                            currentPage = currentPage,
+                            pageSize = pageSize,
+                            jumpPageInput = jumpPageInput,
+                            jumpFieldFocused = jumpFieldFocused,
+                            busy = busy,
+                            onPageRequest = requestPage,
+                            onPageSizeChange = onPageSizeChange,
+                            onJumpPageInputChange = { jumpPageInput = it.filter(Char::isDigit).take(5) },
+                            onJumpFieldFocusChange = { jumpFieldFocused = it },
+                            onJumpPage = onPageJump,
+                            onBackToTop = onBackToListTop,
+                        )
+                    }
                 } else {
                     if (inputMode != "search") playlistEmptyStateContent()
                 }
@@ -3356,7 +3375,23 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                             selectedLocalUris = if (key in selectedLocalUris) selectedLocalUris - key else selectedLocalUris + key
                                         },
                                     )
-                    
+                                    item(key = "local-tab-pagination-footer") {
+                                        MainScreenPaginationFooter(
+                                            pageItemCount = pageItemCount,
+                                            pageCount = pageCount,
+                                            currentPage = currentPage,
+                                            pageSize = pageSize,
+                                            jumpPageInput = jumpPageInput,
+                                            jumpFieldFocused = jumpFieldFocused,
+                                            busy = busy,
+                                            onPageRequest = requestPage,
+                                            onPageSizeChange = onPageSizeChange,
+                                            onJumpPageInputChange = { jumpPageInput = it.filter(Char::isDigit).take(5) },
+                                            onJumpFieldFocusChange = { jumpFieldFocused = it },
+                                            onJumpPage = onPageJump,
+                                            onBackToTop = onBackToListTop,
+                                        )
+                                    }
                                 }
                     
                 }
