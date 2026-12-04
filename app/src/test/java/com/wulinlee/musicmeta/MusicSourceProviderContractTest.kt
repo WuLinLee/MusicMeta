@@ -64,6 +64,8 @@ class MusicSourceProviderContractTest {
         // The legacy wyy value is normalized by MusicSourceConfig before provider routing.
         // The registry itself never silently rewrites platform ids.
         assertNull(registry.find("flac", "wyy"))
+        val unsupported = runCatching { registry.requireProvider("flac", "joox") }.exceptionOrNull()
+        assertTrue(unsupported is IllegalArgumentException)
     }
 
     @Test
@@ -93,7 +95,7 @@ class MusicSourceProviderContractTest {
         val provider = SearchOnlyProvider(descriptor)
         val registry = ProviderRegistry(listOf(provider))
 
-        assertSame(provider, registry.require("search-only-test", "netease"))
+        assertSame(provider, registry.requireProvider("search-only-test", "netease"))
         assertTrue(registry.supporting(ProviderCapability.SEARCH).contains(provider))
         assertFalse(registry.supporting(ProviderCapability.DOWNLOAD_URL).contains(provider))
         // MusicSourceProvider has no playlist method; playlist resolution stays on PlaylistDataSource.
