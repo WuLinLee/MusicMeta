@@ -160,6 +160,8 @@ GD Studio 与 hi.cn 的商业授权范围在当前源码中没有得到可证明
 
 `ProviderSessionContext` 不是 data class；Cookie 不参与生成的 `toString`，日志字符串固定为 `[REDACTED]`。只有 descriptor 声明可选 / 必需 WebView Cookie 的内置 Provider 才能从上下文读取该值；GD Studio 的 `NONE` 策略得到 null。
 
+`ProviderSearchRequest`、`ProviderUrlRequest`、`ProviderCoverRequest` 与 `ProviderLyricsRequest` 也覆盖 `toString`：不输出搜索词、User-Agent、完整歌曲对象、hi.cn `sign` / `time` 或 Cookie。意外记录请求对象时不应把上游签名或用户会话写进日志。
+
 此会话对象只服务于未来的内置 Kotlin 适配器。PR #73 的远程规则引擎只接收经过筛选的普通请求参数 / 响应映射，不会取得 `ProviderSessionContext`，也不能读取或外传 Cookie、Token、SAF URI、歌单数据。
 
 ## 5. 远程规则安全边界（Phase 3 第 3 步）
