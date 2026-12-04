@@ -270,7 +270,7 @@ JVM / Actions 不是 Android 真机验收。Phase 3 当前仍需实际设备验�
 
 **代码实现与自动化 CI：四个堆叠 PR #75–#78 均已完成，精确 HEAD 的 Actions 均 Success。真机设备验收仍未完成；PR 均保持 Open / 未合并，当前 main 与正式 Release 未改变。**
 
-| 步骤 | PR / 分支 | 精确 HEAD | Actions | 实施结果 |
+| 步骤 | PR / 分支 | 代码验收 HEAD | Actions | 实施结果 |
 |---|---|---|---|---|
 | 1. 任务架构与契约 | [#75](https://github.com/WuLinLee/MusicMeta/pull/75) / `refactor/phase-4-download-architecture` | `2ddcafb0db96826044f3499af37634009ae32f98` | [Run #1044 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47305608798) | WorkManager 2.12.0、纯 Kotlin task / scheduler 契约、状态机和重试分类测试；此 PR 不改变下载运行时 |
 | 2. 持久任务与 Worker | [#76](https://github.com/WuLinLee/MusicMeta/pull/76) / `refactor/phase-4-background-worker` | `3951149782ba4a424cabb398d24f862280aa2b24` | [Run #1047 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47317763843) | SQLite TaskStore、taskId-only Worker 输入、唯一任务调度、网络约束、有限重试、前台通知和私有临时文件阶段 |
