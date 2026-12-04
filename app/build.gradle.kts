@@ -35,12 +35,15 @@ android {
 dependencies {
     // Keep all Media3 modules on one verified stable version.
     val media3Version = "1.9.4"
+    val workManagerVersion = "2.12.0"
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-service:2.8.7")
+    // Phase 4 foundation only; no Worker is scheduled in this PR.
+    implementation("androidx.work:work-runtime-ktx:$workManagerVersion")
     implementation("androidx.media3:media3-common:$media3Version")
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
@@ -60,4 +63,6 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("com.vaadin.external.google:android-json:0.0.20131108.vaadin1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    // WorkManager Worker / scheduler integration tests are added in Phase 4 PR #76.
+    androidTestImplementation("androidx.work:work-testing:$workManagerVersion")
 }
