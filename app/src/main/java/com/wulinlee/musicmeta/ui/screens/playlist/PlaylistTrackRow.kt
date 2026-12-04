@@ -61,7 +61,7 @@ internal fun playlistTrackRow(
     onEnterSelection: () -> Unit = {},
     onToggleSelection: () -> Unit = {},
 ) {
-    val rowShape = RoundedCornerShape(18.dp)
+    val rowShape = RoundedCornerShape(20.dp)
     Surface(
         modifier = Modifier.fillMaxWidth()
             .then(if (highlightLabel != null) Modifier.border(1.5.dp, Accent, rowShape) else Modifier)
@@ -73,9 +73,11 @@ internal fun playlistTrackRow(
             },
         shape = rowShape,
         color = if (isSelected || highlightLabel != null) SoftAccent else SurfaceColor,
+        tonalElevation = if (isSelected || highlightLabel != null) 2.dp else 1.dp,
+        shadowElevation = 1.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp),
         ) {
