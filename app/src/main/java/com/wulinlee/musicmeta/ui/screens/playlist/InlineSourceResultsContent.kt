@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +43,7 @@ import com.wulinlee.musicmeta.FlacSiteSong
 import com.wulinlee.musicmeta.MusicSourceConfig
 import com.wulinlee.musicmeta.MusicTrack
 import com.wulinlee.musicmeta.PlayGlyph
+import com.wulinlee.musicmeta.R
 import com.wulinlee.musicmeta.SourceCoverImage
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.PageBackground
