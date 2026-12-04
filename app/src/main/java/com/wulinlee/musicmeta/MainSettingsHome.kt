@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -13,13 +15,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SubInk
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SurfaceColor
 
 @Composable
 internal fun MainSettingsHome(
     errorClassCount: Int,
     errorOccurrences: Int,
     recentOperationCount: Int,
-    statusMessage: String,
     onOpenDownloadSettings: () -> Unit,
     onClearCache: () -> Unit,
     onOpenGuide: () -> Unit,
@@ -51,44 +53,69 @@ internal fun MainSettingsHome(
         )
         BuiltInProviderCapabilities()
         Text("诊断", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-        Text(
-            "错误类型：$errorClassCount · 错误次数：$errorOccurrences · 最近操作：$recentOperationCount 条",
-            color = SubInk,
-            fontSize = 12.sp,
-        )
-        SettingsAction(
-            title = "复制错误摘要与最近操作轨迹",
-            description = "用于排查问题；不会清空诊断记录",
-            onClick = onCopyDiagnostics,
-        )
-        Text("当前状态", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-        Text(statusMessage, color = SubInk, fontSize = 12.sp)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    "错误类型：$errorClassCount · 错误次数：$errorOccurrences · 最近操作：$recentOperationCount 条",
+                    color = SubInk,
+                    fontSize = 12.sp,
+                )
+                Text(
+                    "问题提示会临时显示在屏幕底部；复制的诊断记录仍保留完整操作轨迹。",
+                    color = SubInk,
+                    fontSize = 11.sp,
+                )
+                SettingsAction(
+                    title = "复制错误摘要与最近操作轨迹",
+                    description = "用于排查问题；不会清空诊断记录",
+                    onClick = onCopyDiagnostics,
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun BuiltInProviderCapabilities() {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text("内置音源能力", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-        Text(
-            "以下是应用内置适配器声明的能力，不代表每首歌曲或上游服务此刻都能提供对应内容。",
-            fontSize = 12.sp,
-            color = SubInk,
-        )
-        ProviderCapabilitySummary(BuiltInProviderDescriptors.gdStudio)
-        ProviderCapabilitySummary(BuiltInProviderDescriptors.hiCn)
-        Text(
-            "远程音源规则：未启用。当前没有配置生产签名公钥和远程主机白名单，因此不接受任何远程规则。",
-            fontSize = 12.sp,
-            color = SubInk,
-        )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text("内置音源能力", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            Text(
+                "以下是应用内置适配器声明的能力，不代表每首歌曲或上游服务此刻都能提供对应内容。",
+                fontSize = 12.sp,
+                color = SubInk,
+            )
+            ProviderCapabilitySummary(BuiltInProviderDescriptors.gdStudio)
+            ProviderCapabilitySummary(BuiltInProviderDescriptors.hiCn)
+            Text(
+                "远程音源规则：未启用。当前没有配置生产签名公钥和远程主机白名单，因此不接受任何远程规则。",
+                fontSize = 12.sp,
+                color = SubInk,
+            )
+        }
     }
 }
 
 @Composable
 private fun ProviderCapabilitySummary(descriptor: ProviderDescriptor) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 3.dp, bottom = 3.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(descriptor.displayName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ink)
@@ -133,12 +160,18 @@ private fun SettingsAction(
     description: String,
     onClick: () -> Unit,
 ) {
-    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 2.dp),
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Text(title, fontWeight = FontWeight.SemiBold, color = Ink)
+            Text(title, fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 14.sp)
             Text(description, color = SubInk, fontSize = 11.sp)
         }
     }
