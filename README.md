@@ -20,7 +20,7 @@ MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 A
 - **歌单：** 使用网易云公开只读接口读取歌单元数据、曲目 ID 和分批歌曲详情；不承诺私密歌单或必须登录授权的内容可用。
 - **音源：** 用户明确选择 GD Studio 或 flac.music.hi.cn。GD Studio 当前配置网易云、酷我、JOOX、Bilibili；hi.cn 适配器当前只实现网易云和酷我。GD Studio 的 `.xyz/.org` 主机切换仍属于同一服务，不代表跨服务自动切换。
 - **下载：** 先解析下载地址，再检查 HTTP 响应和音频内容，之后可选写入标签、封面和歌词，并保存到 MediaStore 或用户授权的 SAF 目录。
-- **播放器（Phase 2 重构分支）：** `MusicMetaPlaybackService` 独占一个 Media3 ExoPlayer 和 MediaSession；`PlayerConnection` 通过 MediaController 将唯一播放状态与时间轴提供给 MiniPlayer、NowPlayingSheet 和悬浮窗。在线 / 本地 URI 使用相应 Media3 DataSource，沿用同域 Cookie、User-Agent、Referer 安全策略；队列随机候选继续由 `PlaybackQueuePolicy` 决定，ExoPlayer 内建 Shuffle 不作为策略来源。旧 `PreviewPlayer` / Android `MediaPlayer` 及 `MediaSessionCompat` 服务已从本分支清理。PR #66–#70 仍为未合并的堆叠重构，当前 main 正式版 v1.72 不包含这些尚未合并的改动。
+- **播放器（Phase 2 重构分支）：** `MusicMetaPlaybackService` 独占一个 Media3 ExoPlayer 和 MediaSession；`PlayerConnection` 通过 MediaController 将唯一播放状态与时间轴提供给 MiniPlayer、NowPlayingSheet 和悬浮窗。在线 / 本地 URI 使用相应 Media3 DataSource，沿用同域 Cookie、User-Agent、Referer 安全策略；队列随机候选继续由 `PlaybackQueuePolicy` 决定，ExoPlayer 内建 Shuffle 不作为策略来源。旧 `PreviewPlayer` / Android `MediaPlayer` 及 `MediaSessionCompat` 服务已从本分支清理。PR #66–#70 仍为未合并的堆叠重构，当前 main 源码仍为 v1.72；现存 v1.73 正式 Release 来自 Phase 1A 备份分支。两者都不包含 PR #66–#70 的 Phase 2 Media3 改动。
 - **自动化验收：** 当前 CI 执行 JVM 单元测试、Release 构建、APK 对齐、签名和包信息检查；CI 成功不等于第三方音源和 Android 真机交互已完成端到端验收。
 
 
@@ -322,7 +322,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 - Kotlin Coroutines、OkHttp 4.12.0、Coil 2.7.0、jaudiotagger 3.0.1。
 - JUnit 4 与 Kotlin Coroutines Test；JVM 测试覆盖 Repository 参数转发、ViewModel 状态 / 取消 / 事件、下载策略、音源配置与签名、歌词、悬浮窗布局、本地排序和播放队列。当前没有覆盖真实 `MediaPlayer` 输出、SAF / MediaStore 端到端下载的 Android instrumentation / 真机测试。
 
-项目目前没有集成 Room 或 DI 框架。Phase 2 重构分支使用 Media3 1.9.4 的 MediaSessionService / ExoPlayer / MediaController；服务是唯一 Player 与播放时间轴所有者，应用 UI 和三窗口悬浮层只消费 Controller 快照并发送控制指令。旧 MediaPlayer / MediaSessionCompat 文件及依赖已移除。PR #66–#70 尚未合并，因此当前 main / v1.72 正式发布仍是旧版本基线；本 README 的 Media3 描述对应 Phase 2 待审重构分支。
+项目目前没有集成 Room 或 DI 框架。Phase 2 重构分支使用 Media3 1.9.4 的 MediaSessionService / ExoPlayer / MediaController；服务是唯一 Player 与播放时间轴所有者，应用 UI 和三窗口悬浮层只消费 Controller 快照并发送控制指令。旧 MediaPlayer / MediaSessionCompat 文件及依赖已移除。PR #66–#70 尚未合并，因此当前 main v1.72 与 Phase 1A 备份分支的 v1.73 正式 Release 均不包含尚未合并的 Phase 2 Media3 改动；本 README 的 Media3 描述对应 Phase 2 待审重构分支。
 
 ## 数据源与使用边界
 
@@ -382,7 +382,7 @@ CI 会另外执行 APK 对齐、签名、签名证书验证和包名检查。构
 
 - 当前 main 源码版本名：`1.72`
 - 当前 main 源码版本号：`versionCode = 76`
-- 当前已确认正式 Release：`v1.72`；版本元数据以 `app/build.gradle.kts` 为准，发行资产以对应 GitHub Release 为准。
+- 当前 main 源码：`1.72`；最新正式 Release：`v1.73`（来源为 `backup/phase-1a-final` 备份分支）。版本元数据以 `app/build.gradle.kts` 为准，发行资产以对应 GitHub Release 为准。
 - Gradle 版本元数据位于 `app/build.gradle.kts`；用户可见变更记录位于 `RELEASE_NOTES.md`。
 
 GitHub Actions 工作流会设置 JDK 17 和 Gradle 8.9，检查资源后运行 JVM 单元测试、构建 Release、对 APK 执行 zipalign / 签名 / 校验，再上传 APK 并创建 Release。常规 `main` push 会创建预览发布；提交信息以 `release:` 开头时走正式发布逻辑。已有同名 Release 默认不会覆盖，只有明确的 `release: refresh v...` 提交才允许刷新现有版本。
@@ -406,7 +406,7 @@ GitHub Actions 工作流会设置 JDK 17 和 Gradle 8.9，检查资源后运行 
 
 ## 当前限制
 
-- Phase 2 重构分支已经将播放器底座迁移到单一 Media3 ExoPlayer / MediaSessionService，UI 与悬浮窗通过 MediaController 连接；但 PR #66–#70 尚未合并到 main / 发布，v1.72 正式版仍是旧架构。当前尚未完成真实 Android 设备回归，尤其是长时间熄屏播放、蓝牙 / 锁屏、FLAC 解码、SAF、进程重建与悬浮窗手势，不能只凭 CI 声称全部验收。
+- Phase 2 重构分支已经将播放器底座迁移到单一 Media3 ExoPlayer / MediaSessionService，UI 与悬浮窗通过 MediaController 连接；但 PR #66–#70 尚未合并到 main / 发布，当前 main v1.72 与 Phase 1A 备份 Release v1.73 均仍是旧播放器架构。当前尚未完成真实 Android 设备回归，尤其是长时间熄屏播放、蓝牙 / 锁屏、FLAC 解码、SAF、进程重建与悬浮窗手势，不能只凭 CI 声称全部验收。
 - 自动化测试仍不能替代真实设备验收；第三方网络接口变化、音源匹配、真实下载与设备厂商差异需要额外验证。
 - 悬浮窗需要系统权限；系统回收进程或用户撤销权限后，不保证跨应用显示和播放持续。
 - 歌单、本地曲库、音源搜索和下载继续由既有 Repository / ViewModel / Coordinator 负责。Phase 2 重构分支中，Activity / Compose 不持有 Player；Service 持有播放队列、播放状态和时间轴，UI 只通过 Controller 连接。下载与 SAF 目录授权仍保持既有业务边界。

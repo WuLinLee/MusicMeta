@@ -87,7 +87,7 @@ PR #72 的 Artifacts：
 ## 不属于本阶段的事项
 
 - PR #71–#74 不合并、不关闭，分支不删除。PR #73 的最终测试提交和 PR #74 当前实施提交均已有对应 PR Actions Success；收尾文档快照提交仍须以其自身最终 HEAD 的 CI 结果为准。
-- 不创建正式 Release，不覆盖现有 v1.72 Release。
+- 不创建正式 Release，不覆盖现有 v1.73 Phase 1A 备份 Release 或历史 v1.72 Release。
 - 不改 versionName / versionCode、包名、签名配置或发布策略。
 - 不启用远程源、不配置生产信任根、不允许远程执行。
 - 不更改音源偏好、平台、音质、Cookie、搜索 / 下载缓存、歌单数据或 SAF 授权。
