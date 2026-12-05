@@ -2522,6 +2522,33 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         playlistTabPlaylist?.totalTrackCount ?: 0
     } else filteredPlaylistTabTracks.size
     val playlistTabPageCount = maxOf(1, (playlistTabPageItemCount + safeLocalPageSize - 1) / safeLocalPageSize)
+    val playlistTabVisibleTracks = remember(
+        playlistTabPlaylist,
+        playlistTabInputMode,
+        playlistTabCurrentPage,
+        safeLocalPageSize,
+        playlistTabFilterText,
+        filteredPlaylistTabTracks,
+        pageCache,
+    ) {
+        val current = playlistTabPlaylist ?: return@remember emptyList()
+        val pageOffset = (playlistTabCurrentPage - 1).coerceAtLeast(0) * safeLocalPageSize
+        val loadedPageTracks = current.tracks.drop(pageOffset).take(safeLocalPageSize)
+        val requiredPageSize = minOf(safeLocalPageSize, (current.totalTrackCount - pageOffset).coerceAtLeast(0))
+        if (playlistTabFilterText.isNotBlank()) {
+            filteredPlaylistTabTracks.drop(pageOffset).take(safeLocalPageSize)
+        } else if (loadedPageTracks.size >= requiredPageSize) {
+            loadedPageTracks
+        } else {
+            val currentCacheKey = pageCacheKey(
+                playlistTabInputMode,
+                current.id.toString(),
+                safeLocalPageSize,
+                playlistTabCurrentPage,
+            )
+            pageCache[currentCacheKey].orEmpty().drop(pageOffset % 100).take(safeLocalPageSize)
+        }
+    }
     val currentSelectionPageOffset = (currentPage - 1).coerceAtLeast(0) * pageSize
     val visiblePlaylistSelectionTracks = filteredKnownTracks.drop(currentSelectionPageOffset).take(pageSize)
     val visibleSourceSelectionSongs = flacResults
@@ -3418,27 +3445,13 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     
                 val currentPlaylist = playlistTabPlaylist
                 if (currentPlaylist != null) {
-                    val pageOffset = (playlistTabCurrentPage - 1) * pageSize
-                    val currentCacheKey = pageCacheKey(playlistTabInputMode, currentPlaylist.id.toString(), pageSize, playlistTabCurrentPage)
-                    val loadedPageTracks = currentPlaylist.tracks.drop(pageOffset).take(pageSize)
-                    val requiredPageSize = minOf(pageSize, maxOf(0, currentPlaylist.totalTrackCount - pageOffset))
-                    val pageTracks = if (playlistTabFilterText.isNotBlank()) {
-                        filteredPlaylistTabTracks.drop(pageOffset).take(pageSize)
-                    } else if (loadedPageTracks.size >= requiredPageSize) {
-                        loadedPageTracks
-                    } else {
-                        val batchTracks = pageCache[currentCacheKey].orEmpty()
-                        batchTracks.drop(pageOffset % 100).take(pageSize)
-                    }
-                    val visibleTracks = pageTracks
-    
                     playlistTrackListContent(
                         playlist = currentPlaylist,
                         filterText = playlistTabFilterText,
                         isFilteringTracks = isFilteringTracks,
                         filteredCount = filteredPlaylistTabTracks.size,
                         currentPage = playlistTabCurrentPage,
-                        visibleTracks = visibleTracks,
+                        visibleTracks = playlistTabVisibleTracks,
                         isLoadingPage = isLoadingPage,
                         busy = busy,
                         isPreviewPlaying = isPreviewPlaying,
@@ -3600,7 +3613,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                             pageCount = localPageCount,
                                             currentPage = localCurrentPage,
                                             pageSize = pageSize,
-                                            jumpPageInput = localCurrentPage.toString(),
+                                            jumpPageInput = jumpPageInput,
                                             jumpFieldFocused = jumpFieldFocused,
                                             busy = busy,
                                             onPageRequest = requestPage,
