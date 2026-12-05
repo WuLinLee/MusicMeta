@@ -97,35 +97,49 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
+internal const val FLOATING_PLAYER_CONTROLS_TOGGLE_HOLD_DURATION_MS = 1_000L
 internal const val FLOATING_PLAYER_CLOSE_HOLD_DURATION_MS = 5_000L
 
 /**
- * Keeps normal tap / double-tap behavior, but a continuous five-second press closes the player.
- * A canceled press (for example, after dragging) never triggers the close action.
+ * Keeps normal tap / double-tap behavior. An optional one-second hold action can be used for
+ * a secondary gesture, while a continuous five-second press closes the player.
+ * A canceled press (for example, after dragging) never triggers a pending hold action.
  */
 internal fun Modifier.tapAndHoldToClose(
     key: Any? = Unit,
     onTap: (() -> Unit)? = null,
     onDoubleTap: (() -> Unit)? = null,
+    onLongPress: (() -> Unit)? = null,
     onLongHold: () -> Unit,
 ): Modifier = pointerInput(key) {
     var closeTriggered = false
     detectTapGestures(
         onPress = {
             closeTriggered = false
+            var longPressTriggered = false
             coroutineScope {
-                // Suppress tap actions for a deliberate hold, even when it ends before five seconds.
+                // Suppress tap actions as soon as the platform's long-press threshold is crossed.
                 val suppressTapJob = launch {
                     delay(android.view.ViewConfiguration.getLongPressTimeout().toLong())
                     closeTriggered = true
                 }
+                val longPressJob = onLongPress?.let { action ->
+                    launch {
+                        delay(FLOATING_PLAYER_CONTROLS_TOGGLE_HOLD_DURATION_MS)
+                        longPressTriggered = true
+                        action()
+                    }
+                }
                 val releasedBeforeTimeout = withTimeoutOrNull(FLOATING_PLAYER_CLOSE_HOLD_DURATION_MS) {
                     tryAwaitRelease()
                 }
+                longPressJob?.cancelAndJoin()
                 suppressTapJob.cancelAndJoin()
                 if (releasedBeforeTimeout == null) {
                     closeTriggered = true
                     onLongHold()
+                } else if (longPressTriggered) {
+                    closeTriggered = true
                 }
             }
         },
@@ -835,6 +849,7 @@ class FloatingMiniPlayerService : LifecycleService() {
                     durationMs = durationMs,
                     onTogglePlay = { sendCommand(this@FloatingMiniPlayerService, COMMAND_TOGGLE_PLAY) },
                     onToggleLyrics = { toggleExpanded() },
+                    onToggleSideControls = { toggleSideControls() },
                     onLongHoldToClose = { closeCompletely() },
                     onLocateCurrentTrack = { openAppAndLocateSong() },
                     onTogglePlaybackMode = { sendCommand(this@FloatingMiniPlayerService, COMMAND_TOGGLE_PLAYBACK_MODE) },
@@ -874,10 +889,6 @@ class FloatingMiniPlayerService : LifecycleService() {
                     onPrevious = { sendCommand(this@FloatingMiniPlayerService, COMMAND_PREVIOUS) },
                     onNext = { sendCommand(this@FloatingMiniPlayerService, COMMAND_NEXT) },
                     sideControlsVisible = sideControlsVisible,
-                    onToggleSideControls = {
-                sideControlsVisible = !sideControlsVisible
-                updateWindowPositions()
-            },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -1020,6 +1031,11 @@ class FloatingMiniPlayerService : LifecycleService() {
         sendCommand(this, COMMAND_TOGGLE_DETAILS)
     }
 
+    private fun toggleSideControls() {
+        sideControlsVisible = !sideControlsVisible
+        updateWindowPositions()
+    }
+
     private fun openAppAndLocateSong() {
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -1115,6 +1131,7 @@ private fun OverlayCoverUi(
     durationMs: Int,
     onTogglePlay: () -> Unit,
     onToggleLyrics: () -> Unit,
+    onToggleSideControls: () -> Unit,
     onLongHoldToClose: () -> Unit,
     onLocateCurrentTrack: () -> Unit,
     onTogglePlaybackMode: () -> Unit,
@@ -1144,12 +1161,13 @@ private fun OverlayCoverUi(
                     key = Unit,
                     onTap = onTogglePlay,
                     onDoubleTap = onToggleLyrics,
+                    onLongPress = onToggleSideControls,
                     onLongHold = onLongHoldToClose,
                 )
         ) {
             AsyncImage(
                 model = coverUrl.takeIf { it.isNotBlank() },
-                contentDescription = "单击播放 / 暂停，双击展开 / 收起歌词栏，长按 5 秒彻底关闭并停止播放，拖动移动，画圈定位当前歌曲",
+                contentDescription = "单击播放 / 暂停，双击展开 / 收起歌词栏，长按 1 秒显示或隐藏封面旁控制按钮，长按 5 秒彻底关闭并停止播放，拖动移动，画圈定位当前歌曲",
                 placeholder = painterResource(id = R.drawable.musicmeta_cover),
                 error = painterResource(id = R.drawable.musicmeta_cover),
                 modifier = Modifier.fillMaxSize(),
@@ -1336,7 +1354,6 @@ private fun OverlaySideTrackControls(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     sideControlsVisible: Boolean,
-    onToggleSideControls: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val arrowColor = Color(0xFF9FF0C9)
@@ -1421,15 +1438,9 @@ private fun OverlaySideTrackControls(
             // the cover, lyrics, mirrored side column, or any gesture / placement geometry.
             Spacer(Modifier.height(64.dp))
         }
-        Box(
-            modifier = Modifier.fillMaxWidth()
-                .height(24.dp)
-                .background(Color.Transparent)
-                .clickable(onClick = onToggleSideControls)
-                .semantics {
-                    contentDescription = if (sideControlsVisible) "隐藏封面旁控制按钮" else "显示封面旁控制按钮"
-                },
-        )
+        // Reserve the former control-button space so the side window keeps its placement,
+        // but there is no longer a separate hide/show hit target.
+        Spacer(Modifier.height(24.dp))
     }
 }
 
