@@ -30,6 +30,13 @@ data class LocalAudioTrack(
 object LocalMusicScanner {
     private val extensions = setOf("mp3", "flac", "wav", "wave", "m4a", "aac", "ogg", "opus", "wma")
 
+    /** Check the granted URI itself, not only the folder metadata captured during scanning. */
+    fun verifyPlayableUri(context: Context, uri: Uri) {
+        val stream = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("系统无法打开所选本地音频文件。")
+        stream.use { if (it.read() < 0) throw IOException("本地音频文件为空，无法播放。") }
+    }
+
     suspend fun scan(context: Context, selectedTree: Uri?): List<LocalAudioTrack> = withContext(Dispatchers.IO) {
         if (selectedTree != null) {
             val root = DocumentFile.fromTreeUri(context, selectedTree) ?: error("无法读取所选文件夹")

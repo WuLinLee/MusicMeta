@@ -149,6 +149,9 @@ class Media3PlaybackDataSourceTest {
         assertTrue(isLocalPlaybackUri("CONTENT://provider/document/1"))
         assertFalse(isLocalPlaybackUri("https://audio.example.test/song.flac"))
         assertFalse(isLocalPlaybackUri("not a valid URI"))
+        assertEquals(LocalMediaDataSourceKind.CONTENT_URI, localMediaDataSourceKind("content://media/external/audio/media/42"))
+        assertEquals(LocalMediaDataSourceKind.FILE_URI, localMediaDataSourceKind("file:///storage/emulated/0/Music/song.flac"))
+        assertNull(localMediaDataSourceKind("https://audio.example.test/song.flac"))
     }
 
     @Test

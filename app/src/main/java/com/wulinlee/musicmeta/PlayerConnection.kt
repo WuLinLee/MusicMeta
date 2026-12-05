@@ -90,7 +90,6 @@ internal fun shouldFinishLocalPlaybackLoading(
     return snapshot.isPlaying ||
         snapshot.playbackState == Player.STATE_READY ||
         snapshot.playbackState == Player.STATE_ENDED ||
-        snapshot.playbackState == Player.STATE_IDLE ||
         !snapshot.playbackError.isNullOrBlank() ||
         !snapshot.failureKind.isNullOrBlank() ||
         !snapshot.connectionError.isNullOrBlank()

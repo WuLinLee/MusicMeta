@@ -39,7 +39,7 @@ class PlayerConnectionPolicyTest {
         assertTrue(shouldFinishLocalPlaybackLoading(buffering.copy(playbackState = Player.STATE_READY), mediaId))
         assertTrue(shouldFinishLocalPlaybackLoading(buffering.copy(isPlaying = true), mediaId))
         assertTrue(shouldFinishLocalPlaybackLoading(buffering.copy(playbackState = Player.STATE_ENDED), mediaId))
-        assertTrue(shouldFinishLocalPlaybackLoading(buffering.copy(playbackState = Player.STATE_IDLE), mediaId))
+        assertFalse(shouldFinishLocalPlaybackLoading(buffering.copy(playbackState = Player.STATE_IDLE), mediaId))
         assertTrue(shouldFinishLocalPlaybackLoading(buffering.copy(playbackError = "permission denied"), mediaId))
         assertTrue(shouldFinishLocalPlaybackLoading(buffering.copy(failureKind = "LOCAL_FILE"), mediaId))
         assertTrue(

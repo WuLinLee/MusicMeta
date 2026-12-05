@@ -71,7 +71,14 @@ internal data class DownloadUiState(
     val isResolvingUrl: Boolean = false,
     val isDownloading: Boolean = false,
     val progressMessage: String? = null,
+    val activeSourceKey: String? = null,
 )
+
+internal fun downloadTaskSourceRowKey(source: DownloadTaskSourceReference?): String? {
+    source ?: return null
+    val platform = if (source.providerId == MusicSourceConfig.BACKEND_GD_STUDIO) "gd:" + source.platformId else source.platformId
+    return platform + ":" + source.songId
+}
 
 internal sealed interface DownloadEvent {
     data class Completed(val result: DownloadWorkflowResult) : DownloadEvent
@@ -123,10 +130,11 @@ internal class DownloadViewModel(
                         isResolvingUrl = latest.stage == DownloadTaskStage.QUEUED || latest.stage == DownloadTaskStage.RESOLVING,
                         isDownloading = true,
                         progressMessage = durableStageMessage(latest),
+                        activeSourceKey = it.activeSourceKey ?: downloadTaskSourceRowKey(latest.submission.source),
                     ) }
                 } else if (singles.isEmpty() && activeScheduledTaskId != null && activeJob?.isActive != true) {
                     activeScheduledTaskId = null
-                    _state.update { it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null) }
+                    _state.update { it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null, activeSourceKey = null) }
                 }
                 val latestBatch = records.mapNotNull { it.submission.batchId }.distinct().lastOrNull()
                 if (latestBatch != null) {
@@ -154,6 +162,7 @@ internal class DownloadViewModel(
         launchWorkflow(
             resolving = true,
             initialProgressMessage = "正在解析《" + request.song.title + "》的下载地址……",
+            activeSourceKey = request.song.platform + ":" + request.song.id,
         ) { resolveSourceRequest(request, emitSourceResolved = true) }
     }
 
@@ -294,7 +303,7 @@ internal class DownloadViewModel(
 
     private fun startDurableSource(request: DownloadSourceRequest) {
         if (activeJob?.isActive == true || _state.value.isResolvingUrl || _state.value.isDownloading || _batchState.value.isRunning) return
-        _state.update { it.copy(isResolvingUrl = true, isDownloading = false, progressMessage = "正在加入后台下载队列……") }
+        _state.update { it.copy(isResolvingUrl = true, isDownloading = false, progressMessage = "正在加入后台下载队列……", activeSourceKey = request.song.platform + ":" + request.song.id) }
         val job = viewModelScope.launch {
             var createdTaskId: String? = null
             var pendingSessionTaskId: String? = null
@@ -337,7 +346,7 @@ internal class DownloadViewModel(
                     sessionTaskIds.remove(it)
                     taskStore?.markFailed(it, DownloadTaskErrorCategory.UNKNOWN, System.currentTimeMillis())
                 }
-                _state.update { it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null) }
+                _state.update { it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null, activeSourceKey = null) }
                 eventsChannel.trySend(DownloadEvent.ResolutionFailed(error))
             } finally {
                 activeJob = null
@@ -466,13 +475,14 @@ internal class DownloadViewModel(
                         isResolvingUrl = record.stage == DownloadTaskStage.QUEUED || record.stage == DownloadTaskStage.RESOLVING,
                         isDownloading = !record.stage.isTerminal,
                         progressMessage = if (record.stage.isTerminal) null else durableStageMessage(record),
+                        activeSourceKey = if (record.stage.isTerminal) null else it.activeSourceKey ?: downloadTaskSourceRowKey(record.submission.source),
                     )
                 }
             }.takeWhile { !it.stage.isTerminal }.collect { }
             val record = store.get(taskId) ?: return@launch
             val title = taskTitle(record.submission)
             if (record.submission.batchId == null) {
-                _state.update { it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null) }
+                _state.update { it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null, activeSourceKey = null) }
                 if (activeScheduledTaskId == taskId) activeScheduledTaskId = null
             }
             val createdInThisSession = sessionTaskIds.remove(taskId)
@@ -626,6 +636,7 @@ internal class DownloadViewModel(
     private fun launchWorkflow(
         resolving: Boolean,
         initialProgressMessage: String,
+        activeSourceKey: String? = null,
         createRequest: suspend () -> DownloadWorkflowRequest,
     ) {
         if (activeJob?.isActive == true || _batchState.value.isRunning || _state.value.isResolvingUrl || _state.value.isDownloading) return
@@ -634,6 +645,7 @@ internal class DownloadViewModel(
                 isResolvingUrl = resolving,
                 isDownloading = !resolving,
                 progressMessage = initialProgressMessage,
+                activeSourceKey = activeSourceKey,
             )
         }
 
@@ -676,6 +688,7 @@ internal class DownloadViewModel(
                         isResolvingUrl = false,
                         isDownloading = false,
                         progressMessage = null,
+                        activeSourceKey = null,
                     )
                 }
                 activeJob = null

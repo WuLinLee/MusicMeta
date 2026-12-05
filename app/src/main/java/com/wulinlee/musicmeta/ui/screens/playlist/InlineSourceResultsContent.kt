@@ -72,6 +72,7 @@ internal fun InlineSourceResultsContent(
     previewingSourceKey: String?,
     isResolvingUrl: Boolean,
     isDownloading: Boolean,
+    activeDownloadSourceKey: String?,
     onPlatformChange: (String) -> Unit,
     onQualityChange: (String) -> Unit,
     onPlay: (FlacSiteSong) -> Unit,
@@ -170,6 +171,7 @@ internal fun InlineSourceResultsContent(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         flacResults.forEach { song ->
+                            val isActiveDownload = activeDownloadSourceKey == sourceSelectionKey(song) && (isResolvingUrl || isDownloading)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -244,7 +246,7 @@ internal fun InlineSourceResultsContent(
                                     }
                                     Box(
                                         modifier = Modifier.size(28.dp)
-                                            .pointerInput(song.id, song.platform, selectionMode) {
+                                            .pointerInput(song.id, song.platform, selectionMode, isResolvingUrl, isDownloading) {
                                                 detectTapGestures(
                                                     onTap = { if (!isResolvingUrl && !isDownloading) onDownload(song) },
                                                     onLongPress = { if (!selectionMode) onEnterSelection(song) },
@@ -253,7 +255,7 @@ internal fun InlineSourceResultsContent(
                                             .semantics { contentDescription = "下载音源；长按加入多选" },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        if (isResolvingUrl || isDownloading) {
+                                        if (isActiveDownload) {
                                             CircularProgressIndicator(
                                                 modifier = Modifier.size(14.dp),
                                                 strokeWidth = 2.dp,

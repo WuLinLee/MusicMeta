@@ -66,9 +66,9 @@ internal fun LazyListScope.localMusicContent(
             OutlinedTextField(
                 value = filterText,
                 onValueChange = onFilterChange,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(50.dp),
                 singleLine = true,
-                label = { Text("搜索本地歌曲", fontSize = 11.sp) },
+                label = { Text("搜索本地歌曲", fontSize = 10.sp) },
                 shape = RoundedCornerShape(12.dp),
             )
             OutlinedButton(
@@ -126,33 +126,33 @@ internal fun LazyListScope.localMusicContent(
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 AsyncImage(
                     model = track.coverUri.takeIf { it.isNotBlank() },
                     contentDescription = "本地歌曲封面；点击加入下一首",
                     placeholder = painterResource(R.drawable.musicmeta_cover),
                     error = painterResource(R.drawable.musicmeta_cover),
-                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(9.dp))
+                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))
                         .clickable(onClick = { onQueueNext(track, visibleTracks) }),
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(track.title, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(track.artist, color = SubInk, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (track.album.isNotBlank()) Text(track.album, color = SubInk, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.title, color = Ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.artist, color = SubInk, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (track.album.isNotBlank()) Text(track.album, color = SubInk, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (isLocalHighlight) {
                         Text(if (isActuallyPlaying) "正在播放" else "已定位", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 IconButton(
                     onClick = { onCopyTrack(track.title, track.artist) },
-                    modifier = Modifier.size(28.dp).semantics { contentDescription = "复制歌曲名和艺人" },
+                    modifier = Modifier.size(26.dp).semantics { contentDescription = "复制歌曲名和艺人" },
                 ) { CopyGlyph() }
                 IconButton(
                     onClick = { onPlayTrack(track, visibleTracks) },
-                    modifier = Modifier.size(28.dp).semantics { contentDescription = if (isActuallyPlaying) "暂停本地歌曲" else "播放本地歌曲" },
+                    modifier = Modifier.size(26.dp).semantics { contentDescription = if (isActuallyPlaying) "暂停本地歌曲" else "播放本地歌曲" },
                 ) {
                     if (isActuallyPlaying) Text("♫", color = Accent, fontSize = 15.sp)
                     else Icon(painter = painterResource(R.drawable.lucide_play), contentDescription = null, tint = Accent, modifier = Modifier.size(17.dp))

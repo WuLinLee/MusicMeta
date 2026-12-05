@@ -21,6 +21,24 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class DownloadViewModelTest {
     @Test
+    fun durableSourceIdentityMatchesTheProviderPlatformAndSongOnly() {
+        val gdSource = DownloadTaskSourceReference(
+            providerId = MusicSourceConfig.BACKEND_GD_STUDIO,
+            platformId = "netease",
+            songId = "track-42",
+        )
+        val hiCnSource = DownloadTaskSourceReference(
+            providerId = MusicSourceConfig.BACKEND_FLAC_SITE,
+            platformId = "wyy",
+            songId = "track-42",
+        )
+
+        assertEquals("gd:netease:track-42", downloadTaskSourceRowKey(gdSource))
+        assertEquals("wyy:track-42", downloadTaskSourceRowKey(hiCnSource))
+        assertEquals(null, downloadTaskSourceRowKey(null))
+    }
+
+    @Test
     fun completedDownloadEmitsResultAfterLoadingStateResets() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {

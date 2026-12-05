@@ -1410,7 +1410,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 try {
                     val cookie = if (song.platform == "local") null else readFlacSiteCookieHeader()
                     val (audioUrl, usedGdStudio) = if (song.platform == "local") {
-                        song.id to false
+                        val normalizedLocalUri = normalizePlaybackUri(song.id) ?: throw IOException("本地歌曲地址无效，请重新扫描本地音乐。")
+                        withContext(Dispatchers.IO) { LocalMusicScanner.verifyPlayableUri(context, Uri.parse(normalizedLocalUri)) }
+                        normalizedLocalUri to false
                     } else {
                         var resolved: Pair<String, Boolean>? = null
                         var retryAttempt = 0
@@ -1508,9 +1510,20 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                 isPreviewLoading = false
                                 isPreviewLyricsLoading = false
                                 val latestSnapshot = playerConnection.snapshot.value
-                                val message = latestSnapshot.playbackError
-                                    ?.takeIf(String::isNotBlank)
-                                    ?: "本地歌曲在 15 秒内没有进入可播放状态，请检查文件是否可读取以及访问权限是否有效。"
+                                val playbackStateLabel = when (latestSnapshot.playbackState) {
+                                    androidx.media3.common.Player.STATE_IDLE -> "IDLE"
+                                    androidx.media3.common.Player.STATE_BUFFERING -> "BUFFERING"
+                                    androidx.media3.common.Player.STATE_READY -> "READY"
+                                    androidx.media3.common.Player.STATE_ENDED -> "ENDED"
+                                    else -> "UNKNOWN(" + latestSnapshot.playbackState + ")"
+                                }
+                                val diagnostic = "播放器=$playbackStateLabel，媒体匹配=" + (latestSnapshot.mediaId == songKey) +
+                                    "，加载中=" + latestSnapshot.isLoading + "，正在播放=" + latestSnapshot.isPlaying +
+                                    "，媒体 ID=" + (latestSnapshot.mediaId ?: "无")
+                                val message = latestSnapshot.playbackError?.takeIf(String::isNotBlank)
+                                    ?: latestSnapshot.connectionError?.takeIf(String::isNotBlank)
+                                    ?: "本地文件读取预检已通过，但播放器在 15 秒内没有进入可播放状态（$diagnostic）。"
+                                RecentOperationTrace.record(playbackTraceStartedAt, "本地文件", "local", "播放", "Media3", "加载超时", diagnostic)
                                 status = "本地音乐加载失败：《${song.title}》：$message"
                                 captureError("本地音乐播放加载超时", IOException(message))
                             }
@@ -2419,15 +2432,17 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             }
         }
     }
-    val filteredLocalMusicTracks = sortLocalMusicItems(
-        items = localMusicTracks.filter {
-            localMusicFilter.isBlank() || it.title.contains(localMusicFilter, true) ||
-                it.artist.contains(localMusicFilter, true) || it.album.contains(localMusicFilter, true)
-        },
-        mode = localMusicSortMode,
-        modifiedAtMs = { it.modifiedAtMs },
-        title = { it.title },
-    )
+    val filteredLocalMusicTracks = remember(localMusicTracks, localMusicFilter, localMusicSortMode) {
+        sortLocalMusicItems(
+            items = localMusicTracks.filter {
+                localMusicFilter.isBlank() || it.title.contains(localMusicFilter, true) ||
+                    it.artist.contains(localMusicFilter, true) || it.album.contains(localMusicFilter, true)
+            },
+            mode = localMusicSortMode,
+            modifiedAtMs = { it.modifiedAtMs },
+            title = { it.title },
+        )
+    }
     val currentSelectionPageOffset = (currentPage - 1).coerceAtLeast(0) * pageSize
     val visiblePlaylistSelectionTracks = filteredKnownTracks.drop(currentSelectionPageOffset).take(pageSize)
     val visibleSourceSelectionSongs = flacResults
@@ -2857,9 +2872,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         ) {
             tabNavController.navigate(tab) {
                 launchSingleTop = true
-                restoreState = false
+                restoreState = true
                 popUpTo(tabNavController.graph.startDestinationId) {
-                    saveState = false
+                    saveState = true
                 }
             }
         }
@@ -2900,7 +2915,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 jumpPageInput = targetPage.toString()
                 selectedTrack = null
                 musicSearchViewModel.clearResults()
-                if (pageChanged) scope.launch { listState.animateScrollToItem(6) }
+                if (pageChanged) scope.launch { localListState.animateScrollToItem(0) }
                 status = "已切换到本地第 $targetPage 页。"
             }
         } else {
@@ -3289,6 +3304,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             quality = selectedQuality,
                             isResolvingUrl = isResolvingUrl,
                             isDownloading = isDownloading,
+                            activeDownloadSourceKey = downloadUiState.activeSourceKey,
                             onPlatformChange = { value ->
                                 if (flacPlatform != value) {
                                     persistSourcePlatform(value)
@@ -3461,6 +3477,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                 previewingSourceKey = previewSong?.let(sourceSongKey),
                                 isResolvingUrl = isResolvingUrl,
                                 isDownloading = isDownloading,
+                                activeDownloadSourceKey = downloadUiState.activeSourceKey,
                                 onPlatformChange = { platform ->
                                     persistSourcePlatform(platform)
                                     selectedTrack?.let { searchTrackSource(it, false) }
@@ -3501,8 +3518,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             onBackToTop = onBackToListTop,
                         )
                     }
-                } else {
-                    if (inputMode != "search") playlistEmptyStateContent()
                 }
                 }
             }
@@ -3878,6 +3893,7 @@ private fun ManualSourceSearchPanel(
     quality: String,
     isResolvingUrl: Boolean,
     isDownloading: Boolean,
+    activeDownloadSourceKey: String?,
     onPlatformChange: (String) -> Unit,
     onQualityChange: (String) -> Unit,
     onDownload: (FlacSiteSong) -> Unit,
@@ -3968,17 +3984,10 @@ private fun ManualSourceSearchPanel(
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         results.forEach { song ->
+                            val isActiveDownload = activeDownloadSourceKey == sourceSelectionKey(song) && (isResolvingUrl || isDownloading)
                             Row(
                                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-                                    .background(PageBackground).padding(9.dp)
-                                    .pointerInput(song.id, song.platform, selectionMode) {
-                                        detectTapGestures(
-                                            onTap = { if (selectionMode) onToggleSelection(song) },
-                                            onLongPress = {
-                                                if (selectionMode) onToggleSelection(song) else onEnterSelection(song)
-                                            },
-                                        )
-                                    },
+                                    .background(PageBackground).padding(9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -4020,17 +4029,20 @@ private fun ManualSourceSearchPanel(
                                             contentDescription = "复制歌曲名和艺人"
                                         },
                                     ) { CopyGlyph() }
-                                    Button(
-                                        onClick = { onDownload(song) },
-                                        enabled = !isResolvingUrl && !isDownloading,
-                                        shape = RoundedCornerShape(11.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                                    Box(
+                                        modifier = Modifier.clip(RoundedCornerShape(11.dp)).background(SoftAccent)
+                                            .pointerInput(song.id, song.platform, selectionMode, isResolvingUrl, isDownloading) {
+                                                detectTapGestures(
+                                                    onTap = { if (selectionMode) onToggleSelection(song) else if (!isResolvingUrl && !isDownloading) onDownload(song) },
+                                                    onLongPress = { if (!selectionMode) onEnterSelection(song) },
+                                                )
+                                            }
+                                            .semantics { contentDescription = "下载音源；长按加入多选" }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        if (isResolvingUrl) {
-                                            CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp, color = Color.White)
-                                        } else {
-                                            Text("下载", fontSize = 11.sp)
-                                        }
+                                        if (isActiveDownload) CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp, color = Accent)
+                                        else Text("下载", fontSize = 11.sp, color = Accent, fontWeight = FontWeight.SemiBold)
                                     }
                                 }               }
                             }

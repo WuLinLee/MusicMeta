@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
@@ -12,7 +15,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,10 +51,15 @@ internal fun MainSettingsHome(
     onOpenDownloadSite: () -> Unit,
     onCopyDiagnostics: () -> Unit,
 ) {
+    var showPermissionDialog by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("设置与维护", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Text("管理音源、下载、存储与应用维护。原有偏好设置保持不变。", fontSize = 13.sp, color = SubInk)
-        PermissionRequirements(permissionRequirements)
+        SettingsAction(
+            title = "权限需求",
+            description = "查看并开启应用实际需要的系统权限、悬浮窗、通知和文件夹授权",
+            onClick = { showPermissionDialog = true },
+        )
         SettingsAction(
             title = "播放、音源与下载设置",
             description = "原右上角设置中的全部选项：音源平台、音质、悬浮窗、歌词、本地目录、下载与标签",
@@ -96,10 +110,30 @@ internal fun MainSettingsHome(
             onClick = onCopyDiagnostics,
         )
     }
+    if (showPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showPermissionDialog = false },
+            title = { Text("权限需求", fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    PermissionRequirements(permissionRequirements) { item ->
+                        showPermissionDialog = false
+                        item.onClick()
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPermissionDialog = false }) { Text("完成") } },
+        )
+    }
 }
 
 @Composable
-private fun PermissionRequirements(items: List<PermissionRequirementItem>) {
+private fun PermissionRequirements(
+    items: List<PermissionRequirementItem>,
+    onItemClick: (PermissionRequirementItem) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("权限需求", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Text(
@@ -121,7 +155,7 @@ private fun PermissionRequirements(items: List<PermissionRequirementItem>) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = item.actionEnabled, onClick = item.onClick)
+                            .clickable(enabled = item.actionEnabled, onClick = { onItemClick(item) })
                             .padding(vertical = 2.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
