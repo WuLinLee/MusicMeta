@@ -58,7 +58,7 @@ class DownloadViewModelDurableQueueTest {
     }
 
     @Test
-    fun restoredActiveTaskDoesNotReplayHistoricalCompletionEvent() = runTest {
+    fun restoredActiveTaskEmitsOneCompletionWhenItFinishesThisSession() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
             val store = RecordingTaskStore()
@@ -87,6 +87,44 @@ class DownloadViewModelDurableQueueTest {
                 store.transitionStage(submission.taskId, current, next, now + next.ordinal)
                 runCurrent()
             }
+            assertEquals(
+                1,
+                received.filterIsInstance<DownloadEvent.TaskFinished>()
+                    .count { it.stage == DownloadTaskStage.COMPLETED },
+            )
+            collector.cancel()
+            viewModelStore.clear()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun completedHistoricalTaskDoesNotReplayCompletionEventWhenViewModelStarts() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val store = RecordingTaskStore()
+            val submission = testSubmission(taskId = "old-completed-task", batchId = null)
+            store.create(
+                DownloadTaskRecord(
+                    submission = submission,
+                    stage = DownloadTaskStage.COMPLETED,
+                    progressPercent = 100,
+                    createdAtEpochMillis = 10L,
+                    updatedAtEpochMillis = 20L,
+                ),
+            )
+            val viewModelStore = ViewModelStore()
+            val viewModel = DownloadViewModel(
+                workflow = FakeWorkflow(),
+                taskStore = store,
+                downloadScheduler = RecordingDownloadScheduler(),
+            ).also { viewModelStore.put("download", it) }
+            val received = mutableListOf<DownloadEvent>()
+            val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.events.collect { received += it }
+            }
+            runCurrent()
             assertFalse(received.any {
                 it is DownloadEvent.TaskFinished && it.stage == DownloadTaskStage.COMPLETED
             })

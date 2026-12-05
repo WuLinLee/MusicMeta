@@ -458,7 +458,9 @@ internal class DownloadViewModel(
         val store = taskStore ?: return
         if (durableWatchJobs[taskId]?.isActive == true) return
         val job = viewModelScope.launch {
+            var observedActiveStage = false
             store.observeTask(taskId).filterNotNull().onEach { record ->
+                if (!record.stage.isTerminal) observedActiveStage = true
                 if (record.submission.batchId == null) _state.update {
                     it.copy(
                         isResolvingUrl = record.stage == DownloadTaskStage.QUEUED || record.stage == DownloadTaskStage.RESOLVING,
@@ -474,7 +476,8 @@ internal class DownloadViewModel(
                 if (activeScheduledTaskId == taskId) activeScheduledTaskId = null
             }
             val createdInThisSession = sessionTaskIds.remove(taskId)
-            if (record.stage != DownloadTaskStage.COMPLETED || createdInThisSession) {
+            val completedDuringThisSession = createdInThisSession || observedActiveStage
+            if (record.stage != DownloadTaskStage.COMPLETED || completedDuringThisSession) {
                 eventsChannel.trySend(
                     DownloadEvent.TaskFinished(
                         taskId = taskId,
