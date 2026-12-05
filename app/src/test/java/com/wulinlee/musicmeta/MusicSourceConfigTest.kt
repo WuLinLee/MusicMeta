@@ -66,6 +66,26 @@ class MusicSourceConfigTest {
     }
 
     @Test
+    fun selectedBackendAndPlatformRemainExplicitForDiagnostics() {
+        assertEquals(
+            MusicSourceConfig.BACKEND_GD_STUDIO,
+            MusicSourceConfig.normalizeBackend(MusicSourceConfig.BACKEND_GD_STUDIO),
+        )
+        assertEquals(
+            MusicSourceConfig.BACKEND_FLAC_SITE,
+            MusicSourceConfig.normalizeBackend(MusicSourceConfig.BACKEND_FLAC_SITE),
+        )
+        assertEquals(
+            "kuwo",
+            MusicSourceConfig.platformForBackend(MusicSourceConfig.BACKEND_FLAC_SITE, "kuwo"),
+        )
+        assertEquals(
+            "netease",
+            MusicSourceConfig.platformForBackend(MusicSourceConfig.BACKEND_GD_STUDIO, "netease"),
+        )
+    }
+
+    @Test
     fun gdStudioHttpErrorShowsSanitizedServerReason() {
         val message = formatGdStudioHttpErrorMessage(
             400,
@@ -92,11 +112,151 @@ class MusicSourceConfigTest {
     }
 
     @Test
+    fun hiCnRequiresSessionAndJwtCookiesButAllowsEmptySignCookie() {
+        assertTrue(hasRequiredFlacSiteCookies(
+            "sl-session=session-value; sl_jwt_session=jwt-value; sl_jwt_sign=",
+        ))
+        assertFalse(hasRequiredFlacSiteCookies(null))
+        assertFalse(hasRequiredFlacSiteCookies("sl-session=session-value"))
+        assertFalse(hasRequiredFlacSiteCookies("sl-session=session-value; sl_jwt_session="))
+    }
+
+    @Test
+    fun hiCnCookieDiagnosticsReportOnlyPresenceState() {
+        assertEquals("未提供", flacSiteSessionCookieState(null))
+        assertEquals("未提供", flacSiteSessionCookieState(" "))
+        assertEquals("不完整", flacSiteSessionCookieState("sl-session=session-value"))
+        assertEquals(
+            "完整",
+            flacSiteSessionCookieState(
+                "sl-session=session-value; sl_jwt_session=jwt-value; sl_jwt_sign=",
+            ),
+        )
+    }
+
+    @Test
+    fun hiCnCanAttemptAjaxWithoutExplicitSessionCookies() {
+        assertFalse(hasRequiredFlacSiteCookies(null))
+        assertFalse(hasRequiredFlacSiteCookies(""))
+        assertEquals(null, flacSiteCookieHeaderForRequest(null))
+        assertEquals(null, flacSiteCookieHeaderForRequest(" "))
+        assertEquals("sl-session=value", flacSiteCookieHeaderForRequest("sl-session=value"))
+        // Missing browser cookies are not themselves evidence that the public AJAX endpoint
+        // requires a challenge; the HTTP/API response determines that.
+        assertFalse(isFlacSiteHtmlResponse("""<html><body>normal site home page</body></html>"""))
+    }
+
+    @Test
+    fun hiCnOpensSessionPageOnlyForChallengeOrAuthenticationRejection() {
+        assertTrue(shouldOpenFlacSessionPage("HTTP 468"))
+        assertTrue(shouldOpenFlacSessionPage("下载站请求失败：HTTP 401"))
+        assertTrue(shouldOpenFlacSessionPage("下载站请求失败：HTTP 403"))
+        assertTrue(shouldOpenFlacSessionPage("SafeLine access challenge"))
+        assertFalse(shouldOpenFlacSessionPage("下载站请求失败：HTTP 503"))
+        assertFalse(shouldOpenFlacSessionPage("HTTP 2xx，API code=-1：服务器没有提供明确的拦截原因"))
+        assertFalse(shouldOpenFlacSessionPage(formatFlacSiteHtmlResponseError("<html>normal home page</html>")))
+    }
+
+    @Test
+    fun hiCnRecognizesOnlyExplicitSafeLineHtmlChallenges() {
+        assertTrue(isFlacSiteHtmlResponse("""<!doctype html><html><title>SafeLine</title></html>"""))
+        assertTrue(isFlacSiteHtmlResponse("""<html><body>captcha challenge</body></html>"""))
+        assertTrue(isFlacSiteHtmlDocument("""<html><body>Welcome to the site</body></html>"""))
+        assertFalse(isFlacSiteHtmlResponse("""<html><body>Welcome to the site</body></html>"""))
+        assertFalse(isFlacSiteHtmlDocument("""{"code":0,"data":{"list":[]}}"""))
+        assertFalse(isFlacSiteHtmlResponse("""{"code":0,"data":{"list":[]}}"""))
+        val normalHtmlMessage = formatFlacSiteHtmlResponseError("""<html><body>Welcome</body></html>""")
+        assertTrue(normalHtmlMessage.contains("未检测到访问拦截标记"))
+        assertFalse(normalHtmlMessage.contains("验证码"))
+        assertFalse(normalHtmlMessage.contains("SafeLine"))
+    }
+
+    @Test
+    fun hiCnWarmupCookiesMergeSetCookiePairsAndReplaceExistingValues() {
+        val merged = mergeFlacSiteCookieHeader(
+            "sl-session=old; keep=one; sl_jwt_sign=",
+            listOf(
+                "sl-session=new; Path=/; Secure; HttpOnly",
+                "sl-jwt=fresh; Path=/; SameSite=Lax",
+                "keep=; Max-Age=0; Path=/",
+                "sl_jwt_sign=; Path=/; SameSite=Lax",
+            ),
+        )
+
+        assertEquals("sl-session=new; sl_jwt_sign=; sl-jwt=fresh", merged)
+    }
+
+    @Test
+    fun hiCnWarmupPreservesEmptyCookieValuesUnlessExplicitlyExpired() {
+        assertEquals(
+            "sl-session=ok; sl_jwt_sign=",
+            mergeFlacSiteCookieHeader(
+                "sl-session=ok; sl_jwt_sign=",
+                listOf("sl_jwt_sign=; Path=/; Secure"),
+            ),
+        )
+        assertEquals(
+            "sl-session=ok",
+            mergeFlacSiteCookieHeader(
+                "sl-session=ok; sl_jwt_sign=",
+                listOf("sl_jwt_sign=; Max-Age=0; Path=/"),
+            ),
+        )
+    }
+
+    @Test
+    fun hiCnWarmupKeepsOriginalCookieWhenServerSetsNothing() {
+        assertEquals(
+            "sl-session=existing",
+            mergeFlacSiteCookieHeader("sl-session=existing", emptyList()),
+        )
+        assertEquals(null, mergeFlacSiteCookieHeader(null, emptyList()))
+    }
+
+    @Test
+    fun gdStudioGatewayBusinessErrorsAreNotCached() {
+        assertTrue(isGdStudioApiErrorBody("""{"detail":"temporarily unavailable"}"""))
+        assertTrue(isGdStudioApiErrorBody("""{"code":-1,"msg":"failed"}"""))
+        assertFalse(isGdStudioApiErrorBody("""{"code":0,"data":[]}"""))
+        assertFalse(isGdStudioApiErrorBody("""[{"id":"1","name":"song"}]"""))
+    }
+
+    @Test
     fun flacApiBusinessErrorDistinguishesHttpAndApiLayers() {
-        val message = formatFlacSiteApiError(-1, "接口请求失败", "下载地址解析")
+        val message = formatFlacSiteApiError(
+            -1,
+            "接口请求失败",
+            "搜索",
+            "平台=wyy，会话Cookie=未提供",
+        )
         assertTrue(message.orEmpty().contains("HTTP 2xx"))
+        assertTrue(message.orEmpty().contains("平台=wyy"))
+        assertTrue(message.orEmpty().contains("会话Cookie=未提供"))
         assertTrue(message.orEmpty().contains("API code=-1"))
-        assertTrue(message.orEmpty().contains("下载地址解析"))
+        assertTrue(message.orEmpty().contains("操作=搜索"))
+        assertTrue(message.orEmpty().contains("接口请求失败"))
+        assertTrue(message.orEmpty().contains("服务器没有提供明确的拦截原因"))
+        assertFalse(message.orEmpty().contains("验证码"))
+    }
+
+    @Test
+    fun flacApiErrorKeepsAllServerDetailsButRedactsCredentialsAndUrls() {
+        val message = formatFlacSiteApiError(
+            -1,
+            "msg=upstream denied; message=retry later; error=token=secret-token; " +
+                "detail=Cookie=secret-cookie https://private.example/path?token=url-secret",
+            "搜索",
+            "平台=wyy，会话Cookie=不完整",
+        ).orEmpty()
+        assertTrue(message.contains("upstream denied"))
+        assertTrue(message.contains("retry later"))
+        assertTrue(message.contains("Cookie=[敏感值已隐藏]"))
+        assertTrue(message.contains("平台=wyy"))
+        assertTrue(message.contains("会话Cookie=不完整"))
+        assertFalse(message.contains("secret-token"))
+        assertFalse(message.contains("secret-cookie"))
+        assertFalse(message.contains("url-secret"))
+        assertFalse(message.contains("https://private.example"))
     }
 
     @Test
@@ -294,6 +454,10 @@ class MusicSourceConfigTest {
             gdStudioSearchKeywords("ray (超かぐや姫！ Version) Aimer", "ray (超かぐや姫！ Version)"),
         )
         assertEquals(listOf("Same title"), gdStudioSearchKeywords("Same title", "Same title"))
+        assertEquals(
+            listOf("Artist Song"),
+            gdStudioSearchKeywords("Artist Song", "Song", allowSecondaryKeyword = false),
+        )
         assertTrue(isGdStudioNoCandidatesError(java.io.IOException(formatGdStudioNoCandidatesMessage())))
     }
 

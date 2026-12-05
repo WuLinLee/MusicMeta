@@ -89,10 +89,19 @@ internal fun formatGdStudioHttpErrorMessage(statusCode: Int, responseBody: Strin
 }
 
 
+/** Public GD Studio gateways report business failures with either a non-zero code or a detail field. */
+internal fun isGdStudioApiErrorBody(body: String): Boolean = runCatching {
+    val json = JSONObject(body)
+    val codeError = json.has("code") && json.optInt("code", 0) !in setOf(0, 200)
+    val detailError = json.opt("detail")?.toString()
+        ?.let { it.isNotBlank() && !it.equals("null", ignoreCase = true) } == true
+    codeError || detailError
+}.getOrDefault(false)
+
 /** Shared expiring GET-response cache for GD Studio API calls. */
 internal object GdStudioApiSupport {
     const val SEARCH_TTL_MILLIS = 5 * 60 * 1000L
-    const val DOWNLOAD_URL_TTL_MILLIS = 15 * 1000L
+    const val DOWNLOAD_URL_TTL_MILLIS = 2 * 1000L
     const val COVER_URL_TTL_MILLIS = 12 * 60 * 60 * 1000L
     const val LYRIC_TTL_MILLIS = 12 * 60 * 60 * 1000L
 
@@ -118,8 +127,22 @@ internal object GdStudioApiSupport {
         }
     }
 
-    /** Low-level HTTP/cache primitive. Build signed API calls with GdStudioApiClient. */
-    fun getText(client: OkHttpClient, request: Request, ttlMillis: Long = 0L): String {
+    /** Clear one exact GET response, including the normalized cache key without its signature. */
+    @Synchronized
+    fun removeCachedGetResponse(request: Request) {
+        val cacheUrl = request.url.newBuilder().removeAllQueryParameters("s").build().toString()
+        val formBody = request.body as? okhttp3.FormBody
+        val formKey = formBody?.let { form ->
+            (0 until form.size)
+                .filter { form.encodedName(it) != "s" }
+                .joinToString("&") { index ->
+                    "${form.encodedName(index)}=${form.encodedValue(index)}"
+                }
+        }.orEmpty()
+        cache.remove("${request.method}:$cacheUrl:$formKey")
+    }
+
+    private fun cacheKey(request: Request): String {
         val cacheUrl = request.url.newBuilder().removeAllQueryParameters("s").build().toString()
         val formBody = request.body as? okhttp3.FormBody
         val formKey = formBody?.let { form ->
@@ -131,7 +154,15 @@ internal object GdStudioApiSupport {
         }.orEmpty()
         // POST parameters live in the body, not the URL. Include them in the cache key so
         // different search terms / track IDs can never receive each other's cached response.
-        val key = "${request.method}:$cacheUrl:$formKey"
+        return "${request.method}:$cacheUrl:$formKey"
+    }
+
+    /** Used only to label an operation as a cache hit; never exposes the cache key. */
+    fun isGetResponseCached(request: Request): Boolean = cached(cacheKey(request)) != null
+
+    /** Low-level HTTP/cache primitive. Build signed API calls with GdStudioApiClient. */
+    fun getText(client: OkHttpClient, request: Request, ttlMillis: Long = 0L): String {
+        val key = cacheKey(request)
         if (ttlMillis > 0L) cached(key)?.let { return it }
 
         val body = client.newCall(request).execute().use { response ->
@@ -153,11 +184,7 @@ internal object GdStudioApiSupport {
             }
             content
         }
-        val hasApiErrorCode = runCatching {
-            val json = JSONObject(body)
-            json.has("code") && json.optInt("code", 0) !in setOf(0, 200)
-        }.getOrDefault(false)
-        if (!hasApiErrorCode) store(key, body, ttlMillis)
+        if (!isGdStudioApiErrorBody(body)) store(key, body, ttlMillis)
         return body
     }
 }

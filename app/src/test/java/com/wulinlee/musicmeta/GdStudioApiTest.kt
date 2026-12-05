@@ -1,12 +1,329 @@
 package com.wulinlee.musicmeta
 
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.Request
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.json.JSONObject
 import org.junit.Test
 
 class GdStudioApiTest {
+    @Test
+    fun consecutivePublicGateway503sRetryDirectAndOtterForEveryOperationWithoutSignedFallback() {
+        val attempted = mutableListOf<Pair<String, String>>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                attempted += request.url.host to request.url.encodedPath
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(503)
+                    .message("Service Unavailable")
+                    .body("""{"msg":"upstream temporarily unavailable"}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val operations = listOf("search", "search", "url", "pic", "lyric")
+        operations.forEach { operation ->
+            val error = runCatching {
+                GdStudioApiClient.getText(
+                    client,
+                    linkedMapOf(
+                        "types" to operation,
+                        "source" to "netease",
+                        "name" to "private search keyword",
+                        "id" to "private-track-id",
+                    ),
+                    ttlMillis = 0L,
+                )
+            }.exceptionOrNull()
+            assertTrue("Expected a 503 IOException for $operation, got $error", error is IOException)
+            val diagnostic = error?.message.orEmpty()
+            assertTrue(diagnostic.contains("直连= HTTP 503"))
+            assertTrue(diagnostic.contains("Otter代理= HTTP 503"))
+            assertTrue(diagnostic.contains("操作=$operation"))
+            assertTrue(diagnostic.contains("音源=netease"))
+            assertFalse(diagnostic.contains("private search keyword"))
+            assertFalse(diagnostic.contains("private-track-id"))
+            assertFalse(diagnostic.contains("冷却"))
+        }
+        val expected = operations.flatMap {
+            listOf(
+                GdStudioApiClient.PUBLIC_API_HOST to "/api.php",
+                GdStudioApiClient.OTTER_PROXY_HOST to "/music-api",
+            )
+        }
+        assertEquals(expected, attempted)
+        assertFalse(attempted.any { it.first in GdStudioApiClient.API_HOSTS })
+    }
+
+    @Test
+    fun publicGatewayRequestsAreNotStoppedByTheFormerLocalFortyFiveRequestCap() {
+        var attempted = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                attempted++
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"code":0,"data":[]}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val request = Request.Builder()
+            .url(
+                GdStudioApiClient.buildPublicApiUrl(
+                    linkedMapOf("types" to "search", "source" to "netease", "name" to "test"),
+                ),
+            )
+            .build()
+
+        repeat(50) {
+            assertEquals(
+                """{"code":0,"data":[]}""",
+                GdStudioApiSupport.getText(client, request, ttlMillis = 0L),
+            )
+        }
+        assertEquals(50, attempted)
+    }
+
+    @Test
+    fun proxyNetworkErrorsHaveSpecificSafeDescriptionsWithoutLeakingRequestDetails() {
+        val privateUrl = "https://private.example/path?token=hidden"
+        assertEquals(
+            "超时(SocketTimeoutException)",
+            GdStudioApiClient.describePublicEndpointFailure(SocketTimeoutException(privateUrl)),
+        )
+        assertEquals(
+            "无法解析域名(UnknownHostException)",
+            GdStudioApiClient.describePublicEndpointFailure(UnknownHostException(privateUrl)),
+        )
+        assertEquals(
+            "SSL 握手失败(SSLHandshakeException)",
+            GdStudioApiClient.describePublicEndpointFailure(SSLHandshakeException(privateUrl)),
+        )
+        assertEquals(
+            "连接重置(SocketException)",
+            GdStudioApiClient.describePublicEndpointFailure(SocketException("Connection reset by peer: $privateUrl")),
+        )
+        assertEquals(
+            "连接被拒绝(ConnectException)",
+            GdStudioApiClient.describePublicEndpointFailure(ConnectException("Connection refused: $privateUrl")),
+        )
+
+        val message = GdStudioApiClient.formatPublicGatewayServerError(
+            listOf(
+                GdStudioApiClient.PublicEndpointFailure(
+                    "Otter代理",
+                    SocketTimeoutException(privateUrl),
+                ),
+            ),
+            linkedMapOf("types" to "url", "source" to "netease", "id" to "private-track-id"),
+        )
+        assertTrue(message.contains("Otter代理= 超时(SocketTimeoutException)"))
+        assertFalse(message.contains("private.example"))
+        assertFalse(message.contains("token=hidden"))
+        assertFalse(message.contains("private-track-id"))
+    }
+
+    @Test
+    fun http429DoesNotAttemptOtterProxy() {
+        val attemptedHosts = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                attemptedHosts += request.url.host
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(429)
+                    .message("Too Many Requests")
+                    .body("""{"msg":"rate limited"}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val error = runCatching {
+            GdStudioApiClient.getText(
+                client,
+                linkedMapOf("types" to "search", "source" to "netease", "name" to "test"),
+                ttlMillis = 0L,
+            )
+        }.exceptionOrNull()
+        assertTrue(error is IOException)
+        assertEquals(listOf(GdStudioApiClient.PUBLIC_API_HOST), attemptedHosts)
+    }
+
+    @Test
+    fun publicGatewayServerErrorsSkipKnownUnstableSignedFallbacks() {
+        assertTrue(GdStudioApiClient.isTemporaryServerError(IOException("GD Studio API 请求失败：HTTP 503")))
+        assertTrue(GdStudioApiClient.isTemporaryServerError(IOException("HTTP 502")))
+        assertFalse(GdStudioApiClient.isTemporaryServerError(IOException("HTTP 401")))
+        assertFalse(GdStudioApiClient.isTemporaryServerError(IOException("连接超时")))
+    }
+
+
+    @Test
+    fun publicGatewayFailureIncludesOnlySafeOperationAndSourceContext() {
+        val message = GdStudioApiClient.formatPublicGatewayServerError(
+            listOf(
+                GdStudioApiClient.PublicEndpointFailure(
+                    "直连",
+                    IOException("GD Studio API 请求失败：HTTP 503；请求主机=music-api.gdstudio.xyz"),
+                ),
+                GdStudioApiClient.PublicEndpointFailure(
+                    "Otter代理",
+                    IOException("GD Studio API 请求失败：HTTP 502"),
+                ),
+            ),
+            linkedMapOf(
+                "types" to "search",
+                "source" to "kuwo",
+                "name" to "private search keyword",
+            ),
+        )
+        assertTrue(message.contains("HTTP 503"))
+        assertTrue(message.contains("HTTP 502"))
+        assertTrue(message.contains("直连= HTTP 503"))
+        assertTrue(message.contains("Otter代理= HTTP 502"))
+        assertTrue(message.contains("操作=search"))
+        assertTrue(message.contains("音源=kuwo"))
+        assertFalse(message.contains("private search keyword"))
+    }
+
+    @Test
+    fun publicEndpointDiagnosticsIdentifyTimeoutAndDnsFailureWithoutLeakingHostnames() {
+        val timeout = GdStudioApiClient.describePublicEndpointFailure(
+            IOException("request failed", java.net.SocketTimeoutException("timeout")),
+        )
+        val dns = GdStudioApiClient.describePublicEndpointFailure(
+            IOException("request failed", java.net.UnknownHostException("private.internal.host")),
+        )
+
+        assertEquals("超时(SocketTimeoutException)", timeout)
+        assertEquals("无法解析域名(UnknownHostException)", dns)
+        assertFalse(dns.contains("private.internal.host"))
+    }
+
+    @Test
+    fun publicApiUsesUnsignedGetQueryOnDedicatedGatewayHost() {
+        val url = GdStudioApiClient.buildPublicApiUrl(
+            linkedMapOf(
+                "types" to "search",
+                "source" to "netease",
+                "name" to "涙が ほお&x",
+                "count" to "20",
+                "pages" to "1",
+            ),
+        )
+
+        assertEquals("https", url.scheme)
+        assertEquals("music-api.gdstudio.xyz", url.host)
+        assertEquals("/api.php", url.encodedPath)
+        assertEquals("search", url.queryParameter("types"))
+        assertEquals("netease", url.queryParameter("source"))
+        assertEquals("涙が ほお&x", url.queryParameter("name"))
+        assertEquals(null, url.queryParameter("s"))
+    }
+
+    @Test
+    fun otterMusicProxyUsesTheSameUnsignedGetParameters() {
+        val url = GdStudioApiClient.buildOtterProxyApiUrl(
+            linkedMapOf(
+                "types" to "search",
+                "source" to "netease",
+                "name" to "涙が ほお&x",
+                "count" to "20",
+                "pages" to "1",
+            ),
+        )
+
+        assertEquals("https", url.scheme)
+        assertEquals("otter-music.pages.dev", url.host)
+        assertEquals("/music-api", url.encodedPath)
+        assertEquals("search", url.queryParameter("types"))
+        assertEquals("netease", url.queryParameter("source"))
+        assertEquals("涙が ほお&x", url.queryParameter("name"))
+        assertEquals("20", url.queryParameter("count"))
+        assertEquals("1", url.queryParameter("pages"))
+        assertEquals(null, url.queryParameter("s"))
+    }
+
+    @Test
+    fun transportErrorsUseOtterFallbackButRateLimitsAndApiBusinessErrorsDoNot() {
+        assertTrue(GdStudioApiClient.shouldTryOtterProxy(IOException("HTTP 503")))
+        assertTrue(GdStudioApiClient.shouldTryOtterProxy(IOException("连接超时")))
+        assertFalse(GdStudioApiClient.shouldTryOtterProxy(IOException("HTTP 429 Too Many Requests")))
+        assertFalse(
+            GdStudioApiClient.shouldTryOtterProxy(
+                IOException("GD Studio 公开 API 返回错误：source temporarily unavailable"),
+            ),
+        )
+    }
+
+    @Test
+    fun dualGatewayOutageReportsBothStatusesWithoutSearchKeyword() {
+        val message = GdStudioApiClient.formatPublicGatewayServerError(
+            listOf(
+                GdStudioApiClient.PublicEndpointFailure(
+                    "直连",
+                    IOException("GD Studio API 请求失败：HTTP 503"),
+                ),
+                GdStudioApiClient.PublicEndpointFailure(
+                    "Otter代理",
+                    IOException("GD Studio API 请求失败：HTTP 502"),
+                ),
+            ),
+            linkedMapOf(
+                "types" to "search",
+                "source" to "netease",
+                "name" to "private search keyword",
+            ),
+        )
+
+        assertTrue(message.contains("HTTP 503"))
+        assertTrue(message.contains("HTTP 502"))
+        assertTrue(message.contains("直连= HTTP 503"))
+        assertTrue(message.contains("Otter代理= HTTP 502"))
+        assertTrue(message.contains("操作=search"))
+        assertTrue(message.contains("音源=netease"))
+        assertTrue(message.contains("Otter代理= HTTP 502"))
+        assertFalse(message.contains("private search keyword"))
+
+        val summary = addErrorReportSummary(
+            emptyList(),
+            "搜索音源",
+            IOException(message, IOException("HTTP 503")),
+        ).single().message
+        assertTrue(summary.contains("HTTP 503"))
+        assertTrue(summary.contains("HTTP 502"))
+        assertTrue(summary.contains("操作=search"))
+        assertTrue(summary.contains("Otter代理= HTTP 502"))
+    }
+
+    @Test
+    fun publicApiGatewayDetailIsRecognizedAsBusinessError() {
+        assertEquals(
+            "source temporarily unavailable",
+            GdStudioApiClient.apiPayloadError("""{"detail":"source temporarily unavailable"}"""),
+        )
+        assertEquals(null, GdStudioApiClient.apiPayloadError("""{"code":0,"data":[]}"""))
+    }
+
     @Test
     fun searchRequestUsesMaintainedHostAndSignedGetQuery() {
         val params = linkedMapOf(
@@ -31,7 +348,7 @@ class GdStudioApiTest {
         assertEquals("search", signedUrl.queryParameter("types"))
         assertEquals("netease", signedUrl.queryParameter("source"))
         assertEquals("涙が ほお&x", signedUrl.queryParameter("name"))
-        assertEquals("9ACA8505", signedUrl.queryParameter("s"))
+        assertEquals("6C9665E1", signedUrl.queryParameter("s"))
         assertTrue(signedUrl.queryParameter("s").orEmpty().matches(Regex("[A-F0-9]{8}")))
     }
 
@@ -55,9 +372,9 @@ class GdStudioApiTest {
             "1793255432",
         )
 
-        assertEquals("9ACA8505", primary.queryParameter("s"))
+        assertEquals("6C9665E1", primary.queryParameter("s"))
         assertEquals("music.gdstudio.org", mirror.host)
-        assertEquals("C13C1E6F", mirror.queryParameter("s"))
+        assertEquals("30C076B6", mirror.queryParameter("s"))
         assertNotEquals(primary.queryParameter("s"), mirror.queryParameter("s"))
     }
 
@@ -141,7 +458,7 @@ class GdStudioApiTest {
 
     @Test
     fun versionNormalizationMatchesTheWebsiteSignatureProtocol() {
-        assertEquals("2026.09.25", GdStudioApiClient.API_VERSION)
+        assertEquals("2026.11.22", GdStudioApiClient.API_VERSION)
         assertEquals("20260925", GdStudioApiClient.normalizeVersion("2026.09.25"))
         assertEquals(
             "2026.10.29",
@@ -187,5 +504,284 @@ class GdStudioApiTest {
         )
     }
 
+
+    @Test
+    fun publicGateway503CauseChainKeepsOperationAndSourceInCopiedSummary() {
+        val inner = IOException(
+            "GD Studio API 请求失败：HTTP 503；请求主机=music-api.gdstudio.xyz",
+        )
+        val params = linkedMapOf(
+            "types" to "search",
+            "source" to "netease",
+            "name" to "private search keyword",
+        )
+        val outer = IOException(
+            GdStudioApiClient.formatPublicGatewayServerError(
+                listOf(GdStudioApiClient.PublicEndpointFailure("直连", inner)),
+                params,
+            ),
+            inner,
+        )
+
+        val summary = addErrorReportSummary(emptyList(), "搜索音源", outer).single().message
+
+        assertTrue(outer.cause === inner)
+        assertTrue(summary.contains("HTTP 503"))
+        assertTrue(summary.contains("操作=search"))
+        assertTrue(summary.contains("音源=netease"))
+        assertFalse(summary.contains("请求主机="))
+        assertFalse(summary.contains("private search keyword"))
+    }
+
+
+    @Test
+    fun userCanceledOkHttpRequestIsNotRetriedThroughOtterButRealTimeoutIs() {
+        val attemptedHosts = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                attemptedHosts += chain.request().url.host
+                throw java.io.InterruptedIOException("Canceled")
+            }
+            .build()
+        val error = runCatching {
+            GdStudioApiClient.getText(
+                client,
+                linkedMapOf("types" to "search", "source" to "netease", "name" to "cancel-test"),
+            )
+        }.exceptionOrNull()
+
+        assertTrue(error is java.io.InterruptedIOException)
+        assertEquals(listOf(GdStudioApiClient.PUBLIC_API_HOST), attemptedHosts)
+        assertTrue(GdStudioApiClient.isRequestCancellation(error as IOException))
+        assertFalse(GdStudioApiClient.shouldTryOtterProxy(IOException("Canceled")))
+        assertFalse(GdStudioApiClient.isRequestCancellation(SocketTimeoutException("timeout")))
+        assertTrue(GdStudioApiClient.shouldTryOtterProxy(SocketTimeoutException("timeout")))
+        assertEquals(
+            "超时(SocketTimeoutException)",
+            GdStudioApiClient.describePublicEndpointFailure(SocketTimeoutException("timeout")),
+        )
+    }
+
+    @Test
+    fun userCancellationDoesNotEnterErrorSummaryButSocketTimeoutDoes() {
+        var entries = emptyList<ErrorReportSummary>()
+        entries = addErrorReportSummary(
+            entries,
+            "解析试听音源",
+            kotlinx.coroutines.CancellationException("用户切歌，取消上一首"),
+        )
+        entries = addErrorReportSummary(
+            entries,
+            "解析试听音源",
+            java.io.InterruptedIOException("Canceled"),
+        )
+        assertTrue(entries.isEmpty())
+
+        entries = addErrorReportSummary(
+            entries,
+            "解析试听音源",
+            SocketTimeoutException("timeout"),
+        )
+        assertEquals(1, entries.size)
+        assertEquals("SocketTimeoutException", entries.single().exceptionType)
+        assertFalse(isUserInitiatedCancellation(SocketTimeoutException("timeout")))
+        assertTrue(isUserInitiatedCancellation(java.io.InterruptedIOException("canceled")))
+    }
+
+    @Test
+    fun typesUrlCacheIsBriefAndCanBeClearedForOneTrack() {
+        assertTrue(GdStudioApiSupport.DOWNLOAD_URL_TTL_MILLIS in 1L..5_000L)
+        var requests = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                requests++
+                val request = chain.request()
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("https://cdn.example/audio-$requests.mp3".toResponseBody("text/plain".toMediaType()))
+                    .build()
+            }
+            .build()
+        val params = linkedMapOf(
+            "types" to "url",
+            "source" to "netease",
+            "id" to "cache-clear-track",
+            "br" to "320",
+        )
+
+        val first = GdStudioApiClient.getText(client, params, GdStudioApiSupport.DOWNLOAD_URL_TTL_MILLIS)
+        val cached = GdStudioApiClient.getText(client, params, GdStudioApiSupport.DOWNLOAD_URL_TTL_MILLIS)
+        assertEquals(first, cached)
+        assertEquals(1, requests)
+
+        GdStudioApiClient.clearDownloadUrlCache("netease", "cache-clear-track", "320")
+        val refreshed = GdStudioApiClient.getText(client, params, GdStudioApiSupport.DOWNLOAD_URL_TTL_MILLIS)
+        assertNotEquals(first, refreshed)
+        assertEquals(2, requests)
+    }
+
+
+
+    @Test
+    fun recentOperationTraceRecordsDirectCacheAndOtterFailureWithoutSearchPayloads() {
+        RecentOperationTrace.clearForTests()
+        var successfulRequests = 0
+        val successClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                successfulRequests++
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"code":0,"data":[]}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val params = linkedMapOf(
+            "types" to "search",
+            "source" to "netease",
+            "name" to "private song name must not enter the trail",
+        )
+        repeat(2) {
+            assertEquals(
+                """{"code":0,"data":[]}""",
+                GdStudioApiClient.getText(successClient, params, ttlMillis = 60_000L),
+            )
+        }
+        assertEquals(1, successfulRequests)
+        val successEvents = RecentOperationTrace.snapshot()
+        assertTrue(successEvents.any { it.route == "直连" && it.result == "HTTP 200" })
+        assertTrue(successEvents.any { it.route == "缓存" && it.result == "HTTP 200" })
+
+        val failingClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(503)
+                    .message("Service Unavailable")
+                    .body("upstream unavailable".toResponseBody("text/plain".toMediaType()))
+                    .build()
+            }
+            .build()
+        runCatching {
+            GdStudioApiClient.getText(
+                failingClient,
+                linkedMapOf(
+                    "types" to "url",
+                    "source" to "netease",
+                    "id" to "private-track-id",
+                    "br" to "320",
+                ),
+                ttlMillis = 0L,
+            )
+        }
+
+        val report = formatRecentOperationTrace()
+        assertTrue(report.contains("Otter代理"))
+        assertTrue(report.contains("HTTP 503"))
+        assertFalse(report.contains("private song name"))
+        assertFalse(report.contains("private-track-id"))
+        assertFalse(report.contains("https://"))
+        assertFalse(report.contains("Cookie"))
+        assertFalse(report.contains("Token"))
+        RecentOperationTrace.clearForTests()
+    }
+
+    @Test
+    fun gdStudioSearchUrlPicAndLyricOperationsAreAllTraced() {
+        RecentOperationTrace.clearForTests()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"code":0,"data":[]}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val requests = listOf(
+            linkedMapOf("types" to "search", "source" to "netease", "name" to "private-keyword"),
+            linkedMapOf("types" to "url", "source" to "netease", "id" to "private-track", "br" to "320"),
+            linkedMapOf("types" to "pic", "source" to "netease", "id" to "private-pic"),
+            linkedMapOf("types" to "lyric", "source" to "netease", "id" to "private-lyric"),
+        )
+        requests.forEach { GdStudioApiClient.getText(client, it, ttlMillis = 0L) }
+
+        val events = RecentOperationTrace.snapshot()
+        assertEquals(listOf("search", "url", "pic", "lyric"), events.map { it.operation })
+        assertTrue(events.all { it.service == "GD Studio" && it.platform == "网易云" })
+        assertTrue(events.all { it.result == "HTTP 200" && it.route == "直连" })
+        val report = formatRecentOperationTrace(events)
+        assertFalse(report.contains("private-keyword"))
+        assertFalse(report.contains("private-track"))
+        assertFalse(report.contains("private-pic"))
+        assertFalse(report.contains("private-lyric"))
+        RecentOperationTrace.clearForTests()
+    }
+
+    @Test
+    fun gdStudioApiCodeFailureIsRecordedAsCodeRatherThanRawMessage() {
+        RecentOperationTrace.clearForTests()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"code":-1,"msg":"private song and token=secret"}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        runCatching {
+            GdStudioApiClient.getText(
+                client,
+                linkedMapOf("types" to "url", "source" to "netease", "id" to "private-track"),
+            )
+        }
+
+        val report = formatRecentOperationTrace()
+        assertTrue(report.contains("API code=-1"))
+        assertFalse(report.contains("private song"))
+        assertFalse(report.contains("private-track"))
+        assertFalse(report.contains("secret"))
+        RecentOperationTrace.clearForTests()
+    }
+
+
+
+    @Test
+    fun previewResolutionRetryAllowsOnlyTransientTransportAndFiveHundredErrors() {
+        assertTrue(
+            GdStudioApiClient.isTransientPreviewResolutionFailure(
+                IOException("GD Studio 公开接口暂时不可用（HTTP 503）"),
+            ),
+        )
+        assertTrue(
+            GdStudioApiClient.isTransientPreviewResolutionFailure(
+                SocketTimeoutException("read timeout"),
+            ),
+        )
+        assertFalse(
+            GdStudioApiClient.isTransientPreviewResolutionFailure(IOException("HTTP 401 Invalid request")),
+        )
+        assertFalse(
+            GdStudioApiClient.isTransientPreviewResolutionFailure(IOException("HTTP 429 Too Many Requests")),
+        )
+        assertFalse(
+            GdStudioApiClient.isTransientPreviewResolutionFailure(IOException("HTTP 468 Policy")),
+        )
+        assertFalse(
+            GdStudioApiClient.isTransientPreviewResolutionFailure(IOException("Song not found")),
+        )
+    }
 
 }

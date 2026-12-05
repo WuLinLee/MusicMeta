@@ -3,14 +3,15 @@
 MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 Android 应用：读取可公开访问的网易云歌单，搜索并核对音源，下载音频，并尽可能补齐封面、歌词和音频标签。
 
 > **当前 main 源码版本：1.72** · `versionCode = 76`  
+> **最新正式发布：** [v1.73 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.73) · 2026-12-02 · 来自 `backup/phase-1a-final`（commit `34efc5bba3e443ae6dd738691bec8ddc46027c8f`），不是当前 main 集成分支  
 > 应用 ID：`com.wulinlee.musicmeta` · 最低 Android：10（API 29）· `compileSdk/targetSdk = 35`  
-> 当前正式版：[v1.72 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.72) · 发布日期：2026-10-29  
 > Phase 0 原始行为基线（重构前）：[`911fedab8d`](https://github.com/WuLinLee/MusicMeta/commit/911fedab8d4e3e858179ce618c467c0e8176ea29)
 
-- **正式版 APK：** [MusicMeta-v1.72.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.72/MusicMeta-v1.72.apk)
-- **APK SHA-256：** `3e589f7073845e12f51fef5a213cd7f50fc274a3028048b570b8364ff23f1f27`
-- **APK 大小：** 22,101,075 bytes（约 21.1 MiB）
-- **对应成功构建：** [GitHub Actions run 40865645405](https://github.com/WuLinLee/MusicMeta/actions/runs/40865645405)
+- **最新正式 APK：** [MusicMeta-v1.73.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.73/MusicMeta-v1.73.apk)（22,297,683 bytes；来自 Phase 1A 备份分支）
+- **此前 v1.72 APK：** [MusicMeta-v1.72.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.72/MusicMeta-v1.72.apk)
+- **v1.72 APK SHA-256：** `3e589f7073845e12f51fef5a213cd7f50fc274a3028048b570b8364ff23f1f27`
+- **v1.72 对应成功构建：** [GitHub Actions run 40865645405](https://github.com/WuLinLee/MusicMeta/actions/runs/40865645405)
+- **签名提醒：** v1.73 备份 Release 使用临时签名密钥，不保证可覆盖安装使用另一签名证书的 APK；安装前请备份数据。
 - **所有正式版本：** [GitHub Releases](https://github.com/WuLinLee/MusicMeta/releases)
 - **技术栈：** Kotlin、Jetpack Compose、Material 3、Coroutines、OkHttp、Coil、jaudiotagger。
 
@@ -19,8 +20,31 @@ MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 A
 - **歌单：** 使用网易云公开只读接口读取歌单元数据、曲目 ID 和分批歌曲详情；不承诺私密歌单或必须登录授权的内容可用。
 - **音源：** 用户明确选择 GD Studio 或 flac.music.hi.cn。GD Studio 当前配置网易云、酷我、JOOX、Bilibili；hi.cn 适配器当前只实现网易云和酷我。GD Studio 的 `.xyz/.org` 主机切换仍属于同一服务，不代表跨服务自动切换。
 - **下载：** 先解析下载地址，再检查 HTTP 响应和音频内容，之后可选写入标签、封面和歌词，并保存到 MediaStore 或用户授权的 SAF 目录。
-- **播放器：** `MainActivity` 仍负责试听状态、队列和唯一进度时间轴，但已通过 `PreviewPlayer` / `PreviewPlayerFactory` 隔离 Android 播放器 API；当前 `AndroidPreviewPlayer` 仍直接委托给 `MediaPlayer`。`MediaPlaybackService` 发布 `MediaSessionCompat` 系统媒体卡片，`FloatingMiniPlayerService` 管理独立悬浮窗口。尚未迁移到 Media3 / ExoPlayer，也不是独立的持久后台播放架构。
+- **播放器（Phase 2 重构分支）：** `MusicMetaPlaybackService` 独占一个 Media3 ExoPlayer 和 MediaSession；`PlayerConnection` 通过 MediaController 将唯一播放状态与时间轴提供给 MiniPlayer、NowPlayingSheet 和悬浮窗。在线 / 本地 URI 使用相应 Media3 DataSource，沿用同域 Cookie、User-Agent、Referer 安全策略；队列随机候选继续由 `PlaybackQueuePolicy` 决定，ExoPlayer 内建 Shuffle 不作为策略来源。旧 `PreviewPlayer` / Android `MediaPlayer` 及 `MediaSessionCompat` 服务已从本分支清理。PR #66–#70 仍为未合并的堆叠重构，当前 main 源码仍为 v1.72；现存 v1.73 正式 Release 来自 Phase 1A 备份分支。两者都不包含 PR #66–#70 的 Phase 2 Media3 改动。
 - **自动化验收：** 当前 CI 执行 JVM 单元测试、Release 构建、APK 对齐、签名和包信息检查；CI 成功不等于第三方音源和 Android 真机交互已完成端到端验收。
+
+
+
+### Phase 3 Provider 架构（未合并开发分支）
+
+Phase 3 已建立 Provider 能力契约、GD Studio / hi.cn 内置适配器和签名声明式 JSON 校验边界；这些改动仍位于开放的堆叠 PR #71–#74，没有合并进当前 main（1.72），也不包含在现有 v1.73 正式 Release 中；v1.73 来自 Phase 1A 备份分支，不是 Phase 2 / Phase 3 集成结果。远程音源规则默认关闭，当前未配置生产签名公钥或远程主机白名单。各 PR 的精确 HEAD、Actions、Artifacts 与未完成真机项目见 [Phase 3 收尾记录](docs/refactor/phase-3-closeout.md) 和 [真机回归清单](docs/refactor/phase-3-device-regression-checklist.md)。
+
+### Phase 4 后台下载任务（代码与 CI 已完成，真机待验收）
+
+Phase 4 的四个堆叠 PR #75–#78 已完成实现并通过各自精确提交的 GitHub Actions；截至 2026-12-04，它们仍保持 Open / 未合并，改动尚未进入 `main`。当前 `main` 仍为 MusicMeta 1.72 / `versionCode = 76`，Phase 4 分支构建不是正式 Release。
+
+| 步骤 | PR / 分支 | 代码验收 HEAD | Actions |
+|---|---|---|---|
+| 任务架构与契约 | [#75](https://github.com/WuLinLee/MusicMeta/pull/75) / `refactor/phase-4-download-architecture` | `2ddcafb0db96826044f3499af37634009ae32f98` | [Run #1044 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47305608798) |
+| SQLite / WorkManager Worker | [#76](https://github.com/WuLinLee/MusicMeta/pull/76) / `refactor/phase-4-background-worker` | `3951149782ba4a424cabb398d24f862280aa2b24` | [Run #1047 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47317763843) |
+| 单曲 / 批量队列接入 | [#77](https://github.com/WuLinLee/MusicMeta/pull/77) / `refactor/phase-4-download-ui` | `70b979e6f916b80c6fe54da33c024822541d4725` | [Run #1063 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47321123946) |
+| 发布恢复 / 临时文件清理 | [#78](https://github.com/WuLinLee/MusicMeta/pull/78) / `refactor/phase-4-download-hardening` | `8ad481ec1614c81712920c172a3d0b756dace544` | [Run #1067 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47323176351) |
+
+实现包括 SQLite 持久任务记录、taskId-only WorkRequest Data、WorkManager 串行批量链、同 Provider / 平台重新解析、状态恢复、取消与退避重试，以及 MediaStore / SAF 暂存回执和崩溃恢复。清理任务只处理应用私有 `incoming-audio` 根目录内超过 24 小时且无活动引用的普通文件，终态任务记录保留 30 天。
+
+边界仍需明确：网站 WebView 任意直链没有稳定且非敏感的 resolver ID，继续使用旧前台流程；不把 URL、Cookie、Referer、User-Agent、签名或 Token 持久化。SAF Provider 不支持重命名时 fail closed，不创建第二份可见文件。
+
+PR #78 的 Debug 构建工件：[MusicMeta-v1.72-debug（14,066,211 bytes）](https://github.com/WuLinLee/MusicMeta/actions/runs/47323176351/artifacts/15834672016)。同一 Run 的 Release 构建工件只是 CI 工件，不是正式发布。设备验收仍未完成，逐项清单见 [Phase 4 真机回归验收清单](docs/refactor/phase-4-device-regression-checklist.md)。
 
 ### 悬浮播放器历史演进（v1.42–v1.55）
 
@@ -41,6 +65,10 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 - [悬浮迷你播放器](#悬浮迷你播放器)
 - [技术架构与源码地图](#技术架构与源码地图)
 - [重构路线与基线](docs/refactor/README.md)
+- [Phase 3 Provider 插件化收尾](docs/refactor/phase-3-closeout.md)
+- [Phase 3 Provider 真机回归清单](docs/refactor/phase-3-device-regression-checklist.md)
+- [Phase 4 后台下载真机回归验收清单](docs/refactor/phase-4-device-regression-checklist.md)
+- [Phase 2 真机回归验收清单](docs/refactor/phase-2-device-regression-checklist.md)
 - [分支管理与分支清单](docs/BRANCHES.md)
 - [数据源与使用边界](#数据源与使用边界)
 - [开发环境与构建](#开发环境与构建)
@@ -286,9 +314,11 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `LocalMusicScanner.kt` | MediaStore / SAF 本地音乐扫描与元数据读取 |
 | `MusicMetaPersistence.kt` | 歌单快照、分页缓存、本地曲库快照和临时缓存管理 |
 | `PlaybackQueuePolicy.kt` | 最近播放历史、随机播放候选、分页队列定位 |
+| `PlaybackRequestHeaderPolicy.kt` | Media3 在线试听的请求头、同域 Cookie 过滤与单次重试常量 |
+| `PlayerConnection.kt` | 唯一 MediaController 连接、重连、播放快照与应用侧控制 |
+| `MusicMetaPlaybackService.kt` / `Media3PlaybackDataSource.kt` / `Media3PlaybackQueue.kt` | 唯一 ExoPlayer / MediaSession、HTTP 与 SAF 数据源、PlaybackQueuePolicy 服务端适配 |
 | `LyricsTimeline.kt` / `LrcMerger.kt` / `EmbeddedLyricsParser.kt` | 时间轴歌词、YRC / LRC 规范化、原文 / 译文合并和内嵌歌词保守拆分 |
 | `FloatingMiniPlayerService.kt` | 三个独立 ComposeView 悬浮窗口、拖动 / 画圈 / 长按手势、窗口布局和命令转发 |
-| `MediaPlaybackService.kt` | MediaSessionCompat、系统媒体通知、锁屏和兼容媒体按键；当前不拥有 MediaPlayer |
 | `MusicModels.kt` / `LocalMusicSort.kt` / `MusicSourceSearchCache.kt` | 数据模型、本地歌曲排序和短期搜索缓存 |
 | `app/src/test/java/com/wulinlee/musicmeta/` | JVM 单元测试：音源协议 / 配置、歌词、队列、本地排序和悬浮窗布局 |
 | `app/src/main/AndroidManifest.xml` | 应用组件、权限和 Android 网络安全策略 |
@@ -301,16 +331,16 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 
 **下载：** 页面把网站地址或所选音源候选请求交给 `DownloadViewModel`；候选先按当前选定服务解析下载 URL，再由 `DownloadCoordinator` 调用既有下载、元数据、歌词、标签、文件夹和媒体发布组件。流程仍为 URL 解析 → HTTP 响应与音频内容校验 → 临时文件下载 → 可选写标签 / 封面 / LRC → 发布到 MediaStore 或用户授权目录。网络或文件操作失败 / 取消时按原规则清理临时文件。
 
-**播放器：** `MainActivity` 持有试听状态、队列与唯一进度时间轴，通过 `PreviewPlayer` 接口使用播放器；`AndroidPreviewPlayer` 将调用一对一转发给底层 Android `MediaPlayer`。`FloatingMiniPlayerService` 只负责跨应用窗口和命令转发，`MediaPlaybackService` 负责 `MediaSessionCompat`、系统媒体卡片与兼容媒体键。通知栏、锁屏与悬浮窗通过同一命令桥控制 Activity 内的播放器，不各自维护第二套时间轴。
+**播放器（Phase 2 重构分支）：** 用户操作仍由原 Provider / Repository 路径搜索、匹配候选和解析试听 URL；解析成功后将 URI、逐请求 headers 和非敏感曲目元数据提交给 `MusicMetaPlaybackService`。服务独占一个 ExoPlayer / MediaSession；`PlayerConnection` 通过 MediaController 向 UI 和悬浮窗提供同一播放快照与时间轴。通知 / 锁屏 / 蓝牙 / 应用按钮都控制同一 Session；随机候选继续遵循 `PlaybackQueuePolicy`，手动 queued-next 优先级保留。悬浮窗仍是独立三窗口 UI，不拥有 Player 或独立播放时钟。
 
 ### 当前依赖
 
 - Android Gradle Plugin 8.7.3、Kotlin 2.0.21、JDK 17、Gradle 8.9。
-- Jetpack Compose、Material 3、AndroidX Activity / Core / Lifecycle / DocumentFile。
+- Jetpack Compose、Material 3、AndroidX Activity / Core / Lifecycle / DocumentFile，以及 Media3 1.9.4（common / exoplayer / session / datasource-okhttp）。
 - Kotlin Coroutines、OkHttp 4.12.0、Coil 2.7.0、jaudiotagger 3.0.1。
 - JUnit 4 与 Kotlin Coroutines Test；JVM 测试覆盖 Repository 参数转发、ViewModel 状态 / 取消 / 事件、下载策略、音源配置与签名、歌词、悬浮窗布局、本地排序和播放队列。当前没有覆盖真实 `MediaPlayer` 输出、SAF / MediaStore 端到端下载的 Android instrumentation / 真机测试。
 
-项目目前没有集成 Room、DI 框架或 Media3 / ExoPlayer；系统媒体控制使用 AndroidX `MediaSessionCompat` 与 `MediaStyle`。虽然 `MainActivity` 已不直接依赖 Android `MediaPlayer` 类型，但试听播放器对象、队列、播放状态和进度时间轴仍由 Activity / Compose 管理；不能把这一接口隔离描述成已迁移到 Media3 的独立后台播放架构。
+项目目前没有集成 Room 或 DI 框架。Phase 2 重构分支使用 Media3 1.9.4 的 MediaSessionService / ExoPlayer / MediaController；服务是唯一 Player 与播放时间轴所有者，应用 UI 和三窗口悬浮层只消费 Controller 快照并发送控制指令。旧 MediaPlayer / MediaSessionCompat 文件及依赖已移除。PR #66–#70 尚未合并，因此当前 main v1.72 与 Phase 1A 备份分支的 v1.73 正式 Release 均不包含尚未合并的 Phase 2 Media3 改动；本 README 的 Media3 描述对应 Phase 2 待审重构分支。
 
 ## 数据源与使用边界
 
@@ -370,7 +400,7 @@ CI 会另外执行 APK 对齐、签名、签名证书验证和包名检查。构
 
 - 当前 main 源码版本名：`1.72`
 - 当前 main 源码版本号：`versionCode = 76`
-- 当前已确认正式 Release：`v1.72`；版本元数据以 `app/build.gradle.kts` 为准，发行资产以对应 GitHub Release 为准。
+- 当前 main 源码：`1.72`；最新正式 Release：`v1.73`（来源为 `backup/phase-1a-final` 备份分支）。版本元数据以 `app/build.gradle.kts` 为准，发行资产以对应 GitHub Release 为准。
 - Gradle 版本元数据位于 `app/build.gradle.kts`；用户可见变更记录位于 `RELEASE_NOTES.md`。
 
 GitHub Actions 工作流会设置 JDK 17 和 Gradle 8.9，检查资源后运行 JVM 单元测试、构建 Release、对 APK 执行 zipalign / 签名 / 校验，再上传 APK 并创建 Release。常规 `main` push 会创建预览发布；提交信息以 `release:` 开头时走正式发布逻辑。已有同名 Release 默认不会覆盖，只有明确的 `release: refresh v...` 提交才允许刷新现有版本。
@@ -394,10 +424,10 @@ GitHub Actions 工作流会设置 JDK 17 和 Gradle 8.9，检查资源后运行 
 
 ## 当前限制
 
-- 播放器底层仍是 Activity 驱动的 Android `MediaPlayer`；`PreviewPlayer` 只是 API 隔离，不转移队列、进度时间轴或生命周期。已实现 `MediaSessionCompat` 系统媒体卡片与兼容媒体键控制，但尚未迁移到 Media3 / ExoPlayer，也没有独立于 Activity 的持久播放队列。进程被系统终止或 Activity 状态丢失时，不保证后台连续播放。
+- Phase 2 重构分支已经将播放器底座迁移到单一 Media3 ExoPlayer / MediaSessionService，UI 与悬浮窗通过 MediaController 连接；但 PR #66–#70 尚未合并到 main / 发布，当前 main v1.72 与 Phase 1A 备份 Release v1.73 均仍是旧播放器架构。当前尚未完成真实 Android 设备回归，尤其是长时间熄屏播放、蓝牙 / 锁屏、FLAC 解码、SAF、进程重建与悬浮窗手势，不能只凭 CI 声称全部验收。
 - 自动化测试仍不能替代真实设备验收；第三方网络接口变化、音源匹配、真实下载与设备厂商差异需要额外验证。
 - 悬浮窗需要系统权限；系统回收进程或用户撤销权限后，不保证跨应用显示和播放持续。
-- 歌单、本地曲库、音源搜索和下载已有 Repository / ViewModel / Coordinator 边界；Activity 仍保留 Compose 页面状态、权限 / SAF 和播放器队列 / 进度。播放器服务化与更大范围 UI 导航拆分属于后续阶段，不是 Phase 1A 已完成事项。
+- 歌单、本地曲库、音源搜索和下载继续由既有 Repository / ViewModel / Coordinator 负责。Phase 2 重构分支中，Activity / Compose 不持有 Player；Service 持有播放队列、播放状态和时间轴，UI 只通过 Controller 连接。下载与 SAF 目录授权仍保持既有业务边界。
 
 ## 许可与第三方服务
 

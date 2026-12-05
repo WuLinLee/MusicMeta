@@ -117,4 +117,89 @@ class PlaybackQueuePolicyTest {
         )
     }
 
+
+    @Test
+    fun sourceSearchPreviewKeepsThePlaylistAlreadyBoundToTheSameTrack() {
+        assertEquals(
+            99L,
+            resolvePreviewPlaylistId(
+                requestedTrackId = 7L,
+                historyTrackId = null,
+                historyPlaylistId = null,
+                currentTrackId = 7L,
+                currentPlaylistId = 99L,
+                selectedTrackId = null,
+                visiblePlaylistId = null,
+            ),
+        )
+    }
+
+    @Test
+    fun newlySelectedPlaylistTrackUsesItsVisiblePlaylistNotThePreviousTrackContext() {
+        assertEquals(
+            99L,
+            resolvePreviewPlaylistId(
+                requestedTrackId = 8L,
+                historyTrackId = null,
+                historyPlaylistId = null,
+                currentTrackId = 7L,
+                currentPlaylistId = 41L,
+                selectedTrackId = 8L,
+                visiblePlaylistId = 99L,
+            ),
+        )
+    }
+
+    @Test
+    fun restoredPlaybackHistoryTakesPriorityOverTheVisiblePlaylist() {
+        assertEquals(
+            41L,
+            resolvePreviewPlaylistId(
+                requestedTrackId = 7L,
+                historyTrackId = 7L,
+                historyPlaylistId = 41L,
+                currentTrackId = 7L,
+                currentPlaylistId = 99L,
+                selectedTrackId = 7L,
+                visiblePlaylistId = 99L,
+            ),
+        )
+    }
+
+    @Test
+    fun sourceSearchTrackWithoutPlaylistContextDoesNotInventPlaylistIdentity() {
+        assertEquals(
+            null,
+            resolvePreviewPlaylistId(
+                requestedTrackId = 70L,
+                historyTrackId = null,
+                historyPlaylistId = null,
+                currentTrackId = 10L,
+                currentPlaylistId = 41L,
+                selectedTrackId = null,
+                visiblePlaylistId = null,
+            ),
+        )
+    }
+
+    @Test
+    fun playedPositionHistoryIsStackBasedAndPreservesRepeatedPlays() {
+        val first = rememberPlayedQueuePosition(emptyList(), 0)
+        val second = rememberPlayedQueuePosition(first, 2)
+        val third = rememberPlayedQueuePosition(second, 0)
+        assertEquals(listOf(0, 2, 0), third)
+
+        val (latest, remaining) = popPlayedQueuePosition(third)
+        assertEquals(0, latest)
+        assertEquals(listOf(0, 2), remaining)
+    }
+
+    @Test
+    fun playedPositionHistoryIsBounded() {
+        val history = (0..70).fold(emptyList<Int>()) { current, position ->
+            rememberPlayedQueuePosition(current, position, maxEntries = 4)
+        }
+        assertEquals(listOf(67, 68, 69, 70), history)
+    }
+
 }

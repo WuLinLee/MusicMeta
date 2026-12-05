@@ -1,10 +1,113 @@
+# GitHub 分支快照与阶段追加记录（历史快照：2026-12-03；追加核对：2026-12-04）
+
+## 2026-12-04 — Phase 3 / Phase 4 当前 PR 堆叠快照
+
+> 本节是 2026-12-04 的增量快照，不覆盖下方旧分支分类历史，也不声称旧分支总数仍是当前值。PR 状态根据本次 GitHub 查询记录；所有下列阶段 PR 均为 Open / 未合并。
+
+### Phase 3 Provider 架构
+
+| PR | 分支 | 精确 HEAD | CI |
+|---:|---|---|---|
+| #71 | `refactor/phase-3-provider-contract` | `b9cfc66730c6d29ec874cd52d6dcc43b25af3bdb` | [Run #1027 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47264973733) |
+| #72 | `refactor/phase-3-builtin-adapters` | `99f027c72fcc09ef37f3bb0dc56a6b668f6d94d5` | [Run #1030 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47278343455) |
+| #73 | `refactor/phase-3-declarative-rules` | `474ca4f62887e5a7c0c1567df540bbf92f586727` | [Run #1037 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47279294137) |
+| #74 | `docs/phase-3-closeout` | `f1b0f81449ee132de50e466ecb9d9ab8215f97d5` | [Run #1041 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47281214893) |
+
+### Phase 4 后台下载任务
+
+依赖链：PR #75 以 Phase 3 收尾分支的精确提交 `f1b0f81449ee132de50e466ecb9d9ab8215f97d5` 为基线；#76 堆叠在 #75；#77 堆叠在 #76；#78 堆叠在 #77 的精确成功 HEAD。已用 compare commits 核实 #78 相对 #77 正好有 2 个后续提交，未改写 #77 基线。
+
+| PR | 分支 | 代码验收 HEAD | Base | CI |
+|---:|---|---|---|---|
+| #75 | `refactor/phase-4-download-architecture` | `2ddcafb0db96826044f3499af37634009ae32f98` | `docs/phase-3-closeout` | [Run #1044 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47305608798) |
+| #76 | `refactor/phase-4-background-worker` | `3951149782ba4a424cabb398d24f862280aa2b24` | #75 | [Run #1047 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47317763843) |
+| #77 | `refactor/phase-4-download-ui` | `70b979e6f916b80c6fe54da33c024822541d4725` | #76 | [Run #1063 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47321123946) |
+| #78 | `refactor/phase-4-download-hardening` | `8ad481ec1614c81712920c172a3d0b756dace544` | #77 | [Run #1067 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47323176351) |
+
+- PR #75–#78 均保持 Open / 未合并；没有移动 `main`、合并 PR、关闭 PR 或删除任何分支。
+- `main` 仍是 1.72 / `versionCode = 76`；Phase 3 / Phase 4 变更尚未集成到 main。当前仓库 v1.73 Release 仍来自 Phase 1A 备份分支，不代表这些堆叠改动已发布。
+- PR #78 Run #1067 的 Debug 工件：[MusicMeta-v1.72-debug](https://github.com/WuLinLee/MusicMeta/actions/runs/47323176351/artifacts/15834672016)，14,066,211 bytes；Release-build 工件为 CI 构建产物而非正式 Release。两者显示未过期，保留至 2027-01-03 UTC。
+- Phase 4 的 JVM / Actions 验收通过，但进程死亡、重启恢复、MediaStore / SAF、通知权限、Android 14 / 15 后台限制和厂商 ROM 测试仍未完成；见 `docs/refactor/phase-4-device-regression-checklist.md`。
+
+---
+
+## 2026-12-04 — Phase 2 PR stack 当前状态追加
+
+> 以下为 2026-12-04 对 PR #66–#70 及 Phase 2 收尾分支的再次核对记录。下方 2026-12-03 的 71 分支 / PR #47–#65 数据保留作历史快照，不把旧分支数量当作当前计数。此追加表只列本次核对过的 Phase 2 分支，不声称覆盖仓库所有远程分支。
+
+| PR | 分支 | 精确 HEAD | Base | GitHub 状态 |
+|---:|---|---|---|---|
+| #66 | `refactor/phase-2-media3-foundation` | `b6296819a84d1f32ecffbc1110cfe76000b72382` | `docs/phase-1c-closeout` | Open / 未合并 |
+| #67 | `refactor/phase-2-playback-service` | `d2e187fb39e1b290390fd5852de09d5f59f7bbfe` | #66 | Open / 未合并 |
+| #68 | `refactor/phase-2-media-controller-connection` | `7174fe950a413265c44203f25be693548a9ad371` | #67 | Open / 未合并 |
+| #69 | `refactor/phase-2-floating-overlay-bridge` | `415c72c17a8a1a7bfe43b8d9d5a45dcbc1ab2ba4` | #68 | Open / 未合并 |
+| #70 | `docs/phase-2-closeout` | 见 [PR #70 当前 HEAD](https://github.com/WuLinLee/MusicMeta/pull/70) | #69 | Open / 未合并 |
+
+### Phase 2 CI 记录
+
+- PR #68：精确 HEAD `7174fe950a413265c44203f25be693548a9ad371`，PR Actions Run [#998 / 47168800428](https://github.com/WuLinLee/MusicMeta/actions/runs/47168800428) — Success。
+- PR #69：精确 HEAD `415c72c17a8a1a7bfe43b8d9d5a45dcbc1ab2ba4`，PR Actions Run [#1012 / 47170313697](https://github.com/WuLinLee/MusicMeta/actions/runs/47170313697) — Success。
+- PR #66 / #67：其精确 HEAD 的 CI 已在各自 PR 记录中核实为 Success；Phase 2 的所有 PR 仍保持 Open / 未合并。
+- Phase 2 真机回归尚未执行；清单位于 `docs/refactor/phase-2-device-regression-checklist.md`。CI Success 不能视为设备验收。
+
+---
+
+
+
+> 数据来源：本次直接读取 GitHub 的 `branches?per_page=100` 和 PR #47–#64。以下状态是本次读取时的快照，不代表日后仍会保持不变。旧的阶段性快照保留在本文后续部分作为历史记录。
+
+- **仓库分支总数：71**（包含 `main`）；非 main 分支：70。
+- **PR #47–#65：19 个全部 Open、全部未合并**。Phase 1B / 1C 堆叠依赖链仍完整。
+- **Phase 1C 当前四条功能分支：**
+  - #61 `refactor/phase-1c-shared-app-state` — HEAD `b44d8fdbeb70549bc6621b181ebc6d2d908c950b` — Open / unmerged
+  - #62 `refactor/phase-1c-three-tab-navigation` — HEAD `3513d9170b548002554c382a7ccc294581a1b5b7` — Open / unmerged
+  - #63 `refactor/phase-1c-mini-player-and-sheet` — HEAD `e3e7cde91e82ff850144fd853c6e104ee3a6b07f` — Open / unmerged
+  - #64 `refactor/phase-1c-batch-operations` — HEAD `68fdb522ab5f2c43e234906d94fdb52836b75b7d` — Open / unmerged
+
+## 当前开放 PR 与分支映射
+
+| PR | 分支 | Base | 状态 |
+|---:|---|---|---|
+| #47 | `fix/music-source-search-resilience` | `main` | Open / 未合并 |
+| #48 | `refactor/phase-1b-theme-foundation` | #47 分支 | Open / 未合并 |
+| #49 | `refactor/phase-1b-navigation-skeleton` | #48 分支 | Open / 未合并 |
+| #50 | `refactor/phase-1b-local-content-boundary` | #49 分支 | Open / 未合并 |
+| #51 | `refactor/phase-1b-playlist-header-boundary` | #50 分支 | Open / 未合并 |
+| #52 | `refactor/phase-1b-playlist-track-row` | #51 分支 | Open / 未合并 |
+| #53 | `refactor/phase-1b-playlist-list-content` | #52 分支 | Open / 未合并 |
+| #54 | `refactor/phase-1b-inline-source-results` | #53 分支 | Open / 未合并 |
+| #55 | `refactor/phase-1b-input-section` | #54 分支 | Open / 未合并 |
+| #56 | `refactor/phase-1b-scaffold-dialogs` | #55 分支 | Open / 未合并 |
+| #57 | `refactor/phase-1b-state-ownership` | #56 分支 | Open / 未合并 |
+| #58 | `refactor/phase-1b-main-destination` | #57 分支 | Open / 未合并 |
+| #59 | `refactor/phase-1b-closeout` | #58 分支 | Open / 未合并 |
+| #60 | `fix/debug-coexist-phase1b` | #59 分支 | Open / 未合并 |
+| #61 | `refactor/phase-1c-shared-app-state` | #60 分支 | Open / 未合并 |
+| #62 | `refactor/phase-1c-three-tab-navigation` | #61 分支 | Open / 未合并 |
+| #63 | `refactor/phase-1c-mini-player-and-sheet` | #62 分支 | Open / 未合并 |
+| #64 | `refactor/phase-1c-batch-operations` | #63 分支 | Open / 未合并 |
+| #65 | `docs/phase-1c-closeout` | #64 分支 | Open / 未合并 |
+
+## Phase 1C 新增分支（与历史非 PR 分支区分）
+
+本次新建的四个 Phase 1C 功能分支各自对应独立 PR，依次堆叠，不覆盖前序分支：
+
+- `refactor/phase-1c-shared-app-state` → PR #61
+- `refactor/phase-1c-three-tab-navigation` → PR #62
+- `refactor/phase-1c-mini-player-and-sheet` → PR #63
+- `refactor/phase-1c-batch-operations` → PR #64
+
+历史分支和历史快照仍保留在下文；这里没有删除、重命名或改写它们。文档收尾分支 `docs/phase-1c-closeout` 对应 PR #65。任何分支的清理都需要单独审计与授权。
+
+---
+
 # 分支分类与维护清单
 
-> **快照日期：** 2026-12-01  
-> **快照基准：** `main` — `85668ef63d477443b3eaee5308fe1341261de72f`（PR #44 合并后；PR #43 / #44 均仅更新文档，应用代码基准仍为 `ac9eb6d`）  
-> **快照分支数：** 48 个分支引用，包含 `main`；其中 47 个非 main 分支。  
-> **当前分类：** 42 个与已合并 PR head 对齐的历史分支、0 个开放 PR 分支、1 个已关闭但未合并的 PR 分支、4 个旧实验分支。PR #11（GD Studio 签名提案）已复核并关闭；PR #41–#44 均已合并。  
-> **快照时点：** 以 PR #11 关闭后、创建后续跟进分支之前的远程引用为准；48 个引用不包含随后创建的 `docs/close-outdated-pr11-proposal`（PR #45）和 `test/gdstudio-host-specific-signature`（PR #46）。  
+> **快照日期：** 2026-12-03  
+> **快照基准：** `main` — `4140fea6c3bd48ee277e7597713d7b74131789f6`（PR #46 合并后；PR #47 是 Phase 1A 修复，PR #48 / #49 / #50 / #51 / #52 / #53 / #54 / #55 / #56 / #57 / #58 依次堆叠推进 Phase 1B）  
+> **快照分支数：** 65 个分支引用，包含 `main`；其中 64 个非 main 分支。  
+> **当前分类：** 44 个与已合并 PR head 对齐的历史分支、13 个开放 PR 分支（PR #47 / #48 / #49 / #50 / #51 / #52 / #53 / #54 / #55 / #56 / #57 / #58 / #59）、1 个已关闭但未合并的 PR 分支（PR #11）、4 个无 PR 的旧实验分支、2 个 Phase 1A 源码 / 发布快照。另有 `main`。  
+> **快照时点：** 以 2026-12-03 查询到的 GitHub 远程分支和 PR 状态为准；包含 PR #45 / #46 历史分支、PR #47 / #48 / #49 / #50 / #51 / #52 / #53 / #54 / #55 / #56 / #57 / #58 / #59 活动分支，以及两个 Phase 1A 备份快照。
 > 本文件是时间点快照，不会自动随 GitHub 分支变化；新增、合并、关闭或清理分支后应更新它。
 
 ## 先记住这几条
@@ -40,7 +143,7 @@
 
 ## 当前分支总览
 
-### A. 已合并 PR 的历史分支（42 个当前 head）
+### A. 已合并 PR 的历史分支（44 个当前 head）
 
 这些分支的对应 PR 已合并。代码应以 main 为准，分支只供追溯 PR 原始实现和审核记录。
 
@@ -94,6 +197,8 @@
 | `docs/refresh-branch-inventory` | #36 | PR #35 合并后刷新分支快照；当前分支 head 就是 PR #36 已合并的原始 head `6d06097563b318bec7756136df27f2879b85e611`，对应 squash merge commit `7c75826687602d81b01ab738da37bd69ab049e2b` |
 | `docs/phase-1a-acceptance-and-branch-refresh` | #43 | README 架构源码地图、Phase 1A 状态和 PR #41 / #42 后的分支快照；squash merge commit `159464d8b946e4987c08258deaaba319ed1d033e` |
 | `docs/post-pr43-branch-snapshot` | #44 | 清理三个已确认过期 / 重复分支，更新 PR #43 合并后的分支清单；squash merge commit `85668ef63d477443b3eaee5308fe1341261de72f` |
+| `docs/close-outdated-pr11-proposal` | #45 | 记录 PR #11 审查结论并说明不合并原因 |
+| `test/gdstudio-host-specific-signature` | #46 | 为 GD Studio 镜像 host 特定签名增加回归测试 |
 
 #### Phase 1A ViewModel / Coordinator / 播放器边界
 
@@ -123,6 +228,34 @@
 | `refactor/phase-1a-playlist-repository` | 早期歌单 Repository 替代实现；相对当前 main 已分叉（11 个独有提交、30 个 main 侧提交未包含），涉及 MainActivity、PlaylistRepository、Provider 和文档 | 与 #13 已合入实现不是同一个 PR 分支。先审查独有差异，不应因名字相似就删除或合并 |
 | `refactor/phase-1a-preview-player-boundary` | 旧播放器隔离分支，未创建 PR；相对 main 已分叉（4 个独有提交、2 个 main 侧提交未包含），还携带旧版 PR #41 下载代码差异。正确播放器接口已从该分支重新提取到 PR #42 并合并 | 保留作审计记录；严禁整支合并，实际有效播放器改动以 PR #42 为准 |
 
+
+### D. 当前活动分支与 Phase 1A 快照（11 个）
+
+| 分支 | PR / 标记 | 当前用途 | 处理 |
+|---|---|---|---|
+| `main` | 集成分支，head `4140fea6` | 当前主线；PR #47 尚未合入 | 保留 |
+| `fix/music-source-search-resilience` | PR #47 开放；当前 head `4e9ba39e` | Phase 1A 最后修复；head 后续只增加了分支 CI 触发配置 | 保持开放，不合并、不关闭，待单独验收 |
+| `refactor/phase-1b-theme-foundation` | PR #48 开放；当前 head `5d2e925` | Material 3 主题基础已完成并通过 PR CI | 保留；PR #48 以 PR #47 为 base |
+| `backup/phase-1a-source-f85621e` | 源码快照 | 精确指向 1.72-debug 构建提交 `f85621e`；完整 Git tree SHA 与构建提交一致 | 只读保留，不在其上继续开发 |
+| `backup/phase-1a-final` | Release `v1.73` | 独立正式发布快照，head `34efc5bb`，tag `v1.73` 指向同一提交 | 只读保留，不在其上继续开发 |
+| `refactor/phase-1b-navigation-skeleton` | PR #49 开放；当前 head `c2f0961` | Navigation Compose 单路由骨架；完整旧界面仍是唯一 destination | 保留；PR #49 以 PR #48 为 base |
+| `refactor/phase-1b-local-content-boundary` | PR #50 开放；实现提交 `3d8b010` | 将本地曲库 LazyList 内容抽离为独立 UI 文件；状态仍由 MusicMetaApp 持有 | 保留；PR #50 以 PR #49 为 base |
+| `refactor/phase-1b-playlist-header-boundary` | PR #51 开放；实现提交 `951fe31` | 抽离歌单摘要卡片 UI；歌单状态仍由 MusicMetaApp 持有 | 保留；PR #51 以 PR #50 为 base |
+| `refactor/phase-1b-playlist-track-row` | PR #52 开放；实现提交 `40c4ad7` | 抽离歌单曲目行 UI；筛选、分页、选中状态和行为回调仍由 MusicMetaApp 持有 | 保留；PR #52 以 PR #51 为 base |
+| `refactor/phase-1b-playlist-list-content` | PR #53 开放；base 为 PR #52 精确 HEAD `4a52dca` | 提取歌单 LazyList 列表内容；分页推导、筛选、选中状态和内联音源面板仍由 MusicMetaApp 持有 | 保留；PR #53 以 PR #52 为 base |
+| `refactor/phase-1b-inline-source-results` | PR #54 开放；base 为 PR #53 当前 HEAD `8c21f3b` | 提取内联搜源候选面板和空歌单卡片；搜索 / 下载业务状态仍由 MusicMetaApp 持有 | 保留；PR #54 以 PR #53 为 base |
+| `refactor/phase-1b-input-section` | PR #55 开放；base 为 PR #54 精确 HEAD `02e317b` | 提取顶部介绍区和四模式输入区；输入状态、模式切换、偏好持久化、搜歌与同步逻辑仍由 MusicMetaApp 持有 | 保留；PR #55 以 PR #54 为 base |
+| `refactor/phase-1b-scaffold-dialogs` | PR #56 开放；base 为 PR #55 当前 HEAD `f8ae6f5` | 提取 Scaffold 顶栏、分页底栏及四个弹窗；状态、偏好写入、SAF、Cookie 轮询和执行回调仍由 MusicMetaApp 持有 | 保留；PR #56 以 PR #55 为 base |
+| `refactor/phase-1b-state-ownership` | PR #57 开放；base 为 PR #56 最终文档 HEAD `2c0e753` | 文档审计 ViewModel / Compose / Preferences / SAF / player / error 状态所有权与配置变化、进程死亡、返回恢复边界；不改运行行为 | 保留；PR #57 以 PR #56 为 base |
+| `refactor/phase-1b-main-destination` | PR #58 开放；base 为 PR #57 状态审计 HEAD `d9c7a87` | 将当前唯一真实 Navigation Compose `main` destination 显式抽到 `MainScreenDestination.kt`；Activity 继续注入原有 ViewModel 与播放器工厂 | 保留；PR #58 以 PR #57 为 base |
+| `refactor/phase-1b-closeout` | PR #59 开放；base 为 PR #58 当前 HEAD `f517d9a` | Phase 1B 结构性成果清单、自动化 CI 证据、真机回归矩阵与合并门槛；不合并 PR、不发布 Release | 保留；PR #59 以 PR #58 为 base |
+
+### E. 已合并历史分支的清理建议
+
+当前 44 个已合并 PR head 分支均有对应 PR 审计记录；删除远程分支不会删除 PR、review 或 diff。它们是后续清理候选，不应重新合并。四个无 PR 的旧实验、PR #11 审计分支、两个 Phase 1A 备份和当前活动分支不属于这批清理对象。
+
+本次检查使用的 GitHub API 连接未提供删除远程 branch ref 的操作，因此这里只更新清单和分类，不声称已删除任何分支。可在 GitHub Branches 页面逐一删除这 44 个已合并 head，或开启仓库的自动删除已合并 PR 分支设置。
+
 ## 本轮已清理的分支引用（3 个）
 
 | 已删除分支 | 删除前核验结果 | 保留的审计入口 |
@@ -137,7 +270,7 @@
 
 1. **保留并审查剩余 4 个独有实验：** `fix/v1.31-restore-floating-ui`、`preview/system-lyrics-description`、`refactor/phase-1a-playlist-repository`、`refactor/phase-1a-preview-player-boundary`。不整支合入；只有确认其中某项行为仍需要时，才逐文件审查并提取最小改动。
 2. **PR #11 已关闭、未合并：** 其签名 / 请求方案已核验为不符合上游实现；保留远程分支与 PR 审计记录，不要合并或 cherry-pick。
-3. **对已合并 PR 的 42 个当前 head 分支：** 可在启用自动删除或完成确认后逐步清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
+3. **对已合并 PR 的 44 个当前 head 分支：** 可在启用自动删除或完成确认后逐步清理；PR 仍保留每次审核的记录。不要把这些分支重新合并。
 4. **以后每次合并：** 核对 PR 合并状态和 main CI 后删除普通工作分支；只有明确需要维护的长期分支才保留，并在本清单说明原因。
 
 **本轮已删除上述 3 个过期 / 重复分支；PR #11 已关闭但未合并，其分支仍保留作审计；其余 4 个旧实验分支仍按各自差异保留，未做整支合并。**

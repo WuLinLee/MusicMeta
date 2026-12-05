@@ -33,6 +33,7 @@ data class FlacSiteSong(
     val coverId: String = "",
     val lyricId: String = id,
     val urlId: String = id,
+    val durationMs: Long = 0L,
 )
 
 internal fun gdStudioUrlLookupId(song: FlacSiteSong): String =
@@ -53,6 +54,105 @@ internal fun flacSiteSongId(song: JSONObject): String =
 
 internal fun flacSiteSongId(song: Map<String, String?>): String =
     song["id"].orEmpty().ifBlank { song["rid"].orEmpty() }.ifBlank { song["songid"].orEmpty() }
+
+/** Check for the two browser session cookies; sl_jwt_sign may legitimately be empty. */
+internal fun hasRequiredFlacSiteCookies(cookieHeader: String?): Boolean {
+    val cookies = linkedMapOf<String, String>()
+    cookieHeader.orEmpty().split(';').forEach { part ->
+        val separator = part.indexOf('=')
+        if (separator <= 0) return@forEach
+        val name = part.substring(0, separator).trim()
+        val value = part.substring(separator + 1).trim()
+        if (name.isNotBlank()) cookies[name] = value
+    }
+    return !cookies["sl-session"].isNullOrBlank() &&
+        !cookies["sl_jwt_session"].isNullOrBlank()
+}
+
+/** Safe diagnostic only: never expose Cookie values in an error report. */
+internal fun flacSiteSessionCookieState(cookieHeader: String?): String = when {
+    cookieHeader.isNullOrBlank() -> "未提供"
+    hasRequiredFlacSiteCookies(cookieHeader) -> "完整"
+    else -> "不完整"
+}
+
+/** True when the API body is an HTML document rather than JSON. */
+internal fun isFlacSiteHtmlDocument(body: String): Boolean {
+    val trimmed = body.trimStart().removePrefix("\uFEFF").trimStart()
+    return trimmed.startsWith("<!doctype html", ignoreCase = true) ||
+        trimmed.startsWith("<html", ignoreCase = true)
+}
+
+/** True only for HTML responses carrying recognizable SafeLine / challenge markers. */
+internal fun isFlacSiteHtmlResponse(body: String): Boolean {
+    if (!isFlacSiteHtmlDocument(body)) return false
+    val sample = body.take(64 * 1024).lowercase()
+    return listOf("safeline", "sl-challenge", "sl_challenge", "captcha", "人机验证", "访问验证")
+        .any { marker -> sample.contains(marker) }
+}
+
+internal fun formatFlacSiteHtmlResponseError(body: String): String =
+    if (isFlacSiteHtmlResponse(body)) {
+        "下载站返回了 SafeLine 访问验证页面（HTTP 200 HTML），并非搜索结果。可打开下载站页面，让 WebView 自动获取会话后重试。"
+    } else {
+        "下载站接口返回 HTML 而不是 JSON；未检测到访问拦截标记，可能是接口重定向到首页或站点异常。"
+    }
+
+/** Open the site session page only for explicit challenges or an HTTP auth rejection. */
+internal fun shouldOpenFlacSessionPage(errorMessage: String): Boolean =
+    errorMessage.contains("HTTP 468", ignoreCase = true) ||
+        errorMessage.contains("HTTP 401", ignoreCase = true) ||
+        errorMessage.contains("HTTP 403", ignoreCase = true) ||
+        errorMessage.contains("SafeLine", ignoreCase = true) ||
+        errorMessage.contains("challenge", ignoreCase = true)
+
+internal fun flacSiteCookieHeaderForRequest(cookieHeader: String?): String? =
+    cookieHeader?.takeIf { it.isNotBlank() }
+
+/** Merge Set-Cookie response pairs into the WebView Cookie header without copying attributes. */
+internal fun mergeFlacSiteCookieHeader(
+    existingCookie: String?,
+    setCookieHeaders: List<String>,
+): String? {
+    val cookies = linkedMapOf<String, String>()
+    existingCookie.orEmpty().split(';').forEach { part ->
+        val separator = part.indexOf('=')
+        if (separator <= 0) return@forEach
+        val name = part.substring(0, separator).trim()
+        val value = part.substring(separator + 1).trim()
+        // An empty cookie value is still a cookie (for example, sl_jwt_sign=).
+        if (name.isNotBlank()) cookies[name] = value
+    }
+    setCookieHeaders.forEach { header ->
+        val pair = header.substringBefore(';').trim()
+        val separator = pair.indexOf('=')
+        if (separator <= 0) return@forEach
+        val name = pair.substring(0, separator).trim()
+        val value = pair.substring(separator + 1).trim()
+        if (name.isBlank()) return@forEach
+        if (isExpiredFlacSetCookie(header)) cookies.remove(name) else cookies[name] = value
+    }
+    return cookies.entries.joinToString("; ") { (name, value) -> "$name=$value" }
+        .takeIf(String::isNotBlank)
+}
+
+/** Only explicit Max-Age / Expires directives remove a cookie during Set-Cookie merging. */
+private fun isExpiredFlacSetCookie(header: String): Boolean =
+    header.split(';').drop(1).any { rawAttribute ->
+        val attribute = rawAttribute.trim()
+        when {
+            attribute.startsWith("max-age=", ignoreCase = true) ->
+                attribute.substringAfter('=').trim().toLongOrNull()?.let { it <= 0L } == true
+            attribute.startsWith("expires=", ignoreCase = true) ->
+                runCatching {
+                    java.time.ZonedDateTime.parse(
+                        attribute.substringAfter('=').trim(),
+                        java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
+                    ).toInstant().isBefore(java.time.Instant.now())
+                }.getOrDefault(false)
+            else -> false
+        }
+    }
 
 /** Short-lived, bounded cache for direct URLs returned by flac.music.hi.cn. */
 internal object FlacSiteDownloadUrlCache {
@@ -81,17 +181,45 @@ internal object FlacSiteDownloadUrlCache {
             cache[key] = Entry(url, System.nanoTime() / 1_000_000L + TTL_MILLIS)
         }
     }
+
+    @Synchronized
+    fun remove(key: String) {
+        cache.remove(key)
+    }
 }
 
-internal fun formatFlacSiteApiError(code: Int, detail: String, operation: String): String? {
+private fun sanitizeFlacSiteApiDetail(detail: String): String =
+    detail
+        .replace(Regex("""(?i)https?://\S+"""), "[网址已隐藏]")
+        .replace(Regex("""(?i)\b(set-cookie|cookie)\s*[:=]\s*[^,;；\r\n]+""")) {
+            it.groupValues[1] + "=[敏感值已隐藏]"
+        }
+        .replace(Regex("""(?i)\b(authorization|token|api[_-]?key|sign|signature)\s*[:=]\s*[^\s,;；]+""")) {
+            it.groupValues[1] + "=[敏感值已隐藏]"
+        }
+        .replace(Regex("""<[^>]*>"""), " ")
+        .replace(Regex("""[\r\n\t]+"""), " ")
+        .trim()
+        .take(320)
+
+internal fun formatFlacSiteApiError(
+    code: Int,
+    detail: String,
+    operation: String,
+    diagnosticContext: String? = null,
+): String? {
     if (code == 0 || code == 200) return null
-    fun withContext(message: String): String =
-        "下载站接口业务错误（HTTP 2xx，API code=$code，操作=$operation）：$message"
+    fun withContext(message: String): String {
+        val extra = diagnosticContext?.trim()?.takeIf { it.isNotBlank() }?.let { "，$it" }.orEmpty()
+        return "下载站接口业务错误（HTTP 2xx，API code=$code，操作=$operation$extra）：$message"
+    }
+    // Preserve available server details while redacting request URLs and credentials.
+    val safeDetail = sanitizeFlacSiteApiDetail(detail)
     // Prefer the precise per-track error over the generic "-1" wrapper. Otherwise users are
     // incorrectly sent to the verification WebView for songs the endpoint simply cannot resolve.
     if (code == -1 && (
-            detail.contains("Song not found", ignoreCase = true) ||
-                detail.contains("invalid response", ignoreCase = true)
+            safeDetail.contains("Song not found", ignoreCase = true) ||
+                safeDetail.contains("invalid response", ignoreCase = true)
         )
     ) {
         return withContext(if (operation.contains("下载地址")) {
@@ -100,13 +228,16 @@ internal fun formatFlacSiteApiError(code: Int, detail: String, operation: String
             "下载站暂时无法处理这次$operation；该平台或候选可能暂不可用，请稍后重试。"
         })
     }
-    if (code == 468 || detail.contains("验证") || detail.contains("challenge", ignoreCase = true)) {
+    if (code == 468 || safeDetail.contains("验证") || safeDetail.contains("challenge", ignoreCase = true)) {
         return withContext("下载站要求网页访问验证。请先在下方网站页面完成验证，再重新搜索。")
     }
-    if (code == -1 && detail.contains("接口请求失败")) {
-        return withContext("下载站接口暂时无法处理请求（-1）。请重新搜索并重试；如果网站页面明确显示验证要求，再打开网页完成验证。")
+    if (code == -1 && safeDetail.contains("接口请求失败")) {
+        val serverDetail = safeDetail.ifBlank { "接口请求失败" }
+        return withContext(
+            "$serverDetail。服务器没有提供明确的拦截原因；可能是下载站接口或所选音源暂时不可用，请稍后重试。",
+        )
     }
-    val message = detail.ifBlank { "请稍后重试" }
+    val message = safeDetail.ifBlank { "请稍后重试" }
     return withContext("下载站接口返回错误 $code：$message")
 }
 
@@ -131,10 +262,15 @@ internal fun isFlacRetryableResolutionError(error: Throwable): Boolean {
 }
 
 
-internal fun gdStudioSearchKeywords(keyword: String, fallbackKeyword: String?): List<String> {
+internal fun gdStudioSearchKeywords(
+    keyword: String,
+    fallbackKeyword: String?,
+    allowSecondaryKeyword: Boolean = true,
+): List<String> {
     val primary = keyword.trim()
     val fallback = fallbackKeyword?.trim().orEmpty()
-    return listOf(primary, fallback)
+    val candidates = if (allowSecondaryKeyword) listOf(primary, fallback) else listOf(primary)
+    return candidates
         .filter { it.isNotBlank() }
         .distinctBy { value -> value.lowercase().filter { it.isLetterOrDigit() } }
 }
@@ -183,19 +319,90 @@ internal fun samePlatformCandidateMatches(
         candidateArtistKey.contains(requestedArtistKey) || requestedArtistKey.contains(candidateArtistKey)
 }
 
-class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, SelectedSourceCoverDataSource, DownloadUrlDataSource {
+internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
     private val client = OkHttpClient.Builder()
         .followRedirects(true)
         .callTimeout(25, TimeUnit.SECONDS)
         .build()
 
+    private data class HiCnCookieWarmupEntry(
+        val inputCookie: String,
+        val resultCookie: String?,
+        val expiresAtElapsedMs: Long,
+    )
+
+    @Volatile
+    private var hiCnCookieWarmupEntry: HiCnCookieWarmupEntry? = null
+
+    /**
+     * Warm up the public site when practical and reuse any browser-issued session cookies.
+     *
+     * Do not require SafeLine cookies before calling the AJAX API: other working clients
+     * send the same POST endpoints with Origin/Referer and no explicit Cookie header.
+     * The API response, not a missing-cookie guess, decides whether a challenge is present.
+     */
+    @Synchronized
+    private fun prepareHiCnCookie(cookie: String?, userAgent: String): String? {
+        val inputCookie = cookie.orEmpty()
+        val now = System.nanoTime() / 1_000_000L
+        if (inputCookie.isBlank()) {
+            hiCnCookieWarmupEntry = HiCnCookieWarmupEntry(
+                inputCookie = inputCookie,
+                resultCookie = null,
+                expiresAtElapsedMs = now + 60 * 1000L,
+            )
+            return null
+        }
+        hiCnCookieWarmupEntry?.let { cached ->
+            if (cached.inputCookie == inputCookie && now < cached.expiresAtElapsedMs) {
+                return cached.resultCookie
+            }
+        }
+
+        val request = Request.Builder()
+            .url("https://flac.music.hi.cn/")
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header("User-Agent", userAgent.ifBlank { fallbackUserAgent })
+            .header("Referer", "https://flac.music.hi.cn/")
+            .apply {
+                if (inputCookie.isNotBlank()) header("Cookie", inputCookie)
+            }
+            .get()
+            .build()
+
+        val preparedCookie = try {
+            client.newBuilder()
+                .callTimeout(10, TimeUnit.SECONDS)
+                .build()
+                .newCall(request)
+                .execute()
+                .use { response ->
+                    if (!response.isSuccessful) cookie
+                    else mergeFlacSiteCookieHeader(cookie, response.headers("Set-Cookie"))
+                }
+        } catch (error: IOException) {
+            if (error.message.orEmpty().contains("HTTP 468")) throw error
+            // Homepage warm-up is best-effort. A normal AJAX request must still be attempted
+            // even when the homepage does not issue cookies or is temporarily unavailable.
+            cookie
+        }
+
+        hiCnCookieWarmupEntry = HiCnCookieWarmupEntry(
+            inputCookie = inputCookie,
+            resultCookie = preparedCookie,
+            expiresAtElapsedMs = now + 60 * 1000L,
+        )
+        return preparedCookie
+    }
+
     private fun searchGdStudioCandidates(
         keyword: String,
         fallbackKeyword: String?,
         source: String,
+        allowSecondaryKeyword: Boolean,
     ): List<FlacSiteSong> {
         var candidates: List<FlacSiteSong> = emptyList()
-        for (searchKeyword in gdStudioSearchKeywords(keyword, fallbackKeyword)) {
+        for (searchKeyword in gdStudioSearchKeywords(keyword, fallbackKeyword, allowSecondaryKeyword)) {
             candidates = searchGdStudio(searchKeyword, source)
             if (candidates.isNotEmpty()) break
         }
@@ -211,6 +418,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         backend: String,
         fallbackKeyword: String?,
         forceRefresh: Boolean,
+        allowSecondaryKeyword: Boolean,
     ): List<FlacSiteSong> = withContext(Dispatchers.IO) {
         if (keyword.isBlank()) throw IOException("请输入要搜索的歌名或歌手。")
         val selectedBackend = MusicSourceConfig.normalizeBackend(backend)
@@ -219,23 +427,42 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         val source = MusicSourceConfig.platformForBackend(selectedBackend, platform)
         val cacheKey = "$selectedBackend:$source:${keyword.trim().lowercase()}"
         if (forceRefresh) MusicSourceSearchCache.invalidate(cacheKey)
-        else MusicSourceSearchCache.get(cacheKey)?.let { return@withContext it }
+        else MusicSourceSearchCache.get(cacheKey)?.let {
+            RecentOperationTrace.record(
+                RecentOperationTrace.start(),
+                if (selectedBackend == MusicSourceConfig.BACKEND_GD_STUDIO) "GD Studio" else "hi.cn",
+                source, "search", "缓存", "HTTP 200",
+            )
+            return@withContext it
+        }
 
         val songs = if (selectedBackend == MusicSourceConfig.BACKEND_GD_STUDIO) {
             // Respect the backend and platform selected by the user. GD Studio failures must
             // remain visible instead of silently searching hi.cn or another music catalogue.
-            searchGdStudioCandidates(keyword, fallbackKeyword, source)
+            searchGdStudioCandidates(keyword, fallbackKeyword, source, allowSecondaryKeyword)
         } else {
-            val candidates = searchFlacSite(keyword, source, cookie, userAgent)
-            if (candidates.isEmpty()) throw IOException("flac.music.hi.cn 没有搜索到歌曲。")
-            candidates
+            val traceStartedAt = RecentOperationTrace.start()
+            try {
+                val candidates = searchFlacSite(keyword, source, cookie, userAgent)
+                if (candidates.isEmpty()) throw IOException("flac.music.hi.cn 没有搜索到歌曲。")
+                RecentOperationTrace.record(traceStartedAt, "hi.cn", source, "search", "直连", "HTTP 200")
+                candidates
+            } catch (error: Exception) {
+                if (error !is CancellationException) {
+                    RecentOperationTrace.record(
+                        traceStartedAt, "hi.cn", source, "search", "直连",
+                        safeOperationFailureResult(error),
+                    )
+                }
+                throw error
+            }
         }
         if (songs.isEmpty()) throw IOException("没有搜索到歌曲。")
         MusicSourceSearchCache.put(cacheKey, songs)
         songs
     }
 
-    suspend fun resolveDownloadUrl(
+    override suspend fun resolveDownloadUrl(
         song: FlacSiteSong,
         format: String,
         bitrate: String,
@@ -256,8 +483,15 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         // one hour. Reuse them for 50 minutes to avoid repeatedly hitting getUrl for the
         // same track/quality, while leaving a safety margin before expiry.
         val cacheKey = flacSiteDownloadUrlCacheKey(song, normalizedFormat, actualBitrate)
-        FlacSiteDownloadUrlCache.get(cacheKey)?.let { return@withContext it }
-        val request = baseRequest(apiUrl("getUrl"), cookie, userAgent)
+        FlacSiteDownloadUrlCache.get(cacheKey)?.let {
+            RecentOperationTrace.record(
+                RecentOperationTrace.start(), "hi.cn", song.platform, "url", "缓存", "HTTP 200",
+            )
+            return@withContext it
+        }
+        val traceStartedAt = RecentOperationTrace.start()
+        try {
+        val request = baseRequest(apiUrl("getUrl"), prepareHiCnCookie(cookie, userAgent), userAgent)
             .post(
                 FormBody.Builder()
                     .add("platform", song.platform)
@@ -279,7 +513,11 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                 throw IOException("下载站没有返回有效的下载地址；可能需要先在网页中完成访问验证。", e)
             }
             try {
-                checkApiCode(root, "下载地址解析")
+                checkApiCode(
+                    root,
+                    "下载地址解析",
+                    "平台=${song.platform}，会话Cookie=${flacSiteSessionCookieState(cookie)}",
+                )
             } catch (error: IOException) {
                 throw IOException(
                     "hi.cn getUrl 请求诊断：platform=${song.platform}, songid=${song.id}, " +
@@ -297,7 +535,45 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
             throw IOException("下载站没有返回有效的 HTTP/HTTPS 音频地址。")
         }
         FlacSiteDownloadUrlCache.put(cacheKey, direct)
+        RecentOperationTrace.record(traceStartedAt, "hi.cn", song.platform, "url", "直连", "HTTP 200")
         direct
+        } catch (error: Exception) {
+            if (error !is CancellationException) {
+                RecentOperationTrace.record(
+                    traceStartedAt, "hi.cn", song.platform, "url", "直连",
+                    safeOperationFailureResult(error),
+                )
+            }
+            throw error
+        }
+    }
+
+    override fun invalidateDownloadUrlForSource(
+        song: FlacSiteSong,
+        format: String,
+        bitrate: String,
+    ) {
+        if (song.platform.startsWith("gd:")) {
+            val normalizedFormat = format.lowercase()
+            val actualBitrate = when (normalizedFormat) {
+                "flac" -> "999"
+                else -> bitrate.takeIf { it in setOf("128", "320") } ?: "320"
+            }
+            GdStudioApiClient.clearDownloadUrlCache(
+                source = song.platform.removePrefix("gd:").ifBlank { "netease" },
+                id = gdStudioUrlLookupId(song),
+                bitrate = actualBitrate,
+            )
+        } else {
+            val normalizedFormat = format.lowercase().let { if (it == "flac") "flac" else "mp3" }
+            val actualBitrate = when (normalizedFormat) {
+                "flac" -> "2000"
+                else -> bitrate.takeIf { it in setOf("128", "320") } ?: "320"
+            }
+            FlacSiteDownloadUrlCache.remove(
+                flacSiteDownloadUrlCacheKey(song, normalizedFormat, actualBitrate),
+            )
+        }
     }
 
     override suspend fun resolveDownloadUrlForSource(
@@ -452,7 +728,8 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                 lyricId = song.lyricId.ifBlank { song.id },
             )
         } else {
-            val request = baseRequest(apiUrl("getLyric"), cookie, userAgent)
+            val traceStartedAt = RecentOperationTrace.start()
+            val request = baseRequest(apiUrl("getLyric"), prepareHiCnCookie(cookie, userAgent), userAgent)
                 .post(
                     FormBody.Builder()
                         .add("platform", song.platform)
@@ -462,7 +739,21 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                         .build()
                 )
                 .build()
-            runCatching { executeBody(request).trim() }.getOrDefault("")
+            try {
+                executeBody(request).trim().also { body ->
+                    RecentOperationTrace.record(
+                        traceStartedAt, "hi.cn", song.platform, "lyric", "直连",
+                        safeOperationBodyResult(body),
+                    )
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                RecentOperationTrace.record(
+                    traceStartedAt, "hi.cn", song.platform, "lyric", "直连",
+                    safeOperationFailureResult(error),
+                )
+                ""
+            }
         }
         val primary = parsePreviewLyricsPayload(primaryBody)
         if (isGdStudioSong || (primary.original.isNotBlank() && primary.translated.isNotBlank())) {
@@ -535,7 +826,8 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
         userAgent: String,
     ): List<FlacSiteSong> {
         val sitePlatform = MusicSourceConfig.toFlacSitePlatform(normalizedPlatform)
-        val request = baseRequest(apiUrl("search"), cookie, userAgent)
+        val requestCookie = prepareHiCnCookie(cookie, userAgent)
+        val request = baseRequest(apiUrl("search"), requestCookie, userAgent)
             .post(
                 FormBody.Builder()
                     .add("platform", sitePlatform)
@@ -550,7 +842,11 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
             JSONArray(body)
         } else {
             val root = JSONObject(body)
-            checkApiCode(root, "搜索")
+            checkApiCode(
+                root,
+                "搜索",
+                "平台=$sitePlatform，会话Cookie=${flacSiteSessionCookieState(requestCookie)}",
+            )
             val data = root.optJSONObject("data")
             data?.optJSONArray("list")
                 ?: root.optJSONArray("list")
@@ -634,6 +930,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                 coverId = listOf(item.optString("pic_id"), item.optString("picId"), item.optString("picture_id"))
                     .firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty(),
                 lyricId = item.optString("lyric_id").ifBlank { item.optString("lyricId") }.ifBlank { id },
+                durationMs = parseFlacSongDurationMs(item),
             )
         }
         return songs
@@ -688,7 +985,7 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
             .header("Referer", "https://flac.music.hi.cn/")
             .header("X-Requested-With", "XMLHttpRequest")
             .header("User-Agent", userAgent.ifBlank { fallbackUserAgent })
-        if (!cookie.isNullOrBlank()) builder.header("Cookie", cookie)
+        flacSiteCookieHeaderForRequest(cookie)?.let { builder.header("Cookie", it) }
         return builder
     }
 
@@ -736,7 +1033,30 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
                 .firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty(),
             lyricId = song.optString("lyric_id").ifBlank { song.optString("lyricId") }.ifBlank { id },
             urlId = song.optString("url_id").ifBlank { id },
+            durationMs = parseFlacSongDurationMs(song),
         )
+    }
+
+    private fun parseFlacSongDurationMs(song: JSONObject): Long {
+        val raw = listOf("dt", "duration_ms", "duration", "length")
+            .asSequence()
+            .mapNotNull { key ->
+                song.optString(key).trim().takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            }
+            .mapNotNull { value ->
+                value.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { number ->
+                    if (number < 10_000.0) (number * 1_000.0).toLong() else number.toLong()
+                } ?: run {
+                    val parts = value.split(':').mapNotNull { it.toLongOrNull() }
+                    when (parts.size) {
+                        2 -> (parts[0] * 60L + parts[1]) * 1_000L
+                        3 -> (parts[0] * 3_600L + parts[1] * 60L + parts[2]) * 1_000L
+                        else -> null
+                    }
+                }
+            }
+            .firstOrNull()
+        return raw?.takeIf { it > 0L } ?: 0L
     }
 
     private fun normalizeCoverUrl(raw: String?): String {
@@ -753,7 +1073,11 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
     private fun normalizeMatch(value: String): String =
         value.trim().lowercase().filter { it.isLetterOrDigit() }
 
-    private fun checkApiCode(root: JSONObject, operation: String = "请求") {
+    private fun checkApiCode(
+        root: JSONObject,
+        operation: String = "请求",
+        diagnosticContext: String? = null,
+    ) {
         if (!root.has("code")) return
         val code = root.optInt("code")
         // Different deployments use different error fields. Preserve every short, non-empty
@@ -764,16 +1088,14 @@ class FlacMusicProvider : MusicSearchDataSource, SourceLyricsDataSource, Selecte
             .filter { value -> value.isNotBlank() && !value.equals("null", ignoreCase = true) }
             .distinct()
             .joinToString("；")
-        val message = formatFlacSiteApiError(code, detail, operation) ?: return
+        val message = formatFlacSiteApiError(code, detail, operation, diagnosticContext) ?: return
         throw IOException(message)
     }
 
     private fun executeJson(request: Request): String {
         val body = executeBody(request)
-        if (body.trimStart().startsWith("<!doctype html", true) ||
-            body.trimStart().startsWith("<html", true)
-        ) {
-            throw IOException("下载站返回了网页验证页面而不是 JSON。请先在下方网页中完成验证，再重试。")
+        if (isFlacSiteHtmlDocument(body)) {
+            throw IOException(formatFlacSiteHtmlResponseError(body))
         }
         return body
     }

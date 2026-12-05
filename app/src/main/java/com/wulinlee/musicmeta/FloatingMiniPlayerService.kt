@@ -97,35 +97,49 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
+internal const val FLOATING_PLAYER_CONTROLS_TOGGLE_HOLD_DURATION_MS = 300L
 internal const val FLOATING_PLAYER_CLOSE_HOLD_DURATION_MS = 5_000L
 
 /**
- * Keeps normal tap / double-tap behavior, but a continuous five-second press closes the player.
- * A canceled press (for example, after dragging) never triggers the close action.
+ * Keeps normal tap / double-tap behavior. An optional one-second hold action can be used for
+ * a secondary gesture, while a continuous five-second press closes the player.
+ * A canceled press (for example, after dragging) never triggers a pending hold action.
  */
 internal fun Modifier.tapAndHoldToClose(
     key: Any? = Unit,
     onTap: (() -> Unit)? = null,
     onDoubleTap: (() -> Unit)? = null,
+    onLongPress: (() -> Unit)? = null,
     onLongHold: () -> Unit,
 ): Modifier = pointerInput(key) {
     var closeTriggered = false
     detectTapGestures(
         onPress = {
             closeTriggered = false
+            var longPressTriggered = false
             coroutineScope {
-                // Suppress tap actions for a deliberate hold, even when it ends before five seconds.
+                // Suppress tap actions as soon as the platform's long-press threshold is crossed.
                 val suppressTapJob = launch {
                     delay(android.view.ViewConfiguration.getLongPressTimeout().toLong())
                     closeTriggered = true
                 }
+                val longPressJob = onLongPress?.let { action ->
+                    launch {
+                        delay(FLOATING_PLAYER_CONTROLS_TOGGLE_HOLD_DURATION_MS)
+                        longPressTriggered = true
+                        action()
+                    }
+                }
                 val releasedBeforeTimeout = withTimeoutOrNull(FLOATING_PLAYER_CLOSE_HOLD_DURATION_MS) {
                     tryAwaitRelease()
                 }
+                longPressJob?.cancelAndJoin()
                 suppressTapJob.cancelAndJoin()
                 if (releasedBeforeTimeout == null) {
                     closeTriggered = true
                     onLongHold()
+                } else if (longPressTriggered) {
+                    closeTriggered = true
                 }
             }
         },
@@ -392,6 +406,7 @@ class FloatingMiniPlayerService : LifecycleService() {
         const val EXTRA_TRANSLATED_LYRICS = "translated_lyrics"
         const val EXTRA_DURATION_MS = "duration_ms"
         const val EXTRA_POSITION_MS = "position_ms"
+        const val EXTRA_MEDIA_ID = "media_id"
         const val EXTRA_IS_PLAYING = "is_playing"
         const val EXTRA_IS_LOADING = "is_loading"
         const val EXTRA_EXPANDED = "expanded"
@@ -423,6 +438,7 @@ class FloatingMiniPlayerService : LifecycleService() {
 
         fun showOrUpdate(
             context: Context,
+            mediaId: String,
             coverUrl: String,
             title: String,
             artist: String,
@@ -443,6 +459,7 @@ class FloatingMiniPlayerService : LifecycleService() {
             if (!Settings.canDrawOverlays(context)) return
             val intent = Intent(context, FloatingMiniPlayerService::class.java)
                 .setAction(ACTION_UPDATE)
+                .putExtra(EXTRA_MEDIA_ID, mediaId)
                 .putExtra(EXTRA_COVER_URL, coverUrl)
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_ARTIST, artist)
@@ -465,11 +482,12 @@ class FloatingMiniPlayerService : LifecycleService() {
             context.startService(intent)
         }
 
-        fun updatePosition(context: Context, positionMs: Int) {
-            if (!serviceAlive) return
+        fun updatePosition(context: Context, mediaId: String, positionMs: Int) {
+            if (!serviceAlive || mediaId.isBlank()) return
             context.startService(
                 Intent(context, FloatingMiniPlayerService::class.java)
                     .setAction(ACTION_PROGRESS)
+                    .putExtra(EXTRA_MEDIA_ID, mediaId)
                     .putExtra(EXTRA_POSITION_MS, positionMs.coerceAtLeast(0)),
             )
         }
@@ -499,6 +517,7 @@ class FloatingMiniPlayerService : LifecycleService() {
     private var lyricsPanelOverlayParams: WindowManager.LayoutParams? = null
     private val sideControlsWidthDp = 28
 
+    private var playbackMediaId by mutableStateOf("")
     private var coverUrl by mutableStateOf("")
     private var title by mutableStateOf("")
     private var artist by mutableStateOf("")
@@ -509,6 +528,7 @@ class FloatingMiniPlayerService : LifecycleService() {
     private var isPlaying by mutableStateOf(false)
     private var isLoading by mutableStateOf(false)
     private var expanded by mutableStateOf(false)
+    private var sideControlsVisible by mutableStateOf(true)
     // Keep expanded bounds during the exit animation, then shrink to the side keys only.
     private var lyricsPanelWindowMounted = false
     private var lyricsPanelOnRight by mutableStateOf(false)
@@ -575,7 +595,11 @@ class FloatingMiniPlayerService : LifecycleService() {
         }
 
         if (intent?.action == ACTION_PROGRESS) {
-            if (intent.hasExtra(EXTRA_POSITION_MS)) {
+            val incomingMediaId = intent.getStringExtra(EXTRA_MEDIA_ID).orEmpty()
+            if (
+                shouldApplyOverlayProgress(playbackMediaId, incomingMediaId) &&
+                intent.hasExtra(EXTRA_POSITION_MS)
+            ) {
                 positionMs = intent.getIntExtra(EXTRA_POSITION_MS, positionMs).coerceAtLeast(0)
             }
             return START_NOT_STICKY
@@ -613,6 +637,7 @@ class FloatingMiniPlayerService : LifecycleService() {
     }
 
     private fun applyUpdate(intent: Intent) {
+        if (intent.hasExtra(EXTRA_MEDIA_ID)) playbackMediaId = intent.getStringExtra(EXTRA_MEDIA_ID).orEmpty()
         if (intent.hasExtra(EXTRA_COVER_URL)) coverUrl = intent.getStringExtra(EXTRA_COVER_URL).orEmpty()
         if (intent.hasExtra(EXTRA_TITLE)) title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         if (intent.hasExtra(EXTRA_ARTIST)) artist = intent.getStringExtra(EXTRA_ARTIST).orEmpty()
@@ -817,12 +842,14 @@ class FloatingMiniPlayerService : LifecycleService() {
             setContent {
                 OverlayCoverUi(
                     coverUrl = coverUrl,
+                    showDetails = sideControlsVisible,
                     isPlaying = isPlaying,
                     isLoading = isLoading,
                     positionMs = positionMs,
                     durationMs = durationMs,
                     onTogglePlay = { sendCommand(this@FloatingMiniPlayerService, COMMAND_TOGGLE_PLAY) },
                     onToggleLyrics = { toggleExpanded() },
+                    onToggleSideControls = { toggleSideControls() },
                     onLongHoldToClose = { closeCompletely() },
                     onLocateCurrentTrack = { openAppAndLocateSong() },
                     onTogglePlaybackMode = { sendCommand(this@FloatingMiniPlayerService, COMMAND_TOGGLE_PLAYBACK_MODE) },
@@ -837,7 +864,7 @@ class FloatingMiniPlayerService : LifecycleService() {
                 )
             }
         }
-        val params = createLayoutParams(dp(64), dp(88), coverX, coverY)
+        val params = createLayoutParams(dp(64), dp(if (sideControlsVisible) 88 else 64), coverX, coverY)
         overlayView = view
         overlayParams = params
         try {
@@ -861,13 +888,14 @@ class FloatingMiniPlayerService : LifecycleService() {
                 OverlaySideTrackControls(
                     onPrevious = { sendCommand(this@FloatingMiniPlayerService, COMMAND_PREVIOUS) },
                     onNext = { sendCommand(this@FloatingMiniPlayerService, COMMAND_NEXT) },
+                    sideControlsVisible = sideControlsVisible,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
         val params = createLayoutParams(
             dp(sideControlsWidthDp),
-            dp(64),
+            dp(90),
             sideControlsWindowX(),
             coverY,
         )
@@ -954,7 +982,7 @@ class FloatingMiniPlayerService : LifecycleService() {
             val nextX = coverX
             val nextY = coverY
             val nextWidth = dp(64)
-            val nextHeight = dp(88)
+            val nextHeight = dp(if (sideControlsVisible) 88 else 64)
             if (params.x != nextX || params.y != nextY ||
                 params.width != nextWidth || params.height != nextHeight
             ) {
@@ -969,7 +997,7 @@ class FloatingMiniPlayerService : LifecycleService() {
             val nextX = sideControlsWindowX()
             val nextY = coverY
             val nextWidth = dp(sideControlsWidthDp)
-            val nextHeight = dp(64)
+            val nextHeight = dp(90)
             if (params.x != nextX || params.y != nextY ||
                 params.width != nextWidth || params.height != nextHeight
             ) {
@@ -1003,6 +1031,11 @@ class FloatingMiniPlayerService : LifecycleService() {
         sendCommand(this, COMMAND_TOGGLE_DETAILS)
     }
 
+    private fun toggleSideControls() {
+        sideControlsVisible = !sideControlsVisible
+        updateWindowPositions()
+    }
+
     private fun openAppAndLocateSong() {
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -1017,9 +1050,9 @@ class FloatingMiniPlayerService : LifecycleService() {
     }
 
     private fun closeCompletely() {
-        // Ask the activity to release playback and exit; stop the media notification service directly too.
+        // Ask the activity to release playback, and stop the Media3 owner as a lifecycle fallback.
         sendCommand(this, COMMAND_CLOSE_APP)
-        MediaPlaybackService.stop(this)
+        stopService(Intent(this, MusicMetaPlaybackService::class.java))
         removeOverlayViews()
         stopSelf()
     }
@@ -1091,12 +1124,14 @@ private fun OverlayLyricsPanelWindowUi(
 @Composable
 private fun OverlayCoverUi(
     coverUrl: String,
+    showDetails: Boolean,
     isPlaying: Boolean,
     isLoading: Boolean,
     positionMs: Int,
     durationMs: Int,
     onTogglePlay: () -> Unit,
     onToggleLyrics: () -> Unit,
+    onToggleSideControls: () -> Unit,
     onLongHoldToClose: () -> Unit,
     onLocateCurrentTrack: () -> Unit,
     onTogglePlaybackMode: () -> Unit,
@@ -1126,12 +1161,13 @@ private fun OverlayCoverUi(
                     key = Unit,
                     onTap = onTogglePlay,
                     onDoubleTap = onToggleLyrics,
+                    onLongPress = onToggleSideControls,
                     onLongHold = onLongHoldToClose,
                 )
         ) {
             AsyncImage(
                 model = coverUrl.takeIf { it.isNotBlank() },
-                contentDescription = "单击播放 / 暂停，双击展开 / 收起歌词栏，长按 5 秒彻底关闭并停止播放，拖动移动，画圈定位当前歌曲",
+                contentDescription = "单击播放 / 暂停，双击展开 / 收起歌词栏，长按 1 秒显示或隐藏封面旁控制按钮，长按 5 秒彻底关闭并停止播放，拖动移动，画圈定位当前歌曲",
                 placeholder = painterResource(id = R.drawable.musicmeta_cover),
                 error = painterResource(id = R.drawable.musicmeta_cover),
                 modifier = Modifier.fillMaxSize(),
@@ -1144,7 +1180,7 @@ private fun OverlayCoverUi(
                 )
             }
         }
-        Row(
+        if (showDetails) Row(
             modifier = Modifier.width(64.dp).height(22.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
@@ -1317,6 +1353,7 @@ private fun OverlayLyricsUi(
 private fun OverlaySideTrackControls(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    sideControlsVisible: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val arrowColor = Color(0xFF9FF0C9)
@@ -1325,76 +1362,85 @@ private fun OverlaySideTrackControls(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Box(
-            modifier = Modifier.fillMaxWidth().height(31.dp)
-                .clickable { onPrevious() }
-                .semantics { contentDescription = "上一首" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.size(18.dp)) {
-                val stroke = 1.7.dp.toPx()
-                val centerX = size.width / 2f
-                val top = 1.75.dp.toPx()
-                val bottom = size.height - 1.75.dp.toPx()
-                val headDepth = 5.5.dp.toPx()
-                drawLine(
-                    arrowColor,
-                    Offset(centerX, bottom),
-                    Offset(centerX, top + headDepth),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    arrowColor,
-                    Offset(centerX, top),
-                    Offset(centerX - headDepth, top + headDepth),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    arrowColor,
-                    Offset(centerX, top),
-                    Offset(centerX + headDepth, top + headDepth),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
+        if (sideControlsVisible) {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(31.dp)
+                    .clickable { onPrevious() }
+                    .semantics { contentDescription = "上一首" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(Modifier.size(18.dp)) {
+                    val stroke = 1.7.dp.toPx()
+                    val centerX = size.width / 2f
+                    val top = 1.75.dp.toPx()
+                    val bottom = size.height - 1.75.dp.toPx()
+                    val headDepth = 5.5.dp.toPx()
+                    drawLine(
+                        arrowColor,
+                        Offset(centerX, bottom),
+                        Offset(centerX, top + headDepth),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        arrowColor,
+                        Offset(centerX, top),
+                        Offset(centerX - headDepth, top + headDepth),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        arrowColor,
+                        Offset(centerX, top),
+                        Offset(centerX + headDepth, top + headDepth),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
             }
-        }
-        Box(
-            modifier = Modifier.fillMaxWidth().height(31.dp)
-                .clickable { onNext() }
-                .semantics { contentDescription = "下一首" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.size(18.dp)) {
-                val stroke = 1.7.dp.toPx()
-                val centerX = size.width / 2f
-                val top = 1.75.dp.toPx()
-                val bottom = size.height - 1.75.dp.toPx()
-                val headDepth = 5.5.dp.toPx()
-                drawLine(
-                    arrowColor,
-                    Offset(centerX, top),
-                    Offset(centerX, bottom - headDepth),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    arrowColor,
-                    Offset(centerX, bottom),
-                    Offset(centerX - headDepth, bottom - headDepth),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    arrowColor,
-                    Offset(centerX, bottom),
-                    Offset(centerX + headDepth, bottom - headDepth),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
+            Box(
+                modifier = Modifier.fillMaxWidth().height(31.dp)
+                    .clickable { onNext() }
+                    .semantics { contentDescription = "下一首" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(Modifier.size(18.dp)) {
+                    val stroke = 1.7.dp.toPx()
+                    val centerX = size.width / 2f
+                    val top = 1.75.dp.toPx()
+                    val bottom = size.height - 1.75.dp.toPx()
+                    val headDepth = 5.5.dp.toPx()
+                    drawLine(
+                        arrowColor,
+                        Offset(centerX, top),
+                        Offset(centerX, bottom - headDepth),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        arrowColor,
+                        Offset(centerX, bottom),
+                        Offset(centerX - headDepth, bottom - headDepth),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        arrowColor,
+                        Offset(centerX, bottom),
+                        Offset(centerX + headDepth, bottom - headDepth),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
             }
+        } else {
+            // Keep the two original hit targets reserved so hiding the glyphs does not move
+            // the cover, lyrics, mirrored side column, or any gesture / placement geometry.
+            Spacer(Modifier.height(64.dp))
         }
+        // Reserve the former control-button space so the side window keeps its placement,
+        // but there is no longer a separate hide/show hit target.
+        Spacer(Modifier.height(24.dp))
     }
 }
 

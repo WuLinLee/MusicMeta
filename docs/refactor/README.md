@@ -81,12 +81,42 @@
 
 ### Phase 1B — Material 3 设计系统与导航骨架
 
+**实施原则：先统一设计基础，再引入导航，最后迁移屏幕。** 每一步只改一个可验收边界，不同时重写交互或状态持有。
+
+实施顺序：
+1. **主题基础提取（当前第一小步）：** 将现有深色配色及 Material 3 Typography / Shapes 入口集中到 `ui/theme`；首轮颜色值、组件形状和默认排版保持不变，只移动定义位置。间距 token 先建立，不批量替换现有 dp 常量。
+2. **导航骨架：** 采用稳定版 Navigation Compose；先把当前完整主界面作为单一旧屏幕接入 NavHost，不拆状态、不增加底部 Tab。为从其他入口进入应用定位播放曲目的 Intent 保留明确路由处理。
+3. **屏幕拆分：** 将“歌单 / 本地 / 设置”逐个抽成独立屏幕；诊断入口并入设置。每个屏幕继续使用现有 PlaylistViewModel、LocalMusicViewModel、MusicSearchViewModel 与 DownloadViewModel，避免重复创建状态容器。
+4. **返回栈与状态恢复：** 明确歌单、筛选词、分页位置和选中项的保存范围；旋转、进程重建和导航返回分别验证，不能把 ViewModel 已持有的共享状态搬成第二份 UI 真值。
+5. **视觉收口：** 只有导航和屏幕职责稳定后，才调整组件样式、间距、Typography 和交互布局；每项可见变化单独列回归检查。
+
+本阶段保护范围：
+- 不修改 MediaPlayer / PreviewPlayer、播放队列、MediaSessionCompat、FloatingMiniPlayerService 或三个悬浮窗的 WindowManager 生命周期。
+- 不更改 SharedPreferences 键、缓存 JSON、SAF URI 持久授权、下载目录、音源选择、Cookie 与 API 请求。
+- 第一小步不增加导航依赖、不改变页面层级、不新增主 Tab，确保可直接与当前界面对比。
+
+验收：
+- 所有现有入口和操作仍可到达；主题切换前后颜色值一致。
+- 页面旋转、返回栈、歌单分页与筛选状态恢复行为有自动化测试或明确的真机检查项。
+- 不产生第二套播放状态，也不触碰 Phase 2 的播放器迁移。
+
 - 将当前写在 `MainActivity` / Composable 文件中的颜色和样式集中为 `ui/theme`。
 - 建立统一的 Typography、Shape、ColorScheme、间距和组件样式。
 - 再引入导航依赖和页面边界，先搬迁旧 UI，不在此时同时重做所有交互。
 - 页面状态由对应 ViewModel 提供，避免导航返回后丢失正在使用的歌单和筛选状态。
 
 **验收：** 原功能可从新导航入口到达；旋转、进程重建和返回栈行为有测试或明确限制；不出现重复的播放器状态。
+
+
+
+**当前进度（2026-12-03）：** Phase 1B 主题基础（PR #48）和单路由 Navigation Compose 骨架（PR #49）已通过 GitHub Actions。PR #50 本地曲库 UI 边界（最终 head `406a199`）CI 已通过，真机回归仍未验收。PR #51 歌单摘要 UI 边界（head `95376ba`，Actions Run [46931152880](https://github.com/WuLinLee/MusicMeta/actions/runs/46931152880)）CI 已通过。PR #52 歌单歌曲行 UI 边界（head `4a52dca`，Actions Run [46931903873](https://github.com/WuLinLee/MusicMeta/actions/runs/46931903873)）CI 已通过。PR #53 歌单 LazyList 内容边界：代码提交 `f37bac3` 的 Actions Run [46933457136](https://github.com/WuLinLee/MusicMeta/actions/runs/46933457136)（Run #766）单测、Debug/Release、APK 签名 / 元数据和 Artifact 上传全部 Success；当前分支 head `8c21f3b` 只比该成功提交多一笔文档同步提交。PR #54 已完成内联搜源候选面板和空歌单卡片提取到 `ui/screens/playlist/InlineSourceResultsContent.kt`。应用代码提交 `603ad64` 的 Actions Run [46935029196](https://github.com/WuLinLee/MusicMeta/actions/runs/46935029196) 和最终文档 head `02e317b` 的 Run [46935212470](https://github.com/WuLinLee/MusicMeta/actions/runs/46935212470) 均 Success；单元测试、Debug/Release、APK 对齐签名、包元数据、side-by-side 检查和两个 Artifact 上传全部通过，发布步骤跳过，没有创建 Release。平台选择、音质、试听、复制、下载状态和业务回调仍由 `MusicMetaApp` 管理；`SourceCoverImage` / `PlayGlyph` / `CopyGlyph` 只开放模块内可见性，函数体未改。**PR #54 是纯 UI 内容边界，不是导航页面。**
+
+PR #55 已提取顶部介绍区和四模式输入卡片到 `ui/screens/playlist/PlaylistInputSection.kt`，保留 `intro` / `playlist-input` 两个 LazyList key。公开歌单、红心歌单、直接搜歌、本地四个模式的现有标签、布局、输入控件、启用条件、键盘动作和加载提示均保留；`inputMode`、输入状态、模式切换与偏好写入、帮助弹窗状态、GitHub 跳转失败反馈、搜歌和歌单同步回调继续由 `MusicMetaApp` 管理。UI 文件没有 ViewModel、SharedPreferences、Repository 或请求 / 播放 / 下载执行逻辑。代码提交 `7fba641` 的 Actions push Run [46936405179](https://github.com/WuLinLee/MusicMeta/actions/runs/46936405179) 与 PR Run [46937532190](https://github.com/WuLinLee/MusicMeta/actions/runs/46937532190) 均对该精确 HEAD 返回 Success；单元测试、Debug/Release、APK 对齐签名、包元数据、side-by-side 检查与 Debug / Release Artifact 上传均通过。工件是 Actions 临时构建产物，不是正式 Release。 Debug 工件 [MusicMeta-v1.72-debug（10,363,115 字节）](https://github.com/WuLinLee/MusicMeta/actions/runs/46937532190/artifacts/15639330678)，Release 构建工件 [MusicMeta-v1.72（8,507,341 字节）](https://github.com/WuLinLee/MusicMeta/actions/runs/46937532190/artifacts/15638680923)，均保留至 2027-01-01（GitHub Actions 30 天工件保留期）。旧代码提交 `8dcff00` 因遗漏 `contentDescription` import 导致编译失败；已在 `7fba641` 修正并对修正后的 HEAD 完整验收。真机回归仍未完成。
+
+当前 PR 链 #47 → #48 → #49 → #50 → #51 → #52 → #53 → #54 → #55 → #56 → #57 → #58 全部保持开放、未合并。PR #56 已把 Scaffold 顶栏、分页底栏和四个弹窗分别抽到 `ui/components`；分页选择、设置持久化、SAF 目录选择、本地扫描、缓存清理、Cookie 轮询和 WebView 下载回调仍由 `MusicMetaApp` 持有。兜底迷你播放器代码块与 PR #55 基线逐字一致，跨应用悬浮窗服务、MediaSession 和播放器生命周期均未移动。PR #56 应用代码 head `6f79180` 的 PR Actions Run [46941801876](https://github.com/WuLinLee/MusicMeta/actions/runs/46941801876) 已返回 Success：单元测试、Debug / Release、APK 对齐签名、包元数据、side-by-side Debug 和两个工件上传均通过；无正式 Release。Debug 工件 [MusicMeta-v1.72-debug](https://github.com/WuLinLee/MusicMeta/actions/runs/46941801876/artifacts/15639969082)（10,385,972 字节），Release 构建工件 [MusicMeta-v1.72](https://github.com/WuLinLee/MusicMeta/actions/runs/46941801876/artifacts/15640480464)（8,514,020 字节），均保留至 2027-01-01。第一版和重跑版分别暴露 Gradle metadata 环境异常与 `Dialog` 错误导入；已修正导入并对最终 head 做完整 CI。PR #57 已完成状态所有权与生命周期审计，新增 `docs/refactor/phase-1b-state-ownership.md`；只记录现状与恢复边界，不改运行行为。PR #58 将当前唯一真实 Navigation Compose destination（`main`）显式抽到 `MainScreenDestination.kt`，MainActivity 继续创建并注入原 ViewModel / 播放器工厂，所有 Compose state 仍由该 destination 原样持有。仓库当前没有第二个真实 Navigation destination；不为了凑数量人为创建页面。PR #58 后进行 Phase 1B 自动化与真机回归收尾，再进入 Phase 1C。 PR #58 应用代码提交 `a863b3d` 将 `MusicMetaApp` 整段页面实现移入独立 destination 文件；后续修正提交 `f517d9a` 移除了从 Activity 复制进 destination 的重复内部声明。当前 PR #58 HEAD `f517d9a` 尚无独立 Actions 检查结果，PR #59 的收尾分支已同步这一修正。 PR #59 将记录 Phase 1B 结构性收尾、自动化验证证据与完整真机回归矩阵；不能以 CI 替代真机验收。不得在 Phase 1B 重写跨应用悬浮窗或应用内兜底迷你播放器。
+
+PR #57 完成状态所有权与生命周期审计，新增 `docs/refactor/phase-1b-state-ownership.md`。审计区分 Activity-scoped ViewModel、Preferences / MusicMetaPersistence / SAF grant、Compose remember、PreviewPlayer、MediaSession / 悬浮窗 service 和进程内错误轨迹；明确配置变化与进程死亡的差异、当前单 destination 返回行为及不可恢复的播放器 / 活动任务状态。此 PR 不移动状态、不改变业务行为。
+
 
 ### Phase 1C — 主界面体验重构
 
@@ -98,14 +128,20 @@
 
 **验收：** 三个主入口功能完整；批量操作可取消并反馈逐项结果；旧用户配置不变。
 
+**实施状态（2026-12-03）：** Phase 1C 的四个功能切片 PR #61–#64 与文档收尾 PR #65 均已建立，保持 Open / 未合并；对应最终提交的 Actions Run #810、#815、#829、#875、#876 均 Success。PR #65 精确 HEAD 为 `1357bd56e8d0d6428434fa2bbb31cd8dd9554063`。代码 / CI 收尾已完成，但真实 Android 设备回归仍未执行；逐项清单见 `phase-1c-device-regression-checklist.md`。详细 SHA、Run 和改动范围见文末 Phase 1C 收尾表。
+
 ### Phase 2 — Media3 播放服务与悬浮窗连接改造
 
-- 以 Media3 ExoPlayer + MediaSessionService 作为目标播放底座；开始实施前确认官方稳定版本、设备兼容性和 FLAC 解码方案。
+- 以 Media3 ExoPlayer + MediaSessionService 作为目标播放底座；依赖版本必须按实施时官方发布页与 AAR compileSdk 要求核实，不能只按最新版本号选取。
+- 本次核查（2026-12-03）：官方最新稳定版为 1.11.1，1.12.0-rc01 仍是候选版；1.11.x 工具链要求 compileSdk 36 / Kotlin 2.2，而项目保持 compileSdk 35 / Kotlin 2.0.21，因此 Phase 2 使用已核实支持 compileSdk 35 的稳定版 1.9.4。依据与细节见 `phase-2-media3-architecture.md`。
 - 播放服务拥有唯一 Player、队列、当前曲目、播放状态和进度；Activity 不再拥有 Player。
 - UI 和悬浮窗通过 MediaController / 统一播放控制抽象连接服务。
 - 保留 `PlaybackQueuePolicy` 的最近播放历史和随机候选策略，不直接用 ExoPlayer 默认 Shuffle 替换。
 - 保留三窗口结构、WindowManager 布局、`FloatingOverlayPlacement`、`Choreographer`、小数拖动余量、画圈定位、5 秒长按关闭、Seek 区域触摸屏蔽和歌词显示提前量。
 - MediaSession 自定义动作须继续支持悬浮窗开关；通知栏 / 锁屏只保留一条媒体通知。
+
+
+**实施状态（2026-12-04）：** PR #66（Media3 1.9.4 依赖与架构基线）与 PR #67（独立 `MusicMetaPlaybackService` / ExoPlayer / MediaSession、OkHttp / SAF 数据源、同 host Cookie 保护、错误分类与 `PlaybackQueuePolicy` 适配）均已完成精确 HEAD 的 CI。PR #68（`refactor/phase-2-media-controller-connection`）基于 #67 HEAD `d2e187fb39e1b290390fd5852de09d5f59f7bbfe`，最终 HEAD `7174fe950a413265c44203f25be693548a9ad371` 的 PR Actions Run #998（`47168800428`）Success；UI / MiniPlayer / NowPlayingSheet / Seek 已通过 MediaController 连接，音源选择、歧义候选手选和 URL 解析仍在原 Provider 路径，在线 / 本地下一首由 `QUEUE_NEXT` 提交给服务，随机策略仍由 `PlaybackQueuePolicy` 决定。PR #69（`refactor/phase-2-floating-overlay-bridge`）基于 #68 的精确成功 HEAD，最终 HEAD `415c72c17a8a1a7bfe43b8d9d5a45dcbc1ab2ba4` 的 PR Actions Run #1012（`47170313697`）Success；悬浮窗更新 / 进度都使用 `platform:id#playbackGeneration` 实例标识，旧世代迟到进度会被丢弃；五秒彻底关闭停止 Media3 Service。三窗口、WindowManager、Choreographer、小数拖动、定位、Seek 屏蔽和 180ms 歌词提前量保持原实现。[PR #70](https://github.com/WuLinLee/MusicMeta/pull/70)（`docs/phase-2-closeout`）已建立并保持 Open / 未合并，基于 #69 的精确成功 HEAD 收尾：共享请求头策略独立提取；旧 `PreviewPlayer` / `MediaPlayer`、`MediaPlaybackService` / `MediaSessionCompat`、旧 Manifest 服务与依赖已清理；新增 Phase 2 真机回归清单。PR #70 的代码 / 构建验收以 [PR 页面](https://github.com/WuLinLee/MusicMeta/pull/70) 中与最新 HEAD 匹配的 PR Actions 结果为准；CI 不替代设备验收。PR #66–#70 均须保持 Open / 未合并；所有真实设备播放、蓝牙、通知、SAF 与悬浮窗验收仍待设备完成。
 
 **验收：** Activity 重建或退到后台不丢播放；系统媒体卡片、蓝牙控制、进度 Seek、上下曲、循环 / 随机和悬浮窗使用同一队列；真机长时间播放与服务重连通过。
 
@@ -152,7 +188,7 @@
 - [Background playback with MediaSessionService](https://developer.android.com/media/media3/session/background-playback)：Player 与 MediaSession 放入独立服务，由 MediaController 连接 UI。
 - [User-initiated data transfer](https://developer.android.com/develop/background-work/background-tasks/uidt)：Android 14+ 用户主动发起的长时间下载 / 传输任务。
 - [Support for long-running workers](https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/long-running)：Android 16 上，长时间 Worker 可能消耗 JobScheduler 配额，应按任务类型选择执行机制。
-- [Media3 release notes](https://developer.android.com/jetpack/androidx/releases/media3)：实施 Phase 2 时重新确认稳定版，不在现在提前锁定未来版本。2026-11-30 查询时稳定版为 1.11.1，1.12.0-rc01 仍是预览版本。
+- [Media3 release notes](https://developer.android.com/jetpack/androidx/releases/media3)：2026-12-03 核实最新稳定版 1.11.1、候选版 1.12.0-rc01；本项目因 compileSdk 35 / Kotlin 2.0.21 固定，当前选择兼容稳定版 1.9.4。详细兼容证据见 [Phase 2 架构文档](phase-2-media3-architecture.md)。
 
 ## 每个 PR 的交付格式
 
@@ -166,3 +202,92 @@
 6. 哪些项目仍需要真机验收；没有真机证据时明确写“未验证”。
 
 禁止仅凭“能编译”宣称功能已经通过验收。
+
+
+---
+
+## Phase 1C — 实施收尾进度（2026-12-03）
+
+**四个功能 PR 与一个文档收尾 PR 均已完成，各自最终精确 HEAD 的 GitHub Actions 均 Success；真机回归仍待执行。** PR #47–#65 在本次收尾快照中保持 Open / 未合并，本轮没有创建或更新 Release；仓库原有 v1.73 备份 Release 保持不变。
+
+| 步骤 | PR / 分支 | 最终 HEAD | PR Actions | 内容 |
+|---|---|---|---|---|
+| 1. 跨页面共享播放与全局会话状态 | [#61](https://github.com/WuLinLee/MusicMeta/pull/61) / `refactor/phase-1c-shared-app-state` | `b44d8fdbeb70549bc6621b181ebc6d2d908c950b` | [Run #810 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47040466440) | `MusicMetaAppState` 位于 NavHost 上方；播放器、队列、播放世代、会话回调、错误摘要、状态提示、SAF 下载目标与系统媒体/悬浮窗同步由根生命周期持有 |
+| 2. 歌单 / 本地 / 设置三入口 | [#62](https://github.com/WuLinLee/MusicMeta/pull/62) / `refactor/phase-1c-three-tab-navigation` | `3513d9170b548002554c382a7ccc294581a1b5b7` | [Run #815 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47041688236) | 三个真实 destination；设置包含诊断；父级屏幕壳和 Activity-scoped ViewModel 保持常驻 |
+| 3. MiniPlayer / NowPlayingSheet | [#63](https://github.com/WuLinLee/MusicMeta/pull/63) / `refactor/phase-1c-mini-player-and-sheet` | `e3e7cde91e82ff850144fd853c6e104ee3a6b07f` | [Run #829 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47043066095) | 共享播放状态驱动 MiniPlayer 与正在播放面板；歌词时间轴复用 `LyricsTimeline.kt` 的 LRC parser / 当前行映射 |
+| 4. 多选 / 批量下载 / 批量标签 | [#64](https://github.com/WuLinLee/MusicMeta/pull/64) / `refactor/phase-1c-batch-operations` | `68fdb522ab5f2c43e234906d94fdb52836b75b7d` | [Run #875 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47047101286) | 歌单 / 本地 / 搜源多选；逐首唯一匹配下载；SAF/MediaStore 授权、私有临时副本、回滚、取消与逐项反馈 |
+| 5. Phase 1C 文档收尾 | [#65](https://github.com/WuLinLee/MusicMeta/pull/65) / `docs/phase-1c-closeout` | `1357bd56e8d0d6428434fa2bbb31cd8dd9554063` | [Run #876 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47047818697) | 记录 #61–#64 最终状态、71 个分支快照和完整真机回归清单；纯文档改动 |
+
+- PR #61–#65 在该快照全部 Open / 未合并；#65 是纯文档收尾，不改变应用代码，也不替代真机验收。
+
+### Debug 工件
+
+- Phase 1C 最终功能 PR #64 的 Debug 工件：[MusicMeta-v1.72-debug ZIP](https://github.com/WuLinLee/MusicMeta/actions/runs/47047101286/artifacts/15691605416)（10,502,313 字节）。
+- CI 已确认 Debug 包名为 `com.wulinlee.musicmeta.debug.phase1b`，可与旧 Debug（`com.wulinlee.musicmeta.debug`）及 Release（`com.wulinlee.musicmeta`）共存。它使用 Actions 临时签名，仅为测试构建工件，不是正式发行版；工件按 GitHub Actions 保留期在 2027-01-02 到期。
+- 下载 ZIP 后解压，安装其中 APK。新版应用数据独立，不会自动继承旧 Debug 的私有数据。
+
+### 真机验收状态
+
+CI 成功不代表真实设备验收。Phase 1C 尚未获得实际设备回归结果；完整逐项清单见 [Phase 1C 真机回归清单](phase-1c-device-regression-checklist.md)。未验证项目包括三入口切换时播放持续、筛选/列表滚动保留、MiniPlayer/Sheet Seek 与歌词同步、系统媒体卡片/蓝牙控制、跨应用悬浮窗、批量下载取消、SAF 同目录写权限、MediaStore 系统授权与标签写入回滚。
+
+### Phase 1C 保护边界复核
+
+- PR #47–#65 全部保持 Open、未合并；任何合并 / 关闭 / 分支删除仍须单独授权。
+- 没有更改 Navigation Compose 2.9.8；没有切换 Provider、平台、音质、歌单顺序/匹配、下载命名或底层下载协调器。
+- `FloatingMiniPlayerService` 三窗口、手势、放置和五秒长按未改；`FloatingMiniPlayerBridge` 协议与 `MediaPlaybackService` / MediaSession 未改；没有把 MediaPlayer 替换为 Media3。
+- 没有清除 SharedPreferences、缓存或既有 SAF 持久授权。批量标签写入只有在确认弹窗及系统写入授权后才尝试替换文件。
+
+
+---
+
+## Phase 3 — Provider 插件化实施状态
+
+Phase 3 的四个堆叠 PR 分别推进契约、内置适配器、声明式 JSON 安全门和设置 / 文档收尾。它们保持 Open / 未合并；当前 main 源码仍为 1.72。仓库现存 v1.73 正式 Release 来自 Phase 1A 备份分支 `backup/phase-1a-final`（commit `34efc5bba3e443ae6dd738691bec8ddc46027c8f`），也不包含 Phase 2 / Phase 3 堆叠改动。
+
+| 步骤 | PR / 分支 | 最终 HEAD | Actions | 说明 |
+|---|---|---|---|---|
+| Provider 合约 | [#71](https://github.com/WuLinLee/MusicMeta/pull/71) / refactor/phase-3-provider-contract | b9cfc66730c6d29ec874cd52d6dcc43b25af3bdb | [Run #1027 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47264973733) | 能力接口、静态描述符、精确注册表和脱敏测试 |
+| 内置适配器 | [#72](https://github.com/WuLinLee/MusicMeta/pull/72) / refactor/phase-3-builtin-adapters | 99f027c72fcc09ef37f3bb0dc56a6b668f6d94d5 | [Run #1030 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47278343455) | GD Studio / hi.cn 适配器，旧网络实现兼容迁移 |
+| 声明式规则 | [#73](https://github.com/WuLinLee/MusicMeta/pull/73) / refactor/phase-3-declarative-rules | 474ca4f62887e5a7c0c1567df540bbf92f586727 | [Run #1037 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47279294137) | ECDSA 签名、严格 JSON、HTTPS host allowlist、隐私与 revision 防回滚 |
+| 设置与收尾 | [#74](https://github.com/WuLinLee/MusicMeta/pull/74) / docs/phase-3-closeout | 实施提交 18273ab9891728fc2a1b93f97300860a0497901c | [Run #1038 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47279496586) | 只读展示内置能力、文档和真机回归清单 |
+
+PR #73 的 Debug / Release-build 工件见 [Run #1037](https://github.com/WuLinLee/MusicMeta/actions/runs/47279294137)；PR #74 实施提交的工件见 [Run #1038](https://github.com/WuLinLee/MusicMeta/actions/runs/47279496586)。这些均为 Actions 构建工件，不是正式 Release。
+
+### 当前运行与授权边界
+
+- ProviderRegistry 以 Provider ID + 规范 platform ID 精确路由；无默认 fallback、无跨 Provider / 平台 fallback。
+- PublicPlaylistProvider 仍是独立的网易云公开 / 红心歌单数据源。
+- GD Studio 与 hi.cn 继续保留各自 Cookie、签名、请求、错误分类、缓存和重试边界。
+- 远程规则默认不接受：当前没有生产公钥或 allowlist；规则也不会被注册为 Kotlin Provider。
+- 没有远程下载、JS、DEX、脚本、反射或任意代码执行入口；不移植 GPL / AGPL 项目代码。
+- Provider 商业授权状态在仓库中标记为未核实；在获得上游明确许可前按非商业用途处理。
+
+### 设备验收
+
+JVM / Actions 不是 Android 真机验收。Phase 3 当前仍需实际设备验证音源选择保存、GD Studio 平台矩阵、hi.cn Cookie / SafeLine / 同平台候选重试、缓存、错误脱敏、封面 / 歌词优先级和公开歌单顺序。完整测试项见 [Phase 3 真机回归清单](phase-3-device-regression-checklist.md)。
+
+## Phase 4 — 下载与标签后台任务实施状态（2026-12-04）
+
+**代码实现与自动化 CI：四个堆叠 PR #75–#78 均已完成，精确 HEAD 的 Actions 均 Success。真机设备验收仍未完成；PR 均保持 Open / 未合并，当前 main 与正式 Release 未改变。**
+
+| 步骤 | PR / 分支 | 代码验收 HEAD | Actions | 实施结果 |
+|---|---|---|---|---|
+| 1. 任务架构与契约 | [#75](https://github.com/WuLinLee/MusicMeta/pull/75) / `refactor/phase-4-download-architecture` | `2ddcafb0db96826044f3499af37634009ae32f98` | [Run #1044 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47305608798) | WorkManager 2.12.0、纯 Kotlin task / scheduler 契约、状态机和重试分类测试；此 PR 不改变下载运行时 |
+| 2. 持久任务与 Worker | [#76](https://github.com/WuLinLee/MusicMeta/pull/76) / `refactor/phase-4-background-worker` | `3951149782ba4a424cabb398d24f862280aa2b24` | [Run #1047 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47317763843) | SQLite TaskStore、taskId-only Worker 输入、唯一任务调度、网络约束、有限重试、前台通知和私有临时文件阶段 |
+| 3. 单曲 / 批量接入 | [#77](https://github.com/WuLinLee/MusicMeta/pull/77) / `refactor/phase-4-download-ui` | `70b979e6f916b80c6fe54da33c024822541d4725` | [Run #1063 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47321123946) | DownloadViewModel 接入持久队列，批量串行，重新打开恢复状态；ViewModel 清理不取消 WorkManager |
+| 4. 发布恢复与清理 | [#78](https://github.com/WuLinLee/MusicMeta/pull/78) / `refactor/phase-4-download-hardening` | `8ad481ec1614c81712920c172a3d0b756dace544` | [Run #1067 Success](https://github.com/WuLinLee/MusicMeta/actions/runs/47323176351) | MediaStore / SAF 持久发布回执、确定性 staging、崩溃恢复、每日孤立文件清理及终态记录保留 |
+
+### 已落实的保护边界
+
+- WorkRequest Data 只存 taskId；任务记录不存 URL、Cookie、Token、Referer、User-Agent、签名或临时 Provider 响应对象。
+- Worker 以 Provider ID / platform ID / song ID 重新定位曲目；不跨 Provider 或平台静默回退。
+- 网站 WebView 任意直链仍使用原前台流程；没有安全且稳定的 resolver ID 前不进入可恢复队列。
+- MediaStore 使用 pending 行与持久化回执；SAF 使用 staging document，不能安全重命名的 Provider fail closed。
+- 清理器只处理 `cacheDir/incoming-audio` 根目录内超过 24 小时、且不被活动任务引用的普通文件；不遍历用户音乐目录、MediaStore、SAF 或其他缓存。终态任务保留 30 天，pending 回执不能直接 prune。
+- 不清除既有歌单 / 曲库缓存、设置或 SAF 持久授权；没有合并 PR、删除分支或创建正式 Release。
+
+### 自动化与真机验收边界
+
+PR #78 精确 HEAD 的 Run #1067 已通过 JVM 测试、Debug / Release APK 构建、对齐签名、包元数据、side-by-side Debug 检查和两个 Artifact 上传；正式发布步骤跳过。Debug 工件见 [MusicMeta-v1.72-debug](https://github.com/WuLinLee/MusicMeta/actions/runs/47323176351/artifacts/15834672016)。
+
+CI 不会模拟 Android 进程死亡、真实 WorkManager 调度、系统重启、Android 13 通知权限、Android 14 / 15 前台服务限制、不同 SAF Provider 的重命名行为或厂商 ROM 省电策略。上述项目全部保持“未验证”，清单见 [Phase 4 真机回归验收清单](phase-4-device-regression-checklist.md)。

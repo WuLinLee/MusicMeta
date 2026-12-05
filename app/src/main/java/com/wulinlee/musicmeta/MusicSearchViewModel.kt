@@ -20,6 +20,7 @@ internal data class MusicSearchRequest(
     val userAgent: String,
     val fallbackKeyword: String? = null,
     val forceRefresh: Boolean = false,
+    val allowSecondaryKeyword: Boolean = true,
 )
 
 internal data class MusicSearchUiState(
@@ -56,6 +57,7 @@ internal class MusicSearchViewModel(
                     backend = request.backend,
                     fallbackKeyword = request.fallbackKeyword,
                     forceRefresh = request.forceRefresh,
+                    allowSecondaryKeyword = request.allowSecondaryKeyword,
                 ).take(MAX_RESULTS)
                 if (generation == requestGeneration) {
                     _state.update { it.copy(results = results) }
@@ -91,7 +93,9 @@ internal class MusicSearchViewModel(
     }
 
     private companion object {
-        const val MAX_RESULTS = 8
+        // GD Studio searches 20 rows. Keep the complete first page so exact source-ID matches
+        // near the end are not discarded before the playlist matcher can inspect them.
+        const val MAX_RESULTS = 20
     }
 }
 

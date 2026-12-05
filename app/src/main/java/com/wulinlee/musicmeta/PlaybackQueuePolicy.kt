@@ -107,3 +107,41 @@ internal fun previewPlaylistModeForTrack(
     currentPlaylistId != null && currentPlaylistId == publicPlaylistId -> "playlist"
     else -> fallbackMode
 }
+
+/**
+ * Keep the playlist that owns a preview track stable when a matching audio source is selected.
+ * History wins, then a context already attached to the same track, then the visible playlist
+ * for a newly selected row. A search-result list is never treated as playlist identity.
+ */
+internal fun resolvePreviewPlaylistId(
+    requestedTrackId: Long?,
+    historyTrackId: Long?,
+    historyPlaylistId: Long?,
+    currentTrackId: Long?,
+    currentPlaylistId: Long?,
+    selectedTrackId: Long?,
+    visiblePlaylistId: Long?,
+): Long? {
+    if (requestedTrackId == null) return null
+    return when {
+        historyTrackId == requestedTrackId && historyPlaylistId != null -> historyPlaylistId
+        currentTrackId == requestedTrackId && currentPlaylistId != null -> currentPlaylistId
+        selectedTrackId == requestedTrackId -> visiblePlaylistId
+        else -> null
+    }
+}
+
+
+/** Pushes an actually played queue position onto a bounded navigation history stack. */
+internal fun rememberPlayedQueuePosition(
+    history: List<Int>,
+    position: Int,
+    maxEntries: Int = 64,
+): List<Int> {
+    if (position < 0 || maxEntries <= 0) return history
+    return (history + position).takeLast(maxEntries)
+}
+
+/** Pops, rather than merely peeks, the most recently played position for shuffle-previous. */
+internal fun popPlayedQueuePosition(history: List<Int>): Pair<Int?, List<Int>> =
+    if (history.isEmpty()) null to history else history.last() to history.dropLast(1)
