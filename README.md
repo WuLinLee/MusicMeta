@@ -32,7 +32,7 @@ Phase 3 已建立 Provider 能力契约、GD Studio / hi.cn 内置适配器和�
 
 ### Phase 4 后台下载任务（已合入 main）
 
-Phase 4 的 PR #75–#78 已随 PR #90 合入 main，包含持久化下载任务、WorkManager 串行队列、恢复 / 重试、MediaStore / SAF 暂存发布与崩溃恢复。PR #79 继续完善 Media3 通知、封面和悬浮窗控制，也已进入 main。当前源码版本为 1.80 / `versionCode = 78`；本次仅做代码集成和 CI 构建，没有创建新的正式 Release。自动化测试通过不代表所有 Android 版本、SAF Provider 和厂商 ROM 场景均已完成现场验证。
+Phase 4 的 PR #75–#78 已随 PR #90 合入 main，包含持久化下载任务、WorkManager 串行队列、恢复 / 重试、MediaStore / SAF 暂存发布与崩溃恢复。PR #79 继续完善 Media3 通知、封面和悬浮窗控制，也已进入 main。v1.80 将这套主线集成源码作为统一正式发行基线，版本为 `1.80` / `versionCode = 78`。自动化测试通过不代表所有 Android 版本、SAF Provider 和厂商 ROM 场景均已完成现场验证。
 
 | 步骤 | PR / 分支 | 代码验收 HEAD | Actions |
 |---|---|---|---|
