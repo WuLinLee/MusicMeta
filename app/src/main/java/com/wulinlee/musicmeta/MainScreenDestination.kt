@@ -3416,85 +3416,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     }
                 }
     
-                if (playlistTabInputMode == "local") {
-                    localMusicContent(
-                        visibleTracks = filteredLocalMusicTracks,
-                        pageTracks = pageLocalMusicTracks,
-                        filterText = localMusicFilter,
-                        isRestoringCaches = isRestoringCaches,
-                        isScanningLocalMusic = isScanningLocalMusic,
-                        sortDescription = localMusicSortMode.description,
-                        previewSong = previewSong,
-                        isPreviewPlaying = isPreviewPlaying,
-                        highlightedTrackUri = highlightedLocalTrackUri,
-                        onFilterChange = { value ->
-                            localMusicFilter = value
-                            setCurrentPage(1)
-                            jumpPageInput = "1"
-                        },
-                        onScan = scanLocalMusic,
-                        onSortClick = {
-                            val nextMode = localMusicSortMode.next()
-                            localMusicSortMode = nextMode
-                            folderPreferences.edit().putString("local_music_sort_mode", nextMode.name).apply()
-                            setCurrentPage(1)
-                            jumpPageInput = "1"
-                            status = "本地音乐排序：" + nextMode.description
-                        },
-                        onPlayTrack = { track, visibleTracks ->
-                            val song = FlacSiteSong(
-                                track.uri.toString(),
-                                "local",
-                                track.title,
-                                track.artist,
-                                track.album,
-                                "",
-                                track.durationMs.toString(),
-                                track.coverUri,
-                            )
-                            highlightedLocalTrackUri = track.uri.toString()
-                            previewQueue = visibleTracks.map {
-                                FlacSiteSong(
-                                    it.uri.toString(),
-                                    "local",
-                                    it.title,
-                                    it.artist,
-                                    it.album,
-                                    "",
-                                    it.durationMs.toString(),
-                                    it.coverUri,
-                                )
-                            }
-                            previewCurrentTrack = null
-                            previewCurrentPlaylistId = null
-                            selectedTrack = null
-                            playPreview(song)
-                        },
-                        onQueueNext = { track, visibleTracks ->
-                            queueLocalTrackForNext(track, visibleTracks)
-                        },
-                        onCopyTrack = { title, artist ->
-                            copySongAndArtist(title, artist)
-                        },
-                    )
-                    item(key = "playlist-pagination-footer", contentType = "pagination-footer") {
-                        MainScreenPaginationFooter(
-                            pageItemCount = playlistTabPageItemCount,
-                            pageCount = playlistTabPageCount,
-                            currentPage = playlistTabCurrentPage,
-                            pageSize = pageSize,
-                            jumpPageInput = jumpPageInput,
-                            jumpFieldFocused = jumpFieldFocused,
-                            busy = busy,
-                            onPageRequest = requestPage,
-                            onPageSizeChange = onPageSizeChange,
-                            onJumpPageInputChange = { jumpPageInput = it.filter(Char::isDigit).take(5) },
-                            onJumpFieldFocusChange = { jumpFieldFocused = it },
-                            onJumpPage = onPageJump,
-                            onBackToTop = onBackToListTop,
-                        )
-                    }
-                } else {
                 val currentPlaylist = playlistTabPlaylist
                 if (currentPlaylist != null) {
                     val pageOffset = (playlistTabCurrentPage - 1) * pageSize
@@ -3615,7 +3536,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 ) {
                                     localMusicContent(
                                         visibleTracks = filteredLocalMusicTracks,
-                        pageTracks = pageLocalMusicTracks,
+                                        pageTracks = pageLocalMusicTracks,
                                         filterText = localMusicFilter,
                                         isRestoringCaches = isRestoringCaches,
                                         isScanningLocalMusic = isScanningLocalMusic,
