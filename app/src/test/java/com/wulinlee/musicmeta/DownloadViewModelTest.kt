@@ -29,7 +29,7 @@ class DownloadViewModelTest {
         )
         val hiCnSource = DownloadTaskSourceReference(
             providerId = MusicSourceConfig.BACKEND_FLAC_SITE,
-            platformId = "wyy",
+            platformId = "netease",
             songId = "track-42",
         )
 

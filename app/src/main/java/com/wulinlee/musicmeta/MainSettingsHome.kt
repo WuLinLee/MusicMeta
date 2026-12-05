@@ -135,7 +135,6 @@ private fun PermissionRequirements(
     onItemClick: (PermissionRequirementItem) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("权限需求", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Text(
             "这里只列出应用实际用到的权限。缺少权限时可从这里开启；不会自动申请。",
             fontSize = 12.sp,

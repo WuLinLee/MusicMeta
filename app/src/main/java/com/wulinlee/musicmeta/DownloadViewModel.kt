@@ -76,7 +76,11 @@ internal data class DownloadUiState(
 
 internal fun downloadTaskSourceRowKey(source: DownloadTaskSourceReference?): String? {
     source ?: return null
-    val platform = if (source.providerId == MusicSourceConfig.BACKEND_GD_STUDIO) "gd:" + source.platformId else source.platformId
+    val platform = when {
+        source.providerId == MusicSourceConfig.BACKEND_GD_STUDIO -> "gd:" + source.platformId
+        source.platformId == "netease" -> "wyy"
+        else -> source.platformId
+    }
     return platform + ":" + source.songId
 }
 
