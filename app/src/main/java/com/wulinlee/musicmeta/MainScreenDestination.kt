@@ -1800,19 +1800,21 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         playlistBatchCacheKey(mode, id, size, page)
     }
 
-    val knownTracks = playlist?.let { current ->
-        val prefix = "$inputMode:${current.id}:"
-        val cachedTracks = pageCache.entries
-            .filter { it.key.startsWith(prefix) }
-            .sortedBy { entry ->
-                val parts = entry.key.split(":")
-                val size = parts.getOrNull(2)?.toIntOrNull() ?: 100
-                val page = parts.getOrNull(3)?.toIntOrNull() ?: 1
-                (page - 1) * size
-            }
-            .flatMap { it.value }
-        (current.tracks + cachedTracks).distinctBy { it.id }
-    }.orEmpty()
+    val knownTracks = remember(playlist, pageCache, inputMode) {
+        playlist?.let { current ->
+            val prefix = "$inputMode:${current.id}:"
+            val cachedTracks = pageCache.entries
+                .filter { it.key.startsWith(prefix) }
+                .sortedBy { entry ->
+                    val parts = entry.key.split(":")
+                    val size = parts.getOrNull(2)?.toIntOrNull() ?: 100
+                    val page = parts.getOrNull(3)?.toIntOrNull() ?: 1
+                    (page - 1) * size
+                }
+                .flatMap { it.value }
+            (current.tracks + cachedTracks).distinctBy { it.id }
+        }.orEmpty()
+    }
     val normalizedPlaylistFilter = remember(filterText) { filterText.trim() }
     val filteredKnownTracks = remember(knownTracks, normalizedPlaylistFilter) {
         knownTracks.filter {
@@ -3052,7 +3054,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 jumpPageInput = targetPage.toString()
                 selectedTrack = null
                 musicSearchViewModel.clearResults()
-                if (pageChanged) scope.launch { localListState.animateScrollToItem(0) }
+                if (pageChanged) scope.launch { localListState.scrollToItem(0) }
                 status = "已切换到本地第 $targetPage 页。"
             }
         } else {
@@ -3063,7 +3065,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 val pageChanged = targetPage != currentPage
                 setCurrentPage(targetPage)
                 jumpPageInput = targetPage.toString()
-                if (pageChanged) scope.launch { listState.animateScrollToItem(6) }
+                if (pageChanged) scope.launch { listState.scrollToItem(6) }
                 selectedTrack = null
                 musicSearchViewModel.clearResults()
     
