@@ -128,7 +128,7 @@ class PlaybackQueuePolicyTest {
                 historyPlaylistId = null,
                 currentTrackId = 7L,
                 currentPlaylistId = 99L,
-                selectedTrackId = 7L,
+                selectedTrackId = null,
                 visiblePlaylistId = null,
             ),
         )
