@@ -2464,11 +2464,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             title = { it.title },
         )
     }
-    val localPageCount = maxOf(1, (filteredLocalMusicTracks.size + pageSize - 1) / pageSize)
+    val safeLocalPageSize = pageSize.coerceAtLeast(1)
+    val localPageCount = maxOf(1, (filteredLocalMusicTracks.size + safeLocalPageSize - 1) / safeLocalPageSize)
     val safeLocalPage = currentPage.coerceIn(1, localPageCount)
-    val pageLocalMusicTracks = remember(filteredLocalMusicTracks, safeLocalPage, pageSize) {
-        val pageOffset = (safeLocalPage - 1) * pageSize.coerceAtLeast(1)
-        filteredLocalMusicTracks.drop(pageOffset).take(pageSize.coerceAtLeast(1))
+    val pageLocalMusicTracks = remember(filteredLocalMusicTracks, safeLocalPage, safeLocalPageSize) {
+        val pageOffset = (safeLocalPage - 1) * safeLocalPageSize
+        filteredLocalMusicTracks.drop(pageOffset).take(safeLocalPageSize)
     }
     LaunchedEffect(inputMode, currentPage, safeLocalPage, isRestoringCaches, isScanningLocalMusic) {
         if (inputMode == "local" && !isRestoringCaches && !isScanningLocalMusic && currentPage != safeLocalPage) {

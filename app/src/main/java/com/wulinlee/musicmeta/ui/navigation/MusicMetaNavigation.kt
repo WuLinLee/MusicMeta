@@ -11,7 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.createGraph
+import androidx.navigation.createGraph
 import androidx.navigation.compose.currentBackStackEntryAsState
 
 internal object MusicMetaMainTab {
