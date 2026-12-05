@@ -393,7 +393,7 @@ internal class DownloadViewModel(
                         watchDurableTask(submission.taskId)
                     } catch (error: Exception) {
                         sessionTaskIds.remove(submission.taskId)
-                        taskStore.markFailed(submission.taskId, DownloadTaskErrorCategory.UNKNOWN, System.currentTimeMillis())
+                        taskStore?.markFailed(submission.taskId, DownloadTaskErrorCategory.UNKNOWN, System.currentTimeMillis())
                         results[index] = DownloadBatchItemResult(item.title, DownloadBatchStatus.FAILED, error.message ?: "加入后台队列失败。")
                     }
                     publishBatchProgress(items.size, results)
