@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.provider.MediaStore
 import android.provider.DocumentsContract
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Build
 import android.widget.Toast
@@ -437,6 +438,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var selectedQuality by remember { mutableStateOf(folderPreferences.getString("quality", "320k") ?: "320k") }
     var showDownloadSettings by remember { mutableStateOf(false) }
     var showClearCacheConfirm by remember { mutableStateOf(false) }
+    var permissionStatusRefresh by remember { mutableStateOf(0) }
     var namingFormat by remember { mutableStateOf(folderPreferences.getString("naming_format", "song_title") ?: "song_title") }
     var downloadLyrics by remember { mutableStateOf(folderPreferences.getBoolean("download_lyrics", false)) }
     var writeAudioTags by remember { mutableStateOf(folderPreferences.getBoolean("write_audio_tags", true)) }
@@ -633,40 +635,47 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             localMusicFolderUri = uri
             folderPreferences.edit().putString("local_music_tree_uri", uri.toString()).apply()
+            permissionStatusRefresh++
         }.onFailure { captureError("选择本地音乐文件夹", it) }
     }
     val startLocalMusicScan: () -> Unit = {
         localMusicViewModel.scan(localMusicFolderUri)
     }
+    val runtimePermissions = runtimePermissionRequirements(Build.VERSION.SDK_INT)
+    val audioReadPermission = runtimePermissions.audioReadPermission
+    val notificationPermission = runtimePermissions.notificationsPermission
     val localAudioPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        permissionStatusRefresh++
         if (granted) startLocalMusicScan()
         else status = "未授予读取音频权限；仍可在设置中选择一个音乐文件夹扫描。"
     }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        permissionStatusRefresh++
+        if (!granted) status = "未授予通知权限；下载完成通知可能无法显示。"
+    }
+    val appPermissionSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        permissionStatusRefresh++
+    }
     val scanLocalMusic: () -> Unit = {
-        val audioPermission = if (Build.VERSION.SDK_INT >= 33) {
-            android.Manifest.permission.READ_MEDIA_AUDIO
-        } else {
-            android.Manifest.permission.READ_EXTERNAL_STORAGE
-        }
         if (localMusicFolderUri != null ||
-            ContextCompat.checkSelfPermission(context, audioPermission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(context, audioReadPermission) == PackageManager.PERMISSION_GRANTED
         ) {
             startLocalMusicScan()
         } else {
-            localAudioPermissionLauncher.launch(audioPermission)
+            localAudioPermissionLauncher.launch(audioReadPermission)
         }
     }
     LaunchedEffect(isRestoringCaches) {
         if (!isRestoringCaches && !didCheckLocalArtworkMigration) {
             didCheckLocalArtworkMigration = true
             val migrationVersion = folderPreferences.getInt("local_artwork_migration_version", 0)
-            val audioPermission = if (Build.VERSION.SDK_INT >= 33) {
-                android.Manifest.permission.READ_MEDIA_AUDIO
-            } else {
-                android.Manifest.permission.READ_EXTERNAL_STORAGE
-            }
+            val audioPermission = audioReadPermission
             val hasTreePermission = localMusicFolderUri != null &&
                 context.contentResolver.persistedUriPermissions.any {
                     it.uri == localMusicFolderUri && it.isReadPermission
@@ -674,7 +683,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             val hasMediaPermission = ContextCompat.checkSelfPermission(
                 context,
                 audioPermission,
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) == PackageManager.PERMISSION_GRANTED
             if (migrationVersion < 2 && localMusicTracks.isNotEmpty() && (hasTreePermission || hasMediaPermission)) {
                 // Refresh older cache entries to include file modification timestamps.
                 scanLocalMusic()
@@ -685,6 +694,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) {
+        permissionStatusRefresh++
         if (Settings.canDrawOverlays(context)) {
             floatingOverlayEnabled = true
             folderPreferences.edit().putBoolean("floating_overlay_enabled", true).apply()
@@ -705,6 +715,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 )
                 folderPreferences.edit().putString("destination_tree_uri", uri.toString()).apply()
                 destinationTreeUri = uri
+                permissionStatusRefresh++
                 val folderName = runCatching { DocumentFile.fromTreeUri(context, uri)?.name }.getOrNull()
                     ?: "所选文件夹"
                 status = "保存目录已设置为：" + folderName
@@ -714,6 +725,134 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             }
         }
     }
+    val audioPermissionGranted = remember(permissionStatusRefresh) {
+        ContextCompat.checkSelfPermission(context, audioReadPermission) == PackageManager.PERMISSION_GRANTED
+    }
+    val overlayPermissionGranted = remember(permissionStatusRefresh) {
+        Settings.canDrawOverlays(context)
+    }
+    val notificationPermissionGranted = remember(permissionStatusRefresh) {
+        notificationPermission == null ||
+            ContextCompat.checkSelfPermission(context, notificationPermission) == PackageManager.PERMISSION_GRANTED
+    }
+    val persistedTreePermissions = remember(permissionStatusRefresh) {
+        context.contentResolver.persistedUriPermissions.toList()
+    }
+    val localFolderPermissionStatus = when {
+        localMusicFolderUri == null -> "未单独指定"
+        persistedTreePermissions.any { it.uri == localMusicFolderUri && it.isReadPermission } -> "已授权"
+        else -> "需要重新授权"
+    }
+    val destinationFolderPermissionStatus = when {
+        destinationTreeUri == null -> "使用默认目录"
+        persistedTreePermissions.any { it.uri == destinationTreeUri && it.isWritePermission } -> "已授权"
+        else -> "需要重新授权"
+    }
+    val permissionRequirements = listOf(
+        PermissionRequirementItem(
+            title = "音乐与音频读取",
+            description = if (Build.VERSION.SDK_INT >= 33) {
+                "读取系统音乐库中的歌曲。未授权时，仍可通过选择本地音乐文件夹访问该文件夹。"
+            } else {
+                "读取设备音乐库；Android 12 及以下使用旧版存储读取权限。"
+            },
+            status = if (audioPermissionGranted) "已授权" else "未授权",
+            actionLabel = if (audioPermissionGranted) "已开启" else "点击开启读取权限",
+            actionEnabled = !audioPermissionGranted,
+            onClick = {
+                val requestedBefore = folderPreferences.getBoolean("audio_permission_requested", false)
+                val shouldShowRationale = (context as? Activity)
+                    ?.shouldShowRequestPermissionRationale(audioReadPermission) == true
+                if (shouldOpenAppPermissionSettings(audioPermissionGranted, requestedBefore, shouldShowRationale)) {
+                    appPermissionSettingsLauncher.launch(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+                    )
+                } else {
+                    folderPreferences.edit().putBoolean("audio_permission_requested", true).apply()
+                    localAudioPermissionLauncher.launch(audioReadPermission)
+                }
+            },
+        ),
+        PermissionRequirementItem(
+            title = "悬浮窗（显示在其他应用上层）",
+            description = "仅在使用桌面悬浮播放器时需要；不会影响应用内播放。",
+            status = if (overlayPermissionGranted) "已授权" else "未授权",
+            actionLabel = if (overlayPermissionGranted) "已开启" else "打开系统悬浮窗设置",
+            actionEnabled = !overlayPermissionGranted,
+            onClick = {
+                overlayPermissionLauncher.launch(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}"),
+                    ),
+                )
+            },
+        ),
+        PermissionRequirementItem(
+            title = "通知权限",
+            description = "用于显示下载完成等任务通知；媒体播放控制卡片由系统媒体会话管理。",
+            status = when {
+                notificationPermission == null -> "系统无需单独授权"
+                notificationPermissionGranted -> "已授权"
+                else -> "未授权"
+            },
+            actionLabel = when {
+                notificationPermission == null -> "无需操作"
+                notificationPermissionGranted -> "已开启"
+                else -> "点击开启通知权限"
+            },
+            actionEnabled = notificationPermission != null && !notificationPermissionGranted,
+            onClick = {
+                val permission = notificationPermission
+                if (permission != null) {
+                    val requestedBefore = folderPreferences.getBoolean("notification_permission_requested", false)
+                    val shouldShowRationale = (context as? Activity)
+                        ?.shouldShowRequestPermissionRationale(permission) == true
+                    if (shouldOpenAppPermissionSettings(notificationPermissionGranted, requestedBefore, shouldShowRationale)) {
+                        appPermissionSettingsLauncher.launch(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+                        )
+                    } else {
+                        folderPreferences.edit().putBoolean("notification_permission_requested", true).apply()
+                        notificationPermissionLauncher.launch(permission)
+                    }
+                }
+            },
+        ),
+        PermissionRequirementItem(
+            title = "本地音乐文件夹访问",
+            description = "通过系统文件夹选择器授权单个目录；未指定目录时可直接使用系统音乐库。",
+            status = localFolderPermissionStatus,
+            actionLabel = "管理本地音乐文件夹",
+            actionEnabled = true,
+            onClick = { showDownloadSettings = true },
+        ),
+        PermissionRequirementItem(
+            title = "下载保存目录访问",
+            description = "自定义保存目录使用系统文件夹授权；没有选择时使用应用默认目录。",
+            status = destinationFolderPermissionStatus,
+            actionLabel = "管理下载保存目录",
+            actionEnabled = true,
+            onClick = { showDownloadSettings = true },
+        ),
+        PermissionRequirementItem(
+            title = "管理所有文件",
+            description = "当前版本不需要全盘文件管理权限。应用使用音频媒体权限、MediaStore 和你选择的文件夹访问音乐与下载目录。",
+            status = "无需授权",
+            actionLabel = "不需要开启",
+            actionEnabled = false,
+            onClick = {},
+        ),
+        PermissionRequirementItem(
+            title = "本地歌曲标签写入",
+            description = "修改标签时由 Android 按操作弹出系统确认，不需要长期授予额外的全盘写入权限。",
+            status = "按操作确认",
+            actionLabel = "系统会在需要时提示",
+            actionEnabled = false,
+            onClick = {},
+        ),
+    )
+
     val destinationFolderName = remember(destinationTreeUri) {
         destinationTreeUri?.let { uri ->
             runCatching { DocumentFile.fromTreeUri(context, uri)?.name }.getOrNull()
@@ -3423,6 +3562,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 ) {
                     item(key = "settings-home") {
                         MainSettingsHome(
+                            permissionRequirements = permissionRequirements,
                             errorClassCount = errorReports.size,
                             errorOccurrences = errorReports.sumOf { it.count },
                             recentOperationCount = RecentOperationTrace.snapshot().size,

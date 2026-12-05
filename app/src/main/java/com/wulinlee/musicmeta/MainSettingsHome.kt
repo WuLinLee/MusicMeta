@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -17,8 +19,18 @@ import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SubInk
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SurfaceColor
 
+internal data class PermissionRequirementItem(
+    val title: String,
+    val description: String,
+    val status: String,
+    val actionLabel: String,
+    val actionEnabled: Boolean,
+    val onClick: () -> Unit,
+)
+
 @Composable
 internal fun MainSettingsHome(
+    permissionRequirements: List<PermissionRequirementItem>,
     errorClassCount: Int,
     errorOccurrences: Int,
     recentOperationCount: Int,
@@ -31,6 +43,7 @@ internal fun MainSettingsHome(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("设置与维护", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Text("管理音源、下载、存储与应用维护。原有偏好设置保持不变。", fontSize = 13.sp, color = SubInk)
+        PermissionRequirements(permissionRequirements)
         SettingsAction(
             title = "播放、音源与下载设置",
             description = "原右上角设置中的全部选项：音源平台、音质、悬浮窗、歌词、本地目录、下载与标签",
@@ -79,6 +92,77 @@ internal fun MainSettingsHome(
             title = "复制错误摘要与最近操作轨迹",
             description = "用于排查问题；不会清空诊断记录",
             onClick = onCopyDiagnostics,
+        )
+    }
+}
+
+@Composable
+private fun PermissionRequirements(items: List<PermissionRequirementItem>) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("权限需求", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text(
+            "这里只列出应用实际用到的权限。缺少权限时可从这里开启；不会自动申请。",
+            fontSize = 12.sp,
+            color = SubInk,
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(15.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(11.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                items.forEachIndexed { index, item ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = item.actionEnabled, onClick = item.onClick)
+                            .padding(vertical = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                item.title,
+                                modifier = Modifier.weight(1f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Ink,
+                            )
+                            Text(
+                                item.status,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (item.actionEnabled) SubInk else Ink,
+                            )
+                        }
+                        Text(item.description, fontSize = 11.sp, color = SubInk)
+                        Text(
+                            item.actionLabel,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (item.actionEnabled) Ink else SubInk,
+                        )
+                    }
+                    if (index != items.lastIndex) {
+                        androidx.compose.foundation.layout.Spacer(
+                            Modifier.fillMaxWidth().height(1.dp).background(
+                                com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Hairline,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            "管理所有文件权限：当前不需要开启。音乐库通过系统音频权限、MediaStore 和你选择的文件夹访问；下载目录使用 MediaStore 或文件夹授权。编辑歌曲标签时，系统会按操作单独确认写入。",
+            fontSize = 11.sp,
+            color = SubInk,
         )
     }
 }
