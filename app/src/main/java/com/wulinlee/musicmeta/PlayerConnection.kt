@@ -76,8 +76,43 @@ internal data class PlayerConnectionSnapshot(
     val failureSummary: String? = null,
     val failureSourceKey: String? = null,
     val retryRecommended: Boolean = false,
+    val playbackError: String? = null,
     val connectionError: String? = null,
 )
+
+internal fun shouldFinishLocalPlaybackLoading(
+    snapshot: PlayerConnectionSnapshot,
+    activeMediaId: String,
+): Boolean {
+    if (activeMediaId.isBlank() ||
+        (snapshot.mediaId != activeMediaId && snapshot.failureSourceKey != activeMediaId)
+    ) return false
+    return snapshot.isPlaying ||
+        snapshot.playbackState == Player.STATE_READY ||
+        snapshot.playbackState == Player.STATE_ENDED ||
+        snapshot.playbackState == Player.STATE_IDLE ||
+        !snapshot.playbackError.isNullOrBlank() ||
+        !snapshot.failureKind.isNullOrBlank() ||
+        !snapshot.connectionError.isNullOrBlank()
+}
+
+internal fun shouldUseQueuedNext(
+    mediaItemCount: Int,
+    currentIndex: Int,
+    shuffleEnabled: Boolean,
+): Boolean =
+    mediaItemCount > 1 &&
+        currentIndex in 0 until mediaItemCount &&
+        (shuffleEnabled || currentIndex + 1 < mediaItemCount)
+
+internal fun shouldUseQueuedPrevious(
+    mediaItemCount: Int,
+    currentIndex: Int,
+    shuffleEnabled: Boolean,
+): Boolean =
+    mediaItemCount > 1 &&
+        currentIndex in 0 until mediaItemCount &&
+        (shuffleEnabled || currentIndex > 0)
 
 /**
  * The only app-side connection to MusicMetaPlaybackService.
@@ -113,6 +148,8 @@ internal class PlayerConnection(context: Context) {
                 isPlaying = false,
                 isLoading = false,
                 playbackState = Player.STATE_IDLE,
+                playbackError = error.message?.takeIf(String::isNotBlank)
+                    ?: "Media3 播放失败（错误码 ${error.errorCode}）。",
             )
         }
     }
@@ -151,15 +188,18 @@ internal class PlayerConnection(context: Context) {
                     failureSummary = null,
                     failureSourceKey = null,
                     retryRecommended = false,
+                    playbackError = null,
                 )
                 return
             }
+            val summary = extras.getString(MusicMetaPlaybackService.EXTRA_PLAYBACK_FAILURE_SUMMARY)
             _snapshot.value = current.copy(
                 failureEventId = current.failureEventId + 1L,
                 failureKind = kind,
-                failureSummary = extras.getString(MusicMetaPlaybackService.EXTRA_PLAYBACK_FAILURE_SUMMARY),
+                failureSummary = summary,
                 failureSourceKey = extras.getString(MusicMetaPlaybackService.EXTRA_PLAYBACK_SOURCE_KEY),
                 retryRecommended = extras.getBoolean(MusicMetaPlaybackService.EXTRA_PLAYBACK_RETRY_RECOMMENDED),
+                playbackError = summary?.takeIf(String::isNotBlank) ?: "播放服务报告了媒体读取错误。",
             )
         }
 
@@ -294,7 +334,7 @@ internal class PlayerConnection(context: Context) {
             _snapshot.value = _snapshot.value.copy(connectionError = message)
             throw IOException(message)
         }
-        _snapshot.value = _snapshot.value.copy(connectionError = null)
+        _snapshot.value = _snapshot.value.copy(connectionError = null, playbackError = null)
     }
 
     /** Updates only the current item's public artwork URI; no request credentials are sent. */
@@ -344,9 +384,11 @@ internal class PlayerConnection(context: Context) {
     /** Use the service queue when a queued item exists; otherwise let app navigation resolve one. */
     fun playQueuedNext(): Boolean {
         val current = _controller.value ?: return false
-        if (current.mediaItemCount <= 0 || current.currentMediaItemIndex < 0 ||
-            current.currentMediaItemIndex + 1 >= current.mediaItemCount ||
-            !current.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        if (!shouldUseQueuedNext(
+                current.mediaItemCount,
+                current.currentMediaItemIndex,
+                current.shuffleModeEnabled,
+            ) || !current.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
         ) return false
         current.seekToNextMediaItem()
         return true
@@ -354,8 +396,11 @@ internal class PlayerConnection(context: Context) {
 
     fun playQueuedPrevious(): Boolean {
         val current = _controller.value ?: return false
-        if (current.currentMediaItemIndex <= 0 ||
-            !current.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        if (!shouldUseQueuedPrevious(
+                current.mediaItemCount,
+                current.currentMediaItemIndex,
+                current.shuffleModeEnabled,
+            ) || !current.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         ) return false
         current.seekToPreviousMediaItem()
         return true

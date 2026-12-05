@@ -169,6 +169,7 @@ import kotlin.math.roundToInt
 import kotlin.math.ceil
 
 private const val FLAC_SITE_HOME = "https://flac.music.hi.cn/"
+private const val LOCAL_PREVIEW_LOAD_TIMEOUT_MS = 15_000L
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1307,7 +1308,30 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     if (playbackGeneration != previewPlaybackGeneration ||
                         previewSong?.let(sourceSongKey) != songKey
                     ) return@launch
-                    playerConnection.playQueueAndAwait(listOf(playbackItem), 0)
+                    val localQueuePlan = if (song.platform == "local") {
+                        localPlaybackQueuePlan(previewQueue, songKey)
+                    } else null
+                    val queueItems = localQueuePlan?.items ?: listOf(playbackItem)
+                    val startIndex = localQueuePlan?.startIndex ?: 0
+                    playerConnection.playQueueAndAwait(queueItems, startIndex)
+                    if (song.platform == "local") {
+                        playbackScope.launch {
+                            delay(LOCAL_PREVIEW_LOAD_TIMEOUT_MS)
+                            if (playbackGeneration == previewPlaybackGeneration &&
+                                previewSong?.let { it.platform + ":" + it.id } == songKey &&
+                                isPreviewLoading
+                            ) {
+                                isPreviewLoading = false
+                                isPreviewLyricsLoading = false
+                                val latestSnapshot = playerConnection.snapshot.value
+                                val message = latestSnapshot.playbackError
+                                    ?.takeIf(String::isNotBlank)
+                                    ?: "本地歌曲在 15 秒内没有进入可播放状态，请检查文件是否可读取以及访问权限是否有效。"
+                                status = "本地音乐加载失败：《${song.title}》：$message"
+                                captureError("本地音乐播放加载超时", IOException(message))
+                            }
+                        }
+                    }
                     pendingPreviewTrace = PendingPreviewTrace(
                         mediaId = songKey,
                         startedAtNanos = playbackTraceStartedAt,
@@ -1358,6 +1382,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         previewSong?.let(sourceSongKey) == songKey
                     ) {
                         isPreviewLoading = false
+                        isPreviewLyricsLoading = false
                     }
                     throw error
                 } catch (error: Exception) {
@@ -2037,10 +2062,21 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         playerConnection.snapshot.collect { snapshot ->
             val activeSong = previewSong
             val activeKey = activeSong?.let(sourceSongKey)
-            if (activeSong == null || activeKey == null || snapshot.mediaId != activeKey) {
+            val localFailureMatches = activeSong?.platform == "local" &&
+                activeKey != null && snapshot.failureSourceKey == activeKey
+            if (activeSong == null || activeKey == null ||
+                (snapshot.mediaId != activeKey && !localFailureMatches)
+            ) {
                 lastCompletedMediaId = null
                 lastStartedMediaId = null
                 return@collect
+            }
+
+            if (activeSong.platform == "local" &&
+                shouldFinishLocalPlaybackLoading(snapshot, activeKey)
+            ) {
+                isPreviewLoading = false
+                isPreviewLyricsLoading = false
             }
 
             if (snapshot.isPlaying && lastStartedMediaId != activeKey) {
@@ -2109,6 +2145,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 val summary = snapshot.failureSummary?.takeIf { it.isNotBlank() } ?: "音源播放失败"
                 isPreviewPlaying = false
                 isPreviewLoading = false
+                isPreviewLyricsLoading = false
                 if (snapshot.retryRecommended && previewUrlRetryAttemptedSongKey != activeKey) {
                     RecentOperationTrace.record(
                         RecentOperationTrace.start(),

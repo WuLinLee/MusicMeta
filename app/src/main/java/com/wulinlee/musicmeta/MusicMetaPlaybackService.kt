@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -104,6 +105,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
     private lateinit var exoPlayer: ExoPlayer
     private lateinit var session: MediaSession
     private lateinit var queueCoordinator: Media3PlaybackQueueCoordinator
+    private var queueAwarePlayer: MusicMetaQueueAwarePlayer? = null
     private var shuffleEndAdvancePending = false
     private var endNavigationRequestedForMediaId: String? = null
     private var floatingOverlayEnabled = false
@@ -159,6 +161,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
                     }
                 }
                 queueCoordinator.onMediaItemTransition(sequentialIndex)
+                updateConnectedControllerCommands()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -193,10 +196,21 @@ class MusicMetaPlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val queueAwarePlayer = MusicMetaQueueAwarePlayer(exoPlayer, queueCoordinator) { direction, automatic ->
-            requestAppNavigation(direction, automatic)
-        }
-        session = MediaSession.Builder(this, queueAwarePlayer)
+        val mediaSessionPlayer = MusicMetaQueueAwarePlayer(
+            exoPlayer = exoPlayer,
+            queueCoordinator = queueCoordinator,
+            onQueueNavigationRequested = { direction, automatic ->
+                requestAppNavigation(direction, automatic)
+            },
+            canRequestAppNavigation = {
+                ::session.isInitialized && session.connectedControllers.any {
+                    it.uid == android.os.Process.myUid()
+                }
+            },
+            onNavigationStateChanged = { updateConnectedControllerCommands() },
+        )
+        queueAwarePlayer = mediaSessionPlayer
+        session = MediaSession.Builder(this, mediaSessionPlayer)
             .setId("MusicMetaMedia3Session")
             .setSessionActivity(sessionActivity)
             .setBitmapLoader(createMediaSessionBitmapLoader())
@@ -386,8 +400,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
     private fun buildMediaButtons(): List<CommandButton> = listOf(
         CommandButton.Builder(CommandButton.ICON_PREVIOUS)
             .setDisplayName("上一首")
-            .setSessionCommand(requestPreviousCommand)
-            .setEnabled(true)
+            .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
             .setSlots(CommandButton.SLOT_BACK)
             .build(),
         CommandButton.Builder(CommandButton.ICON_PLAY)
@@ -397,8 +410,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
             .build(),
         CommandButton.Builder(CommandButton.ICON_NEXT)
             .setDisplayName("下一首")
-            .setSessionCommand(requestNextCommand)
-            .setEnabled(true)
+            .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
             .setSlots(CommandButton.SLOT_FORWARD)
             .build(),
         CommandButton.Builder(CommandButton.ICON_UNDEFINED)
@@ -425,14 +437,19 @@ class MusicMetaPlaybackService : MediaSessionService() {
             }
             .build()
 
-    private fun playerCommandsFor(controller: MediaSession.ControllerInfo): Player.Commands =
-        queueNavigationCommands(
+    private fun playerCommandsFor(controller: MediaSession.ControllerInfo): Player.Commands {
+        val hasAppNavigation = controller.uid == android.os.Process.myUid() ||
+            session.connectedControllers.any { it.uid == android.os.Process.myUid() }
+        return queueNavigationCommands(
             MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS,
-            queueCoordinator.hasQueue,
+            hasQueue = queueCoordinator.canNavigate,
+            hasAppNavigation = hasAppNavigation,
         )
+    }
 
     private fun updateConnectedControllerCommands() {
         if (!::session.isInitialized) return
+        queueAwarePlayer?.refreshQueueState()
         session.connectedControllers.forEach { controller ->
             session.setAvailableCommands(
                 controller,
@@ -459,7 +476,22 @@ class MusicMetaPlaybackService : MediaSessionService() {
         if (!::session.isInitialized) return
         val appController = session.connectedControllers.firstOrNull {
             it.uid == android.os.Process.myUid()
-        } ?: return
+        }
+        if (appController == null) {
+            val directionLabel = if (direction < 0) "上一首" else "下一首"
+            val sourceKey = exoPlayer.currentMediaItem
+                ?.localConfiguration
+                ?.tag as? Media3RequestTag
+            val message = "需要应用层处理$directionLabel，但当前没有已连接的应用播放控制器。"
+            Log.w("MusicMetaPlaybackService", message)
+            session.setSessionExtras(Bundle().apply {
+                putString(EXTRA_PLAYBACK_FAILURE_KIND, "NAVIGATION_UNAVAILABLE")
+                putString(EXTRA_PLAYBACK_FAILURE_SUMMARY, message)
+                putString(EXTRA_PLAYBACK_SOURCE_KEY, sourceKey?.sourceKey)
+                putBoolean(EXTRA_PLAYBACK_RETRY_RECOMMENDED, false)
+            })
+            return
+        }
         val action = if (direction < 0) CUSTOM_ACTION_REQUEST_PREVIOUS else CUSTOM_ACTION_REQUEST_NEXT
         session.sendCustomCommand(
             appController,

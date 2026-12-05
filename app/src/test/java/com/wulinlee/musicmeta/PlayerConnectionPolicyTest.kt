@@ -25,6 +25,42 @@ class PlayerConnectionPolicyTest {
     }
 
     @Test
+    fun localPlaybackLoadingFinishesForEveryReadyPlayingTerminalOrFailureSignal() {
+        val mediaId = "local:content://media/42"
+        val buffering = PlayerConnectionSnapshot(
+            mediaId = mediaId,
+            platform = "local",
+            playbackState = Player.STATE_BUFFERING,
+            isLoading = true,
+        )
+        assertFalse(shouldFinishLocalPlaybackLoading(buffering, mediaId))
+        assertFalse(shouldFinishLocalPlaybackLoading(buffering.copy(mediaId = "local:other"), mediaId))
+
+        assertTrue(shouldFinishLocalPlaybackLoading(buffering.copy(playbackState = Player.STATE_READY), mediaId))
+        assertTrue(shouldFinishLocalPlaybackLoading(buffering.copy(isPlaying = true), mediaId))
+        assertTrue(shouldFinishLocalPlaybackLoading(buffering.copy(playbackState = Player.STATE_ENDED), mediaId))
+        assertTrue(shouldFinishLocalPlaybackLoading(buffering.copy(playbackState = Player.STATE_IDLE), mediaId))
+        assertTrue(shouldFinishLocalPlaybackLoading(buffering.copy(playbackError = "permission denied"), mediaId))
+        assertTrue(shouldFinishLocalPlaybackLoading(buffering.copy(failureKind = "LOCAL_FILE"), mediaId))
+        assertTrue(
+            shouldFinishLocalPlaybackLoading(
+                buffering.copy(mediaId = null, failureSourceKey = mediaId, playbackError = "cannot read"),
+                mediaId,
+            ),
+        )
+    }
+
+    @Test
+    fun queuedNextAtLastPhysicalIndexRemainsAvailableInShuffleMode() {
+        assertFalse(shouldUseQueuedNext(mediaItemCount = 4, currentIndex = 3, shuffleEnabled = false))
+        assertTrue(shouldUseQueuedNext(mediaItemCount = 4, currentIndex = 3, shuffleEnabled = true))
+        assertFalse(shouldUseQueuedNext(mediaItemCount = 1, currentIndex = 0, shuffleEnabled = true))
+        assertFalse(shouldUseQueuedNext(mediaItemCount = 4, currentIndex = 4, shuffleEnabled = true))
+        assertFalse(shouldUseQueuedPrevious(mediaItemCount = 4, currentIndex = 0, shuffleEnabled = false))
+        assertTrue(shouldUseQueuedPrevious(mediaItemCount = 4, currentIndex = 0, shuffleEnabled = true))
+    }
+
+    @Test
     fun rejectedQueueCommandsHaveActionableFailureMessages() {
         assertTrue(
             sessionCommandResultFailureMessage(SessionResult.RESULT_ERROR_BAD_VALUE)

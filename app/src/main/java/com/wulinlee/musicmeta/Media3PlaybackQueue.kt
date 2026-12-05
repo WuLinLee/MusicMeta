@@ -11,6 +11,39 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlin.random.Random
 
+internal data class LocalPlaybackQueuePlan(
+    val items: List<Media3PlaybackItem>,
+    val startIndex: Int,
+)
+
+/** Build the complete visible local queue and locate the selected local track. */
+internal fun localPlaybackQueuePlan(
+    queue: List<FlacSiteSong>,
+    currentMediaId: String,
+): LocalPlaybackQueuePlan? {
+    val items = queue.asSequence()
+        .filter { it.platform == "local" && it.id.isNotBlank() }
+        .map { song ->
+            val mediaId = "local:${song.id}"
+            Media3PlaybackItem(
+                mediaId = mediaId,
+                uri = song.id,
+                sourceKey = mediaId,
+                title = song.title,
+                artist = song.artist,
+                album = song.album,
+                coverUrl = song.coverUrl,
+                durationMs = song.durationMs.takeIf { it > 0L }
+                    ?: song.time.toLongOrNull()?.coerceAtLeast(0L)
+                    ?: 0L,
+                platform = "local",
+            )
+        }
+        .toList()
+    val startIndex = items.indexOfFirst { it.mediaId == currentMediaId }
+    return if (startIndex >= 0) LocalPlaybackQueuePlan(items, startIndex) else null
+}
+
 /** Service-owned queue state; random candidates always come from PlaybackQueuePolicy. */
 internal class Media3PlaybackQueueCoordinator(
     private val random: Random = Random.Default,
@@ -27,6 +60,13 @@ internal class Media3PlaybackQueueCoordinator(
 
     val hasQueue: Boolean
         get() = items.isNotEmpty() && currentIndex in items.indices
+
+    val canNavigate: Boolean
+        get() = hasQueue && if (shuffleEnabled) {
+            shuffleCandidateIndices().isNotEmpty() || playbackHistory.any { it in items.indices }
+        } else {
+            currentIndex > 0 || currentIndex < items.lastIndex
+        }
 
     var shuffleEnabled: Boolean = false
         private set
@@ -156,9 +196,12 @@ internal class Media3PlaybackQueueCoordinator(
     }
 }
 
-/** Exact Media3 commands exposed while the app has a navigation queue. */
-internal fun queueNavigationCommandIds(hasQueue: Boolean): IntArray =
-    if (!hasQueue) {
+/** Exact Media3 skip commands exposed for a service queue or app-navigation fallback. */
+internal fun queueNavigationCommandIds(
+    hasQueue: Boolean,
+    hasAppNavigation: Boolean = false,
+): IntArray =
+    if (!hasQueue && !hasAppNavigation) {
         intArrayOf()
     } else {
         intArrayOf(
@@ -169,12 +212,13 @@ internal fun queueNavigationCommandIds(hasQueue: Boolean): IntArray =
         )
     }
 
-/** Adds queue-backed skip commands without exposing them for an empty player. */
+/** Keep standard skip commands available whenever either navigation path can handle them. */
 internal fun queueNavigationCommands(
     commands: Player.Commands,
     hasQueue: Boolean,
+    hasAppNavigation: Boolean = false,
 ): Player.Commands {
-    val queueCommands = queueNavigationCommandIds(hasQueue)
+    val queueCommands = queueNavigationCommandIds(hasQueue, hasAppNavigation)
     if (queueCommands.isEmpty()) return commands
     return commands.buildUpon().addAll(*queueCommands).build()
 }
@@ -187,17 +231,32 @@ internal class MusicMetaQueueAwarePlayer(
     private val exoPlayer: ExoPlayer,
     private val queueCoordinator: Media3PlaybackQueueCoordinator,
     private val onQueueNavigationRequested: (direction: Int, automaticAdvance: Boolean) -> Unit,
+    private val canRequestAppNavigation: () -> Boolean = { true },
+    private val onNavigationStateChanged: () -> Unit = {},
 ) : ForwardingSimpleBasePlayer(exoPlayer) {
     override fun getState(): SimpleBasePlayer.State {
         val state = super.getState()
         return state.buildUpon()
-            .setAvailableCommands(queueNavigationCommands(state.availableCommands, queueCoordinator.hasQueue))
+            .setAvailableCommands(
+                queueNavigationCommands(
+                    state.availableCommands,
+                    hasQueue = queueCoordinator.canNavigate,
+                    hasAppNavigation = canRequestAppNavigation(),
+                ),
+            )
             .setShuffleModeEnabled(queueCoordinator.shuffleEnabled)
             .build()
     }
 
+    /** Re-read queue and app-navigation capabilities after service-owned state changes. */
+    fun refreshQueueState() {
+        invalidateState()
+    }
+
     override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
         queueCoordinator.setShuffleEnabled(shuffleModeEnabled)
+        invalidateState()
+        onNavigationStateChanged()
         return Futures.immediateVoidFuture()
     }
 

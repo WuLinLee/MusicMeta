@@ -23,6 +23,32 @@ class Media3PlaybackQueueTest {
     )
 
     @Test
+    fun localPreviewQueueMapsEveryVisibleTrackAndSelectedStartIndex() {
+        val visible = listOf(
+            FlacSiteSong(
+                id = "content://media/first", platform = "local", title = "First",
+                artist = "Artist", album = "", sign = "", time = "1200", coverUrl = "",
+            ),
+            FlacSiteSong(
+                id = "content://media/selected", platform = "local", title = "Selected",
+                artist = "Artist", album = "Album", sign = "", time = "2400", coverUrl = "content://cover/2",
+            ),
+            FlacSiteSong(
+                id = "https://example.invalid/ignored", platform = "gd:qq", title = "Remote",
+                artist = "Artist", album = "", sign = "", time = "0", coverUrl = "",
+            ),
+        )
+
+        val plan = localPlaybackQueuePlan(visible, "local:content://media/selected")
+
+        assertEquals(listOf("local:content://media/first", "local:content://media/selected"), plan?.items?.map { it.mediaId })
+        assertEquals(1, plan?.startIndex)
+        assertEquals("content://media/selected", plan?.items?.get(1)?.uri)
+        assertEquals(2400L, plan?.items?.get(1)?.durationMs)
+        assertEquals(null, localPlaybackQueuePlan(visible, "local:missing"))
+    }
+
+    @Test
     fun sequentialQueueUsesOriginalOrder() {
         val queue = Media3PlaybackQueueCoordinator(Random(1))
         queue.setQueue((0..3).map { item(it) }, startIndex = 1)
@@ -58,6 +84,18 @@ class Media3PlaybackQueueTest {
         queue.onMediaItemTransition(1)
         queue.onMediaItemTransition(2)
         assertEquals(listOf(0, 1), queue.shuffleCandidateIndices())
+    }
+
+    @Test
+    fun shuffleCanChooseNextWhenCurrentIsLastPhysicalQueueEntry() {
+        val queue = Media3PlaybackQueueCoordinator(Random(22))
+        queue.setQueue((0..4).map { item(it) }, startIndex = 4)
+        queue.setShuffleEnabled(true)
+
+        val next = queue.nextIndex()
+
+        assertTrue(next != null)
+        assertTrue(next!! in 0..3)
     }
 
     @Test
@@ -163,17 +201,16 @@ class Media3PlaybackQueueTest {
 
 
     @Test
-    fun queueNavigationPolicyExposesAllFourSkipCommandsOnlyWhenQueueExists() {
+    fun queueNavigationPolicyExposesAllFourSkipCommandsForQueueOrAppFallback() {
         assertTrue(queueNavigationCommandIds(hasQueue = false).isEmpty())
 
-        assertEquals(
-            listOf(
-                androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS,
-                androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
-                androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT,
-                androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-            ),
-            queueNavigationCommandIds(hasQueue = true).toList(),
+        val expected = listOf(
+            androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS,
+            androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+            androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT,
+            androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
         )
+        assertEquals(expected, queueNavigationCommandIds(hasQueue = true).toList())
+        assertEquals(expected, queueNavigationCommandIds(hasQueue = false, hasAppNavigation = true).toList())
     }
 }
