@@ -297,23 +297,42 @@ internal class DownloadViewModel(
         _state.update { it.copy(isResolvingUrl = true, isDownloading = false, progressMessage = "正在加入后台下载队列……") }
         val job = viewModelScope.launch {
             var createdTaskId: String? = null
+            var pendingSessionTaskId: String? = null
             try {
                 val submission = createTaskSubmission(request, UUID.randomUUID().toString(), null)
                 val now = System.currentTimeMillis()
-                if (taskStore?.create(DownloadTaskRecord(submission, createdAtEpochMillis = now, updatedAtEpochMillis = now)) != true) {
+                pendingSessionTaskId = submission.taskId
+                sessionTaskIds += submission.taskId
+                val created = try {
+                    taskStore?.create(
+                        DownloadTaskRecord(submission, createdAtEpochMillis = now, updatedAtEpochMillis = now),
+                    ) == true
+                } catch (error: Throwable) {
+                    sessionTaskIds.remove(submission.taskId)
+                    pendingSessionTaskId = null
+                    throw error
+                }
+                if (!created) {
+                    sessionTaskIds.remove(submission.taskId)
+                    pendingSessionTaskId = null
                     throw IllegalStateException("无法创建下载任务记录。")
                 }
                 createdTaskId = submission.taskId
-                sessionTaskIds += submission.taskId
+                pendingSessionTaskId = null
                 activeScheduledTaskId = submission.taskId
                 downloadScheduler?.enqueue(submission) ?: throw IllegalStateException("后台下载调度器不可用。")
                 activeScheduledTaskId = submission.taskId
                 eventsChannel.trySend(DownloadEvent.TaskQueued(taskTitle(submission), false))
                 watchDurableTask(submission.taskId)
             } catch (error: CancellationException) {
-                createdTaskId?.let { taskStore?.markCancelled(it, System.currentTimeMillis()) }
+                pendingSessionTaskId?.let(sessionTaskIds::remove)
+                createdTaskId?.let {
+                    sessionTaskIds.remove(it)
+                    taskStore?.markCancelled(it, System.currentTimeMillis())
+                }
                 throw error
             } catch (error: Exception) {
+                pendingSessionTaskId?.let(sessionTaskIds::remove)
                 createdTaskId?.let {
                     sessionTaskIds.remove(it)
                     taskStore?.markFailed(it, DownloadTaskErrorCategory.UNKNOWN, System.currentTimeMillis())
@@ -351,12 +370,21 @@ internal class DownloadViewModel(
                     }
                     val submission = createTaskSubmission(request, UUID.randomUUID().toString(), batchId)
                     val now = System.currentTimeMillis()
-                    if (taskStore?.create(DownloadTaskRecord(submission, createdAtEpochMillis = now, updatedAtEpochMillis = now)) != true) {
+                    sessionTaskIds += submission.taskId
+                    val created = try {
+                        taskStore?.create(
+                            DownloadTaskRecord(submission, createdAtEpochMillis = now, updatedAtEpochMillis = now),
+                        ) == true
+                    } catch (error: Throwable) {
+                        sessionTaskIds.remove(submission.taskId)
+                        throw error
+                    }
+                    if (!created) {
+                        sessionTaskIds.remove(submission.taskId)
                         results[index] = DownloadBatchItemResult(item.title, DownloadBatchStatus.FAILED, "无法创建持久下载任务。")
                         publishBatchProgress(items.size, results)
                         continue
                     }
-                    sessionTaskIds += submission.taskId
                     try {
                         downloadScheduler?.enqueue(submission) ?: throw IllegalStateException("后台下载调度器不可用。")
                         taskIndexes[submission.taskId] = index
