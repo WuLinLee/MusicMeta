@@ -241,7 +241,9 @@ internal class MusicMetaQueueAwarePlayer(
                 queueNavigationCommands(
                     state.availableCommands,
                     hasQueue = queueCoordinator.canNavigate,
-                    hasAppNavigation = canRequestAppNavigation(),
+                    // The app-navigation callback is always installed; it logs and reports
+                    // an unavailable foreground controller rather than silently dropping input.
+                    hasAppNavigation = true,
                 ),
             )
             .setShuffleModeEnabled(queueCoordinator.shuffleEnabled)

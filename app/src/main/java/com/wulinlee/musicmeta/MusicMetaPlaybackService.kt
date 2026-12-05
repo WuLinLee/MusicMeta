@@ -202,11 +202,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
             onQueueNavigationRequested = { direction, automatic ->
                 requestAppNavigation(direction, automatic)
             },
-            canRequestAppNavigation = {
-                ::session.isInitialized && session.connectedControllers.any {
-                    it.uid == android.os.Process.myUid()
-                }
-            },
+            canRequestAppNavigation = { true },
             onNavigationStateChanged = { updateConnectedControllerCommands() },
         )
         queueAwarePlayer = mediaSessionPlayer
@@ -438,12 +434,12 @@ class MusicMetaPlaybackService : MediaSessionService() {
             .build()
 
     private fun playerCommandsFor(controller: MediaSession.ControllerInfo): Player.Commands {
-        val hasAppNavigation = controller.uid == android.os.Process.myUid() ||
-            session.connectedControllers.any { it.uid == android.os.Process.myUid() }
         return queueNavigationCommands(
             MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS,
             hasQueue = queueCoordinator.canNavigate,
-            hasAppNavigation = hasAppNavigation,
+            // requestAppNavigation remains a valid fallback and reports clearly when the app
+            // controller is not connected.
+            hasAppNavigation = true,
         )
     }
 
