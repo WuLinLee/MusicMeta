@@ -3535,7 +3535,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         )
                     }
                 }
-                }
             }
     
     
