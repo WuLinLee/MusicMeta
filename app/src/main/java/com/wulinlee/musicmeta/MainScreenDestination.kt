@@ -2258,10 +2258,11 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     pendingRequestMediaId = pendingPreviewRequestMediaId,
                 )
             ) {
+                val serviceMediaId = currentId ?: return@collect
                 val platformPrefix = snapshot.platform + ":"
-                if (currentId.startsWith(platformPrefix) && currentId.length > platformPrefix.length) {
+                if (serviceMediaId.startsWith(platformPrefix) && serviceMediaId.length > platformPrefix.length) {
                     val restoredSong = FlacSiteSong(
-                        id = currentId.removePrefix(platformPrefix),
+                        id = serviceMediaId.removePrefix(platformPrefix),
                         platform = snapshot.platform,
                         title = snapshot.title,
                         artist = snapshot.artist,
