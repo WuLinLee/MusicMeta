@@ -23,8 +23,9 @@ internal object MusicMetaMainTab {
 }
 
 /**
- * Keep all three top-level pages composed while retaining Navigation as the route source of truth.
- * The pager is not user-draggable; hidden pages remain outside the viewport and are clipped.
+ * Keep Navigation as the route source of truth while composing only the active top-level page.
+ * Scroll, filter and page state are hoisted above this host, so switching routes preserves them
+ * without keeping multiple large LazyColumns and their visible image requests active together.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -74,7 +75,7 @@ internal fun MainTabNavigationHost(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
             userScrollEnabled = false,
-            beyondViewportPageCount = 2,
+            beyondViewportPageCount = 0,
             key = { it },
         ) { page ->
             when (page) {
