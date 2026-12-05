@@ -80,7 +80,14 @@ internal sealed interface DownloadEvent {
     data class SourceResolved(val usedGdStudio: Boolean) : DownloadEvent
     data class MetadataWarning(val error: Exception) : DownloadEvent
     data class TaskQueued(val title: String, val isBatch: Boolean) : DownloadEvent
-    data class TaskFinished(val taskId: String, val title: String, val stage: DownloadTaskStage, val errorCategory: DownloadTaskErrorCategory?, val isBatch: Boolean) : DownloadEvent
+    data class TaskFinished(
+        val taskId: String,
+        val title: String,
+        val stage: DownloadTaskStage,
+        val errorCategory: DownloadTaskErrorCategory?,
+        val isBatch: Boolean,
+        val savedLocation: String? = null,
+    ) : DownloadEvent
 }
 
 /** Owns URL resolution and the complete download workflow independently of the Activity. */
@@ -102,6 +109,7 @@ internal class DownloadViewModel(
     private var activeScheduledTaskId: String? = null
     private var activeScheduledBatchId: String? = null
     private val durableWatchJobs = mutableMapOf<String, Job>()
+    private val sessionTaskIds = mutableSetOf<String>()
 
     init {
         if (taskStore != null) viewModelScope.launch {
@@ -296,6 +304,7 @@ internal class DownloadViewModel(
                     throw IllegalStateException("无法创建下载任务记录。")
                 }
                 createdTaskId = submission.taskId
+                sessionTaskIds += submission.taskId
                 activeScheduledTaskId = submission.taskId
                 downloadScheduler?.enqueue(submission) ?: throw IllegalStateException("后台下载调度器不可用。")
                 activeScheduledTaskId = submission.taskId
@@ -305,7 +314,10 @@ internal class DownloadViewModel(
                 createdTaskId?.let { taskStore?.markCancelled(it, System.currentTimeMillis()) }
                 throw error
             } catch (error: Exception) {
-                createdTaskId?.let { taskStore?.markFailed(it, DownloadTaskErrorCategory.UNKNOWN, System.currentTimeMillis()) }
+                createdTaskId?.let {
+                    sessionTaskIds.remove(it)
+                    taskStore?.markFailed(it, DownloadTaskErrorCategory.UNKNOWN, System.currentTimeMillis())
+                }
                 _state.update { it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null) }
                 eventsChannel.trySend(DownloadEvent.ResolutionFailed(error))
             } finally {
@@ -344,12 +356,15 @@ internal class DownloadViewModel(
                         publishBatchProgress(items.size, results)
                         continue
                     }
+                    sessionTaskIds += submission.taskId
                     try {
                         downloadScheduler?.enqueue(submission) ?: throw IllegalStateException("后台下载调度器不可用。")
                         taskIndexes[submission.taskId] = index
                         results[index] = DownloadBatchItemResult(item.title, DownloadBatchStatus.QUEUED, "已加入后台队列。")
                         eventsChannel.trySend(DownloadEvent.TaskQueued(item.title, true))
+                        watchDurableTask(submission.taskId)
                     } catch (error: Exception) {
+                        sessionTaskIds.remove(submission.taskId)
                         taskStore.markFailed(submission.taskId, DownloadTaskErrorCategory.UNKNOWN, System.currentTimeMillis())
                         results[index] = DownloadBatchItemResult(item.title, DownloadBatchStatus.FAILED, error.message ?: "加入后台队列失败。")
                     }
@@ -430,7 +445,19 @@ internal class DownloadViewModel(
                 _state.update { it.copy(isResolvingUrl = false, isDownloading = false, progressMessage = null) }
                 if (activeScheduledTaskId == taskId) activeScheduledTaskId = null
             }
-            eventsChannel.trySend(DownloadEvent.TaskFinished(taskId, title, record.stage, record.errorCategory, record.submission.batchId != null))
+            val createdInThisSession = sessionTaskIds.remove(taskId)
+            if (record.stage != DownloadTaskStage.COMPLETED || createdInThisSession) {
+                eventsChannel.trySend(
+                    DownloadEvent.TaskFinished(
+                        taskId = taskId,
+                        title = title,
+                        stage = record.stage,
+                        errorCategory = record.errorCategory,
+                        isBatch = record.submission.batchId != null,
+                        savedLocation = downloadTaskSavedLocation(record.submission),
+                    ),
+                )
+            }
         }
         durableWatchJobs[taskId] = job
     }

@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.URI
@@ -59,6 +60,7 @@ internal data class Media3PlaybackItem(
             playlistId?.let { putLong(EXTRA_METADATA_PLAYLIST_ID, it) }
             trackId?.let { putLong(EXTRA_METADATA_TRACK_ID, it) }
         }
+        val playbackUri = normalizePlaybackUri(uri) ?: uri
         val artworkUri = coverUrl.takeIf(String::isNotBlank)
             ?.let { runCatching { Uri.parse(it) }.getOrNull() }
             ?.takeIf { uri ->
@@ -76,17 +78,108 @@ internal data class Media3PlaybackItem(
             .build()
         return MediaItem.Builder()
             .setMediaId(mediaId)
-            .setUri(uri)
+            .setUri(playbackUri)
             .setMediaMetadata(metadata)
-            .setTag(Media3RequestTag(requestHeaders.toMap(), sourceKey, isLocalPlaybackUri(uri), retryCount))
+            .setTag(Media3RequestTag(requestHeaders.toMap(), sourceKey, isLocalPlaybackUri(playbackUri), retryCount))
             .build()
     }
 }
 
-/** Native local media schemes (MediaStore / SAF / direct file URIs). */
+/**
+ * Validates playback URLs without rejecting normal Android document/file paths containing
+ * unescaped Unicode, whitespace, brackets or '#'. Remote URLs retain strict URI/host checks.
+ */
+internal fun normalizePlaybackUri(rawUri: String): String? {
+    val value = rawUri.trim()
+    if (value.isBlank()) return null
+
+    val schemeMatch = Regex("^([A-Za-z][A-Za-z0-9+.-]*):").find(value)
+    val scheme = schemeMatch?.groupValues?.get(1)?.lowercase()
+    if (scheme == null) {
+        if (!value.startsWith("/")) return null
+        return runCatching { File(value).toURI().toASCIIString() }.getOrNull()
+    }
+
+    return when (scheme) {
+        "content", "file" -> normalizeLocalPlaybackUri(value, scheme)
+        "http", "https" -> {
+            val parsed = runCatching { URI(value) }.getOrNull() ?: return null
+            value.takeIf {
+                parsed.scheme.equals(scheme, ignoreCase = true) && !parsed.host.isNullOrBlank()
+            }
+        }
+        else -> null
+    }
+}
+
+private fun normalizeLocalPlaybackUri(value: String, scheme: String): String? {
+    val schemeSpecificPart = value.substringAfter(':')
+    if (scheme == "content" && !schemeSpecificPart.startsWith("//")) return null
+    if (scheme == "file" && !schemeSpecificPart.startsWith("/")) return null
+
+    val encoded = encodeUnsafeLocalUriCharacters(value)
+    val parsed = runCatching { URI(encoded) }.getOrNull() ?: return null
+    if (!parsed.scheme.equals(scheme, ignoreCase = true) ||
+        parsed.isOpaque ||
+        parsed.rawPath.isNullOrBlank() ||
+        !parsed.rawPath.startsWith("/")
+    ) return null
+    if (scheme == "content" && parsed.rawAuthority.isNullOrBlank()) return null
+    return encoded
+}
+
+private fun encodeUnsafeLocalUriCharacters(value: String): String = buildString {
+    val allowed = ":/?@!\u0024&'()*+,;=-._~"
+    val hex = "0123456789ABCDEF"
+    var index = 0
+    while (index < value.length) {
+        val codePoint = Character.codePointAt(value, index)
+        val charCount = Character.charCount(codePoint)
+        val chunk = String(Character.toChars(codePoint))
+        if (codePoint < 128) {
+            val char = codePoint.toChar()
+            val validEscape = char == '%' && index + 2 < value.length &&
+                value[index + 1].digitToIntOrNull(16) != null &&
+                value[index + 2].digitToIntOrNull(16) != null
+            if ((char in 'a'..'z') || (char in 'A'..'Z') || (char in '0'..'9') ||
+                char in allowed || validEscape
+            ) {
+                append(char)
+            } else {
+                chunk.toByteArray(Charsets.UTF_8).forEach { byte ->
+                    val unsigned = byte.toInt() and 0xff
+                    append('%').append(hex[unsigned ushr 4]).append(hex[unsigned and 0x0f])
+                }
+            }
+        } else {
+            chunk.toByteArray(Charsets.UTF_8).forEach { byte ->
+                val unsigned = byte.toInt() and 0xff
+                append('%').append(hex[unsigned ushr 4]).append(hex[unsigned and 0x0f])
+            }
+        }
+        index += charCount
+    }
+}
+
 internal fun isLocalPlaybackUri(uri: String): Boolean {
-    val scheme = runCatching { URI(uri).scheme }.getOrNull()
+    val normalized = normalizePlaybackUri(uri) ?: return false
+    val scheme = Regex("^([A-Za-z][A-Za-z0-9+.-]*):").find(normalized)
+        ?.groupValues?.get(1)
     return scheme.equals("content", ignoreCase = true) || scheme.equals("file", ignoreCase = true)
+}
+
+internal fun localMediaPlaybackFailureSummary(error: Throwable): String {
+    val causes = generateSequence(error) { it.cause }.take(16).toList()
+    return when {
+        causes.any { it is SecurityException } ->
+            "本地文件访问权限已失效，请重新授权音乐目录或重新选择本地文件夹。"
+        causes.any { it is java.io.FileNotFoundException } ->
+            "本地文件不存在或已移动，请重新扫描本地音乐并检查文件夹授权。"
+        causes.any { it is IOException } ->
+            "本地文件读取失败，请检查文件是否可读，以及本地音乐目录访问权限是否仍有效。"
+        else ->
+            "本地文件播放失败，请检查文件是否存在且可读取，并重新授权本地音乐目录。"
+    }
 }
 
 internal const val EXTRA_METADATA_MEDIA_ID = "musicmeta_media_id"

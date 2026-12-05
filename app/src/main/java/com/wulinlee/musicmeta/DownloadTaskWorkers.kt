@@ -1,13 +1,18 @@
 package com.wulinlee.musicmeta
 
+import android.Manifest
+import android.app.ActivityManager
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.webkit.CookieManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.work.BackoffPolicy
 import androidx.work.Configuration
 import androidx.work.Constraints
@@ -109,6 +114,9 @@ class DownloadTaskWorker(
             } else {
                 DownloadTaskWorkerEngine.execute(applicationContext, store, initial)
             }
+            store.get(taskId)
+                ?.takeIf { it.stage == DownloadTaskStage.COMPLETED }
+                ?.let(::showCompletionNotification)
             return Result.success()
         } catch (cancelled: CancellationException) {
             val current = store.get(taskId)
@@ -188,6 +196,48 @@ class DownloadTaskWorker(
         store.savePrivateTemporaryPaths(taskId, null, null, System.currentTimeMillis())
     }
 
+    private fun showCompletionNotification(record: DownloadTaskRecord) {
+        val processInfo = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(processInfo)
+        val appIsForeground = processInfo.importance <=
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        val notificationManager = NotificationManagerCompat.from(applicationContext)
+        val notificationsEnabled = notificationManager.areNotificationsEnabled()
+        val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(
+                applicationContext,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        if (!shouldShowDownloadCompletionNotification(
+                appIsForeground = appIsForeground,
+                notificationsEnabled = notificationsEnabled,
+                notificationPermissionGranted = notificationPermissionGranted,
+            )
+        ) return
+
+        val channelManager = applicationContext.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            channelManager.createNotificationChannel(
+                NotificationChannel(COMPLETED_CHANNEL_ID, "下载完成", NotificationManager.IMPORTANCE_DEFAULT),
+            )
+        }
+        val title = record.submission.track?.title?.ifBlank { null }
+            ?: record.submission.source?.searchTitle?.ifBlank { null }
+            ?: "歌曲"
+        val message = "《$title》已保存至${downloadTaskSavedLocation(record.submission)}。"
+        val notification = NotificationCompat.Builder(applicationContext, COMPLETED_CHANNEL_ID)
+            .setSmallIcon(R.mipmap.musicmeta_icon)
+            .setContentTitle("下载完成")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        notificationManager.notify(downloadCompletionNotificationId(record.submission.taskId), notification)
+    }
+
     private fun foregroundInfo(title: String): ForegroundInfo {
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -236,6 +286,7 @@ class DownloadTaskWorker(
     internal companion object {
         const val KEY_TASK_ID = "task_id"
         const val CHANNEL_ID = "musicmeta_download_tasks"
+        const val COMPLETED_CHANNEL_ID = "musicmeta_download_completed"
         const val NOTIFICATION_ID = 7132
         fun tagFor(taskId: String) = "musicmeta-download-task:$taskId"
     }

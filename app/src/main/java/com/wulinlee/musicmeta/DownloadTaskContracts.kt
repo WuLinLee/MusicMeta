@@ -228,6 +228,27 @@ internal interface DownloadTaskStore {
     suspend fun pruneTerminalTasks(olderThanEpochMillis: Long): Int
 }
 
+internal fun downloadTaskSavedLocation(submission: DownloadTaskSubmission): String {
+    val root = when (submission.destination.kind) {
+        DownloadTaskDestinationKind.MEDIA_STORE -> "音乐目录"
+        DownloadTaskDestinationKind.SAF_TREE -> "所选文件夹"
+    }
+    return submission.subfolderName
+        ?.trim()
+        ?.takeIf(String::isNotBlank)
+        ?.let { "$root/$it" }
+        ?: root
+}
+
+internal fun shouldShowDownloadCompletionNotification(
+    appIsForeground: Boolean,
+    notificationsEnabled: Boolean,
+    notificationPermissionGranted: Boolean,
+): Boolean = !appIsForeground && notificationsEnabled && notificationPermissionGranted
+
+internal fun downloadCompletionNotificationId(taskId: String): Int =
+    20_000 + ((taskId.hashCode() and 0x7fffffff) % 1_000_000_000)
+
 /** WorkManager scheduling boundary. The WorkRequest Data contains taskId only. */
 internal interface DownloadScheduler {
     suspend fun enqueue(submission: DownloadTaskSubmission): String

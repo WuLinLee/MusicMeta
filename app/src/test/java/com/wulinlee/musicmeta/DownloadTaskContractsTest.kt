@@ -1,5 +1,6 @@
 package com.wulinlee.musicmeta
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,6 +127,35 @@ class DownloadTaskContractsTest {
             assertFalse("Diagnostic must redact $it", diagnostic.contains(it))
         }
         assertTrue(diagnostic.contains("[REDACTED]"))
+    }
+
+    @Test
+    fun downloadCompletionNotificationRequiresBackgroundAndGrantedPermission() {
+        assertTrue(shouldShowDownloadCompletionNotification(false, true, true))
+        assertFalse(shouldShowDownloadCompletionNotification(true, true, true))
+        assertFalse(shouldShowDownloadCompletionNotification(false, false, true))
+        assertFalse(shouldShowDownloadCompletionNotification(false, true, false))
+    }
+
+    @Test
+    fun downloadCompletionLocationUsesDestinationTypeAndOptionalSubfolder() {
+        val submission = DownloadTaskSubmission(
+            taskId = "task-location", batchId = null,
+            source = DownloadTaskSourceReference("gdstudio", "netease", "song"),
+            track = DownloadTaskTrackMetadata("标题", "歌手", "专辑"),
+            selectedQuality = "FLAC", namingFormat = "song_artist",
+            subfolderName = "网易云歌单", writeAudioTags = false,
+            downloadLyrics = false, saveWordByWordLyrics = false,
+            saveTranslatedLyrics = false, saveRomanizationLyrics = false,
+            destination = DownloadTaskDestination.mediaStore(),
+        )
+        assertEquals("音乐目录/网易云歌单", downloadTaskSavedLocation(submission))
+        assertEquals("所选文件夹", downloadTaskSavedLocation(submission.copy(
+            subfolderName = null,
+            destination = DownloadTaskDestination.safTree(
+                "content://com.android.externalstorage.documents/tree/primary%3AMusic",
+            ),
+        )))
     }
 
     @Test

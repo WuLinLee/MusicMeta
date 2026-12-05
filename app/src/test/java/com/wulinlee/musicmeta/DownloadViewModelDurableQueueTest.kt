@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -57,6 +58,88 @@ class DownloadViewModelDurableQueueTest {
     }
 
     @Test
+    fun restoredActiveTaskDoesNotReplayHistoricalCompletionEvent() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val store = RecordingTaskStore()
+            val submission = testSubmission(taskId = "restored-task", batchId = null)
+            val now = 10L
+            store.create(DownloadTaskRecord(submission, createdAtEpochMillis = now, updatedAtEpochMillis = now))
+            val viewModelStore = ViewModelStore()
+            val viewModel = DownloadViewModel(
+                workflow = FakeWorkflow(),
+                taskStore = store,
+                downloadScheduler = RecordingDownloadScheduler(),
+            ).also { viewModelStore.put("download", it) }
+            val received = mutableListOf<DownloadEvent>()
+            val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.events.collect { received += it }
+            }
+            runCurrent()
+            listOf(
+                DownloadTaskStage.RESOLVING,
+                DownloadTaskStage.DOWNLOADING,
+                DownloadTaskStage.TAGGING,
+                DownloadTaskStage.PUBLISHING,
+                DownloadTaskStage.COMPLETED,
+            ).forEach { next ->
+                val current = store.records.getValue(submission.taskId).stage
+                store.transitionStage(submission.taskId, current, next, now + next.ordinal)
+                runCurrent()
+            }
+            assertFalse(received.any {
+                it is DownloadEvent.TaskFinished && it.stage == DownloadTaskStage.COMPLETED
+            })
+            collector.cancel()
+            viewModelStore.clear()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun newlyQueuedTaskEmitsOneCompletionEventWithItsDestination() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val store = RecordingTaskStore()
+            val scheduler = RecordingDownloadScheduler()
+            val viewModelStore = ViewModelStore()
+            val viewModel = DownloadViewModel(
+                workflow = FakeWorkflow(),
+                taskStore = store,
+                downloadScheduler = scheduler,
+            ).also { viewModelStore.put("download", it) }
+            val received = mutableListOf<DownloadEvent>()
+            val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.events.collect { received += it }
+            }
+            viewModel.startFromSource(sampleSourceRequest(sampleSong()))
+            runCurrent()
+            val taskId = scheduler.submissions.single().taskId
+            val createdAt = store.records.getValue(taskId).createdAtEpochMillis
+            listOf(
+                DownloadTaskStage.RESOLVING,
+                DownloadTaskStage.DOWNLOADING,
+                DownloadTaskStage.TAGGING,
+                DownloadTaskStage.PUBLISHING,
+                DownloadTaskStage.COMPLETED,
+            ).forEach { next ->
+                val current = store.records.getValue(taskId).stage
+                store.transitionStage(taskId, current, next, createdAt + next.ordinal + 1L)
+                runCurrent()
+            }
+            val completion = received.filterIsInstance<DownloadEvent.TaskFinished>()
+                .single { it.stage == DownloadTaskStage.COMPLETED }
+            assertEquals(taskId, completion.taskId)
+            assertEquals("音乐目录", completion.savedLocation)
+            collector.cancel()
+            viewModelStore.clear()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun batchQueuesOnlyResolvableItemsAndRetainsSkippedAndFailedResults() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
@@ -89,6 +172,17 @@ class DownloadViewModelDurableQueueTest {
         viewModelStore.clear()
         } finally { Dispatchers.resetMain() }
     }
+
+    private fun testSubmission(taskId: String, batchId: String?) = DownloadTaskSubmission(
+        taskId = taskId,
+        batchId = batchId,
+        source = DownloadTaskSourceReference("gdstudio", "netease", "song-$taskId"),
+        track = DownloadTaskTrackMetadata("测试歌曲", "测试歌手", "测试专辑"),
+        selectedQuality = "FLAC", namingFormat = "song_artist", subfolderName = null,
+        writeAudioTags = false, downloadLyrics = false, saveWordByWordLyrics = false,
+        saveTranslatedLyrics = false, saveRomanizationLyrics = false,
+        destination = DownloadTaskDestination.mediaStore(),
+    )
 
     private fun sampleSong() = FlacSiteSong(
         id = "candidate-123",
@@ -164,11 +258,13 @@ class DownloadViewModelDurableQueueTest {
         ): Boolean {
             val record = records[taskId] ?: return false
             if (record.stage != expectedStage || !expectedStage.canTransitionTo(nextStage)) return false
-            records[taskId] = record.copy(
+            val updated = record.copy(
                 stage = nextStage,
                 progressPercent = if (nextStage == DownloadTaskStage.COMPLETED) 100 else record.progressPercent,
                 updatedAtEpochMillis = updatedAtEpochMillis,
             )
+            records[taskId] = updated
+            taskFlows[taskId]?.value = updated
             return true
         }
 

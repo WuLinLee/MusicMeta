@@ -152,6 +152,45 @@ class Media3PlaybackDataSourceTest {
     }
 
     @Test
+    fun localUrisWithUnicodeSpacesBracketsAndHashAreNormalizedSafely() {
+        val content = "content://provider/document/primary:音乐/播放 列表/[精选] #1.flac"
+        val file = "file:///storage/emulated/0/Music/中文 歌曲/[Live] #1.flac"
+        assertTrue(isLocalPlaybackUri(content))
+        assertTrue(isLocalPlaybackUri(file))
+        assertEquals(
+            "content://provider/document/primary:%E9%9F%B3%E4%B9%90/%E6%92%AD%E6%94%BE%20%E5%88%97%E8%A1%A8/%5B%E7%B2%BE%E9%80%89%5D%20%231.flac",
+            normalizePlaybackUri(content),
+        )
+        assertEquals(
+            "file:///storage/emulated/0/Music/%E4%B8%AD%E6%96%87%20%E6%AD%8C%E6%9B%B2/%5BLive%5D%20%231.flac",
+            normalizePlaybackUri(file),
+        )
+    }
+
+    @Test
+    fun bareAbsoluteLocalPathIsNormalizedToFileUri() {
+        val path = "/storage/emulated/0/Music/中文 歌曲/[精选] #1.flac"
+        val normalized = normalizePlaybackUri(path)
+        assertTrue(normalized.orEmpty().startsWith("file:"))
+        assertTrue(isLocalPlaybackUri(path))
+    }
+
+    @Test
+    fun localUriPolicyRejectsOpaqueUrisInvalidNetworkHostsAndUnknownSchemes() {
+        assertEquals(null, normalizePlaybackUri("content:opaque-document"))
+        assertEquals(null, normalizePlaybackUri("file:relative/song.mp3"))
+        assertEquals(null, normalizePlaybackUri("https:///missing-host/song.mp3"))
+        assertEquals(null, normalizePlaybackUri("javascript:alert(1)"))
+        assertEquals("https://cdn.example.test/audio.flac", normalizePlaybackUri("https://cdn.example.test/audio.flac"))
+    }
+
+    @Test
+    fun localPlaybackErrorsExplainPermissionAndMissingFileCauses() {
+        assertTrue(localMediaPlaybackFailureSummary(SecurityException("denied")).contains("权限已失效"))
+        assertTrue(localMediaPlaybackFailureSummary(java.io.FileNotFoundException("missing")).contains("文件不存在"))
+    }
+
+    @Test
     fun mediaItemPublishesTheResolvedArtworkUriInMediaMetadata() {
         val artwork = "https://cdn.example.test/covers/track.jpg"
         val item = Media3PlaybackItem(

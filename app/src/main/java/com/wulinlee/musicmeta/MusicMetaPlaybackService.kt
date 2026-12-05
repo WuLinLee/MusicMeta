@@ -28,7 +28,6 @@ import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import java.net.URI
 import okhttp3.OkHttpClient
 
 /**
@@ -296,6 +295,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
                 val requestTag = exoPlayer.currentMediaItem
                     ?.localConfiguration
                     ?.tag as? Media3RequestTag
+                val isLocalMedia = requestTag?.isLocalMedia == true
                 val retryRecommended = requestTag?.let {
                     shouldRetryMedia3OnlineStream(
                         failure = failure,
@@ -304,8 +304,11 @@ class MusicMetaPlaybackService : MediaSessionService() {
                     )
                 } ?: false
                 session.setSessionExtras(Bundle().apply {
-                    putString(EXTRA_PLAYBACK_FAILURE_KIND, failure.kind.name)
-                    putString(EXTRA_PLAYBACK_FAILURE_SUMMARY, failure.safeSummary())
+                    putString(EXTRA_PLAYBACK_FAILURE_KIND, if (isLocalMedia) "LOCAL_FILE" else failure.kind.name)
+                    putString(
+                        EXTRA_PLAYBACK_FAILURE_SUMMARY,
+                        if (isLocalMedia) localMediaPlaybackFailureSummary(error) else failure.safeSummary(),
+                    )
                     putString(EXTRA_PLAYBACK_SOURCE_KEY, requestTag?.sourceKey)
                     putBoolean(EXTRA_PLAYBACK_RETRY_RECOMMENDED, retryRecommended)
                 })
@@ -351,16 +354,10 @@ class MusicMetaPlaybackService : MediaSessionService() {
         val itemBundles = args.getParcelableArrayList<Bundle>(EXTRA_ITEMS).orEmpty()
         val parsed = itemBundles.map { item ->
             val uri = item.getString(EXTRA_URI).orEmpty()
-            val parsedUri = runCatching { URI(uri) }.getOrNull()
-            val scheme = parsedUri?.scheme?.lowercase()
-            val validUri = when (scheme) {
-                "http", "https" -> !parsedUri?.host.isNullOrBlank()
-                "content", "file" -> parsedUri?.isOpaque == false
-                else -> false
-            }
+            val normalizedUri = normalizePlaybackUri(uri)
             val mediaId = item.getString(EXTRA_MEDIA_ID).orEmpty()
             val sourceKey = item.getString(EXTRA_SOURCE_KEY).orEmpty()
-            if (!validUri || mediaId.isBlank() || sourceKey.isBlank()) return emptyList()
+            if (normalizedUri == null || mediaId.isBlank() || sourceKey.isBlank()) return emptyList()
 
             val headersBundle = item.getBundle(EXTRA_HEADERS) ?: Bundle.EMPTY
             val headers = headersBundle.keySet().associateWith { key ->
@@ -368,7 +365,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
             }.filterValues(String::isNotBlank)
             Media3PlaybackItem(
                 mediaId = mediaId,
-                uri = uri,
+                uri = normalizedUri,
                 sourceKey = sourceKey,
                 platform = item.getString(EXTRA_PLATFORM).orEmpty(),
                 title = item.getString(EXTRA_TITLE).orEmpty(),

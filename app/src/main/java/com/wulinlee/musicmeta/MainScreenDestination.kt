@@ -735,14 +735,23 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     if (!event.isBatch) manualSourceSearchActive = false
                 }
                 is DownloadEvent.TaskFinished -> {
-                    status = when (event.stage) {
-                        DownloadTaskStage.COMPLETED -> "后台下载完成：" + event.title
-                        DownloadTaskStage.CANCELLED -> "后台下载已取消：" + event.title
-                        else -> "后台下载失败：" + event.title + "（" + (event.errorCategory ?: DownloadTaskErrorCategory.UNKNOWN) + "）"
-                    }
-                    if (!event.isBatch && event.stage == DownloadTaskStage.COMPLETED) {
-                        musicSearchViewModel.clearResults()
-                        selectedTrack = null
+                    when (event.stage) {
+                        DownloadTaskStage.COMPLETED -> {
+                            status = "后台下载完成：" + event.title
+                            val location = event.savedLocation ?: "音乐目录"
+                            val prefix = if (event.isBatch) "批量下载完成" else "下载完成"
+                            snackbarHostState.showSnackbar(
+                                "$prefix：《${event.title}》已保存至$location。",
+                                duration = SnackbarDuration.Short,
+                            )
+                            if (!event.isBatch) {
+                                musicSearchViewModel.clearResults()
+                                selectedTrack = null
+                            }
+                        }
+                        DownloadTaskStage.CANCELLED -> status = "后台下载已取消：" + event.title
+                        else -> status = "后台下载失败：" + event.title + "（" +
+                            (event.errorCategory ?: DownloadTaskErrorCategory.UNKNOWN) + "）"
                     }
                 }
                 is DownloadEvent.SourceResolved -> {
@@ -2135,12 +2144,22 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         }
                     }
                 } else {
-                    status = "试听失败：" + summary
+                    status = if (activeSong.platform == "local") {
+                        "本地音乐播放失败：《${activeSong.title}》：" + summary
+                    } else {
+                        "试听失败：" + summary
+                    }
                     RecentOperationTrace.record(
-                        RecentOperationTrace.start(), "Media3", inputMode,
-                        "试听", "MediaController", "播放失败", if (activeSong.platform == "local") "本地文件" else "在线试听流",
+                        RecentOperationTrace.start(),
+                        if (activeSong.platform == "local") "本地文件" else "Media3",
+                        if (activeSong.platform == "local") "local" else inputMode,
+                        "试听", "MediaController", "播放失败",
+                        if (activeSong.platform == "local") "本地文件" else "在线试听流",
                     )
-                    captureError("试听音源", IOException(summary))
+                    captureError(
+                        if (activeSong.platform == "local") "本地文件读取或访问权限失败" else "试听音源",
+                        IOException(summary),
+                    )
                 }
             }
 
