@@ -700,6 +700,11 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             folderPreferences.edit().putBoolean("floating_overlay_enabled", true).apply()
             Toast.makeText(context, "悬浮窗权限已开启；试听时会显示在其他应用上方。", Toast.LENGTH_LONG).show()
         } else {
+            if (floatingOverlayEnabled) {
+                floatingOverlayEnabled = false
+                folderPreferences.edit().putBoolean("floating_overlay_enabled", false).apply()
+                FloatingMiniPlayerService.stop(context)
+            }
             Toast.makeText(context, "未授予悬浮窗权限，播放器仍可在应用内使用。", Toast.LENGTH_LONG).show()
         }
     }
