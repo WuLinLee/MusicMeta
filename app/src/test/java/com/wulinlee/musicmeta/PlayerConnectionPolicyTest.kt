@@ -51,39 +51,6 @@ class PlayerConnectionPolicyTest {
     }
 
     @Test
-    fun serviceShuffleTransitionReplacesStaleLocalLoadingUi() {
-        val activeMediaId = "local:content://media/track-2"
-        val shuffledMediaId = "local:content://media/track-5"
-        val serviceSnapshot = PlayerConnectionSnapshot(
-            isConnected = true,
-            mediaId = shuffledMediaId,
-            title = "第五首",
-            artist = "本地艺人",
-            platform = "local",
-            playbackState = Player.STATE_BUFFERING,
-            isLoading = true,
-        )
-
-        assertTrue(shouldAdoptServicePlaybackUi(serviceSnapshot, activeMediaId, pendingRequestMediaId = null))
-        assertFalse(shouldAdoptServicePlaybackUi(serviceSnapshot, activeMediaId, pendingRequestMediaId = "local:requested"))
-        assertFalse(shouldAdoptServicePlaybackUi(serviceSnapshot, shuffledMediaId, pendingRequestMediaId = null))
-        assertFalse(
-            shouldAdoptServicePlaybackUi(
-                serviceSnapshot.copy(playbackState = Player.STATE_IDLE),
-                activeMediaId,
-                pendingRequestMediaId = null,
-            ),
-        )
-        assertFalse(
-            shouldAdoptServicePlaybackUi(
-                serviceSnapshot.copy(isConnected = false),
-                activeMediaId,
-                pendingRequestMediaId = null,
-            ),
-        )
-    }
-
-    @Test
     fun queuedNextAtLastPhysicalIndexRemainsAvailableInShuffleMode() {
         assertFalse(shouldUseQueuedNext(mediaItemCount = 4, currentIndex = 3, shuffleEnabled = false))
         assertTrue(shouldUseQueuedNext(mediaItemCount = 4, currentIndex = 3, shuffleEnabled = true))

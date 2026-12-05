@@ -61,12 +61,10 @@ internal fun LazyListScope.playlistInputSections(
     onOpenProject: () -> Unit,
     onSearchSourceKeyword: () -> Unit,
     onSyncPlaylist: () -> Unit,
-    inputModeSwipeModifier: Modifier = Modifier,
 ) {
     item(key = "intro", contentType = "playlist-intro") {
         PlaylistIntroContent(
             inputMode = inputMode,
-            modifier = inputModeSwipeModifier,
             onInteractionHelpClick = onInteractionHelpClick,
             onOpenProject = onOpenProject,
         )
@@ -91,11 +89,10 @@ internal fun LazyListScope.playlistInputSections(
 @Composable
 private fun PlaylistIntroContent(
     inputMode: String,
-    modifier: Modifier = Modifier,
     onInteractionHelpClick: () -> Unit,
     onOpenProject: () -> Unit,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),

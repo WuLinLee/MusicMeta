@@ -530,7 +530,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var localMusicFilter by remember { mutableStateOf("") }
     var localMusicFolderUri by remember { mutableStateOf(folderPreferences.getString("local_music_tree_uri", null)?.let(Uri::parse)) }
     var previewSong by appState.previewSong
-    var pendingPreviewRequestMediaId by remember { mutableStateOf<String?>(null) }
     var previewCurrentTrack by appState.previewCurrentTrack
     var previewCurrentPlaylistId by appState.previewCurrentPlaylistId
     var previewNavigationHandler by appState.previewNavigationHandler
@@ -544,6 +543,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var previewTranslatedLyrics by appState.previewTranslatedLyrics
     var isPreviewLoading by appState.isPreviewLoading
     var isPreviewPlaying by appState.isPreviewPlaying
+    var mediaCurrentLyric by appState.mediaCurrentLyric
     var isPreviewLyricsLoading by appState.isPreviewLyricsLoading
     var showPreviewDetails by appState.showPreviewDetails
     var showTranslatedPreviewLyric by appState.showTranslatedPreviewLyric
@@ -1325,7 +1325,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         previewUrlRetryAttemptedSongKey = null
         previewResolveJob?.cancel()
         previewResolveJob = null
-        pendingPreviewRequestMediaId = null
         if (adjacentPreviewSearchJob?.isActive == true) musicSearchViewModel.clearResults()
         adjacentPreviewSearchJob?.cancel()
         adjacentPreviewSearchJob = null
@@ -1418,7 +1417,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             queuedNextMode = null
             previewPlaybackGeneration += 1L
             val playbackGeneration = previewPlaybackGeneration
-            pendingPreviewRequestMediaId = songKey
             playerConnection.stop()
             previewSong = song
             previewCurrentTrack = recentPlaylistTrack
@@ -1536,11 +1534,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     val queueItems = localQueuePlan?.items ?: listOf(playbackItem)
                     val startIndex = localQueuePlan?.startIndex ?: 0
                     playerConnection.playQueueAndAwait(queueItems, startIndex)
-                    if (pendingPreviewRequestMediaId == songKey &&
-                        playerConnection.snapshot.value.mediaId == songKey
-                    ) {
-                        pendingPreviewRequestMediaId = null
-                    }
                     if (song.platform == "local") {
                         playbackScope.launch {
                             delay(LOCAL_PREVIEW_LOAD_TIMEOUT_MS)
@@ -1619,7 +1612,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     if (playbackGeneration == previewPlaybackGeneration &&
                         previewSong?.let(sourceSongKey) == songKey
                     ) {
-                        if (pendingPreviewRequestMediaId == songKey) pendingPreviewRequestMediaId = null
                         isPreviewLoading = false
                         isPreviewLyricsLoading = false
                     }
@@ -1628,7 +1620,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     if (playbackGeneration == previewPlaybackGeneration &&
                         previewSong?.let(sourceSongKey) == songKey
                     ) {
-                        if (pendingPreviewRequestMediaId == songKey) pendingPreviewRequestMediaId = null
                         isPreviewLoading = false
                         isPreviewLyricsLoading = false
                         if (pendingPreviewTrace?.mediaId == songKey) pendingPreviewTrace = null
@@ -2175,16 +2166,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     LaunchedEffect(playerConnection) {
         playerConnection.snapshot.collect { snapshot ->
             val currentId = snapshot.mediaId
-            val pendingRequest = pendingPreviewRequestMediaId
-            if (pendingRequest != null) {
-                if (currentId == pendingRequest) {
-                    pendingPreviewRequestMediaId = null
-                } else {
-                    // Ignore the previous media item's stop/buffering snapshots while a new
-                    // user-selected song is still resolving its URI and queue command.
-                    return@collect
-                }
-            }
             val pendingNext = queuedNextPreview
             if (
                 pendingNext != null &&
@@ -2252,11 +2233,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     }
                 }
             } else if (
-                shouldAdoptServicePlaybackUi(
-                    snapshot = snapshot,
-                    activeMediaId = previewSong?.let { it.platform + ":" + it.id },
-                    pendingRequestMediaId = pendingPreviewRequestMediaId,
-                )
+                shouldRestorePlaybackUi(snapshot) &&
+                !currentId.isNullOrBlank() &&
+                !isPreviewLoading &&
+                previewSong?.let { it.platform + ":" + it.id } != currentId
             ) {
                 val platformPrefix = snapshot.platform + ":"
                 if (currentId.startsWith(platformPrefix) && currentId.length > platformPrefix.length) {
@@ -2570,22 +2550,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
     val currentSelectionPageOffset = (currentPage - 1).coerceAtLeast(0) * pageSize
-    val visiblePlaylistSelectionTracks = remember(filteredKnownTracks, currentSelectionPageOffset, pageSize) {
-        filteredKnownTracks.drop(currentSelectionPageOffset).take(pageSize)
-    }
+    val visiblePlaylistSelectionTracks = filteredKnownTracks.drop(currentSelectionPageOffset).take(pageSize)
     val visibleSourceSelectionSongs = flacResults
-    val visibleLocalSelectionTracks = remember(filteredLocalMusicTracks, currentSelectionPageOffset, pageSize) {
-        filteredLocalMusicTracks.drop(currentSelectionPageOffset).take(pageSize)
-    }
-    val selectedPlaylistBatchTracks = remember(knownTracks, selectedPlaylistTrackIds) {
-        knownTracks.filter { it.id in selectedPlaylistTrackIds }
-    }
-    val selectedSourceBatchSongs = remember(flacResults, selectedSourceKeys) {
-        flacResults.filter { sourceSelectionKey(it) in selectedSourceKeys }
-    }
-    val selectedLocalBatchTracks = remember(localMusicTracks, selectedLocalUris) {
-        localMusicTracks.filter { it.uri.toString() in selectedLocalUris }
-    }
+    val visibleLocalSelectionTracks = filteredLocalMusicTracks.drop(currentSelectionPageOffset).take(pageSize)
+    val selectedPlaylistBatchTracks = knownTracks.filter { it.id in selectedPlaylistTrackIds }
+    val selectedSourceBatchSongs = flacResults.filter { sourceSelectionKey(it) in selectedSourceKeys }
+    val selectedLocalBatchTracks = localMusicTracks.filter { it.uri.toString() in selectedLocalUris }
 
     val buildDownloadSourceRequest: (FlacSiteSong, MusicTrack?, PublicPlaylist?) -> DownloadSourceRequest = { song, track, playlistSnapshot ->
         DownloadSourceRequest(
@@ -3381,7 +3351,32 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             playlistContent = {
             LazyColumn(
                 state = playlistTabListState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (currentMainTab == MusicMetaMainTab.PLAYLIST) {
+                            Modifier.pointerInput(playlistTabInputMode, busy) {
+                                var dragDistance = 0f
+                                detectHorizontalDragGestures(
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        dragDistance += dragAmount
+                                        change.consume()
+                                    },
+                                    onDragEnd = {
+                                        val modes = listOf("playlist", "liked", "search")
+                                        val currentIndex = modes.indexOf(playlistTabInputMode)
+                                        if (!busy && dragDistance < -72f && currentIndex in 0 until modes.lastIndex) {
+                                            switchInputMode(modes[currentIndex + 1])
+                                        } else if (!busy && dragDistance > 72f && currentIndex > 0) {
+                                            switchInputMode(modes[currentIndex - 1])
+                                        }
+                                        dragDistance = 0f
+                                    },
+                                    onDragCancel = { dragDistance = 0f },
+                                )
+                            }
+                        } else Modifier
+                    ),
                 contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -3406,28 +3401,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     },
                     onSearchSourceKeyword = searchSourceKeyword,
                     onSyncPlaylist = syncPlaylist,
-                    inputModeSwipeModifier = if (currentMainTab == MusicMetaMainTab.PLAYLIST) {
-                        Modifier.pointerInput(playlistTabInputMode, busy) {
-                            var dragDistance = 0f
-                            detectHorizontalDragGestures(
-                                onHorizontalDrag = { change, dragAmount ->
-                                    dragDistance += dragAmount
-                                    change.consume()
-                                },
-                                onDragEnd = {
-                                    val modes = listOf("playlist", "liked", "search")
-                                    val currentIndex = modes.indexOf(playlistTabInputMode)
-                                    if (!busy && dragDistance < -72f && currentIndex in 0 until modes.lastIndex) {
-                                        switchInputMode(modes[currentIndex + 1])
-                                    } else if (!busy && dragDistance > 72f && currentIndex > 0) {
-                                        switchInputMode(modes[currentIndex - 1])
-                                    }
-                                    dragDistance = 0f
-                                },
-                                onDragCancel = { dragDistance = 0f },
-                            )
-                        }
-                    } else Modifier,
                 )
     
                 if (manualSourceSearchActive) {
