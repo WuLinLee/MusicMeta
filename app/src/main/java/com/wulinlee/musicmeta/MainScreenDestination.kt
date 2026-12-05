@@ -321,6 +321,22 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var likedUserIdInput by remember { mutableStateOf(folderPreferences.getString("last_liked_user_id_input", "") ?: "") }
     var publicFilterText by remember { mutableStateOf("") }
     var likedFilterText by remember { mutableStateOf("") }
+    val playlistTabInputMode = if (inputMode == "local") {
+        appState.lastPlaylistInputMode.value.takeIf { it in setOf("playlist", "liked", "search") } ?: "playlist"
+    } else inputMode
+    val playlistTabListState = when (playlistTabInputMode) {
+        "liked" -> likedListState
+        "search" -> searchListState
+        else -> publicListState
+    }
+    val playlistTabCurrentPage = if (playlistTabInputMode == "liked") likedCurrentPage else publicCurrentPage
+    val playlistTabInput = if (playlistTabInputMode == "liked") likedUserIdInput else publicPlaylistInput
+    val playlistTabPlaylist = when (playlistTabInputMode) {
+        "liked" -> likedPlaylist
+        "search" -> null
+        else -> publicPlaylist
+    }
+    val playlistTabFilterText = if (playlistTabInputMode == "liked") likedFilterText else publicFilterText
     val playlistInput = if (inputMode == "liked") likedUserIdInput else publicPlaylistInput
     val playlist = when (inputMode) {
         "liked" -> likedPlaylist
@@ -1797,6 +1813,29 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 it.album.contains(normalizedPlaylistFilter, ignoreCase = true)
         }
     }
+    val playlistTabKnownTracks = remember(playlistTabPlaylist, pageCache, playlistTabInputMode) {
+        val current = playlistTabPlaylist ?: return@remember emptyList()
+        val prefix = "$playlistTabInputMode:${current.id}:"
+        val cachedTracks = pageCache.entries
+            .filter { it.key.startsWith(prefix) }
+            .sortedBy { entry ->
+                val parts = entry.key.split(":")
+                val size = parts.getOrNull(2)?.toIntOrNull() ?: 100
+                val page = parts.getOrNull(3)?.toIntOrNull() ?: 1
+                (page - 1) * size
+            }
+            .flatMap { it.value }
+        (current.tracks + cachedTracks).distinctBy { it.id }
+    }
+    val normalizedPlaylistTabFilter = remember(playlistTabFilterText) { playlistTabFilterText.trim() }
+    val filteredPlaylistTabTracks = remember(playlistTabKnownTracks, normalizedPlaylistTabFilter) {
+        playlistTabKnownTracks.filter {
+            normalizedPlaylistTabFilter.isBlank() ||
+                it.title.contains(normalizedPlaylistTabFilter, ignoreCase = true) ||
+                it.artists.contains(normalizedPlaylistTabFilter, ignoreCase = true) ||
+                it.album.contains(normalizedPlaylistTabFilter, ignoreCase = true)
+        }
+    }
     // Playback can outlive a tab switch. Keep previous/next bound to the playlist that started playback.
     val previewPlaylistModeForNavigation = previewPlaylistModeForTrack(
         currentPlaylistId = previewCurrentPlaylistId,
@@ -2466,18 +2505,23 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     }
     val safeLocalPageSize = pageSize.coerceAtLeast(1)
     val localPageCount = maxOf(1, (filteredLocalMusicTracks.size + safeLocalPageSize - 1) / safeLocalPageSize)
-    val safeLocalPage = currentPage.coerceIn(1, localPageCount)
+    val safeLocalPage = localCurrentPage.coerceIn(1, localPageCount)
     val pageLocalMusicTracks = remember(filteredLocalMusicTracks, safeLocalPage, safeLocalPageSize) {
         val pageOffset = (safeLocalPage - 1) * safeLocalPageSize
         filteredLocalMusicTracks.drop(pageOffset).take(safeLocalPageSize)
     }
-    LaunchedEffect(inputMode, currentPage, safeLocalPage, isRestoringCaches, isScanningLocalMusic) {
-        if (inputMode == "local" && !isRestoringCaches && !isScanningLocalMusic && currentPage != safeLocalPage) {
+    LaunchedEffect(inputMode, localCurrentPage, safeLocalPage, isRestoringCaches, isScanningLocalMusic) {
+        if (inputMode == "local" && !isRestoringCaches && !isScanningLocalMusic && localCurrentPage != safeLocalPage) {
             setCurrentPage(safeLocalPage)
             jumpPageInput = safeLocalPage.toString()
             localListState.scrollToItem(0)
         }
     }
+    val localPageItemCount = filteredLocalMusicTracks.size
+    val playlistTabPageItemCount = if (playlistTabFilterText.isBlank()) {
+        playlistTabPlaylist?.totalTrackCount ?: 0
+    } else filteredPlaylistTabTracks.size
+    val playlistTabPageCount = maxOf(1, (playlistTabPageItemCount + safeLocalPageSize - 1) / safeLocalPageSize)
     val currentSelectionPageOffset = (currentPage - 1).coerceAtLeast(0) * pageSize
     val visiblePlaylistSelectionTracks = filteredKnownTracks.drop(currentSelectionPageOffset).take(pageSize)
     val visibleSourceSelectionSongs = flacResults
@@ -3279,12 +3323,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             modifier = Modifier.fillMaxSize(),
             playlistContent = {
             LazyColumn(
-                state = listState,
+                state = playlistTabListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
                         if (currentMainTab == MusicMetaMainTab.PLAYLIST) {
-                            Modifier.pointerInput(inputMode, busy) {
+                            Modifier.pointerInput(playlistTabInputMode, busy) {
                                 var dragDistance = 0f
                                 detectHorizontalDragGestures(
                                     onHorizontalDrag = { change, dragAmount ->
@@ -3293,7 +3337,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                     },
                                     onDragEnd = {
                                         val modes = listOf("playlist", "liked", "search")
-                                        val currentIndex = modes.indexOf(inputMode)
+                                        val currentIndex = modes.indexOf(playlistTabInputMode)
                                         if (!busy && dragDistance < -72f && currentIndex in 0 until modes.lastIndex) {
                                             switchInputMode(modes[currentIndex + 1])
                                         } else if (!busy && dragDistance > 72f && currentIndex > 0) {
@@ -3310,12 +3354,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 playlistInputSections(
-                    inputMode = inputMode,
+                    inputMode = playlistTabInputMode,
                     busy = busy,
                     isSyncing = isSyncing,
                     manualSearchQuery = manualSearchQuery,
                     onManualSearchQueryChange = { manualSearchQuery = it },
-                    playlistInput = playlistInput,
+                    playlistInput = playlistTabInput,
                     onPlaylistInputChange = setPlaylistInput,
                     onInputModeChange = switchInputMode,
                     onInteractionHelpClick = { showInteractionHelp = true },
@@ -3372,7 +3416,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     }
                 }
     
-                if (inputMode == "local") {
+                if (playlistTabInputMode == "local") {
                     localMusicContent(
                         visibleTracks = filteredLocalMusicTracks,
                         pageTracks = pageLocalMusicTracks,
@@ -3435,9 +3479,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     )
                     item(key = "playlist-pagination-footer", contentType = "pagination-footer") {
                         MainScreenPaginationFooter(
-                            pageItemCount = pageItemCount,
-                            pageCount = pageCount,
-                            currentPage = currentPage,
+                            pageItemCount = playlistTabPageItemCount,
+                            pageCount = playlistTabPageCount,
+                            currentPage = playlistTabCurrentPage,
                             pageSize = pageSize,
                             jumpPageInput = jumpPageInput,
                             jumpFieldFocused = jumpFieldFocused,
@@ -3451,14 +3495,14 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         )
                     }
                 } else {
-                val currentPlaylist = playlist
+                val currentPlaylist = playlistTabPlaylist
                 if (currentPlaylist != null) {
-                    val pageOffset = (currentPage - 1) * pageSize
-                    val currentCacheKey = pageCacheKey(inputMode, currentPlaylist.id.toString(), pageSize, currentPage)
+                    val pageOffset = (playlistTabCurrentPage - 1) * pageSize
+                    val currentCacheKey = pageCacheKey(playlistTabInputMode, currentPlaylist.id.toString(), pageSize, playlistTabCurrentPage)
                     val loadedPageTracks = currentPlaylist.tracks.drop(pageOffset).take(pageSize)
                     val requiredPageSize = minOf(pageSize, maxOf(0, currentPlaylist.totalTrackCount - pageOffset))
-                    val pageTracks = if (filterText.isNotBlank()) {
-                        filteredKnownTracks.drop(pageOffset).take(pageSize)
+                    val pageTracks = if (playlistTabFilterText.isNotBlank()) {
+                        filteredPlaylistTabTracks.drop(pageOffset).take(pageSize)
                     } else if (loadedPageTracks.size >= requiredPageSize) {
                         loadedPageTracks
                     } else {
@@ -3469,10 +3513,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     
                     playlistTrackListContent(
                         playlist = currentPlaylist,
-                        filterText = filterText,
+                        filterText = playlistTabFilterText,
                         isFilteringTracks = isFilteringTracks,
-                        filteredCount = filteredKnownTracks.size,
-                        currentPage = currentPage,
+                        filteredCount = filteredPlaylistTabTracks.size,
+                        currentPage = playlistTabCurrentPage,
                         visibleTracks = visibleTracks,
                         isLoadingPage = isLoadingPage,
                         busy = busy,
@@ -3481,7 +3525,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         previewCurrentTrack = previewCurrentTrack,
                         highlightedPlaylistMode = highlightedPlaylistMode,
                         highlightedPlaylistTrackId = highlightedPlaylistTrackId,
-                        inputMode = inputMode,
+                        inputMode = playlistTabInputMode,
                         selectedTrackId = selectedTrack?.id,
                         onFilterTextChange = {
                             setFilterText(it)
@@ -3541,9 +3585,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     )
                     item(key = "playlist-pagination-footer", contentType = "pagination-footer") {
                         MainScreenPaginationFooter(
-                            pageItemCount = pageItemCount,
-                            pageCount = pageCount,
-                            currentPage = currentPage,
+                            pageItemCount = playlistTabPageItemCount,
+                            pageCount = playlistTabPageCount,
+                            currentPage = playlistTabCurrentPage,
                             pageSize = pageSize,
                             jumpPageInput = jumpPageInput,
                             jumpFieldFocused = jumpFieldFocused,
@@ -3569,7 +3613,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                                if (inputMode == "local") {
                                     localMusicContent(
                                         visibleTracks = filteredLocalMusicTracks,
                         pageTracks = pageLocalMusicTracks,
@@ -3632,11 +3675,11 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                     )
                                     item(key = "local-tab-pagination-footer", contentType = "pagination-footer") {
                                         MainScreenPaginationFooter(
-                                            pageItemCount = pageItemCount,
-                                            pageCount = pageCount,
-                                            currentPage = currentPage,
+                                            pageItemCount = localPageItemCount,
+                                            pageCount = localPageCount,
+                                            currentPage = localCurrentPage,
                                             pageSize = pageSize,
-                                            jumpPageInput = jumpPageInput,
+                                            jumpPageInput = localCurrentPage.toString(),
                                             jumpFieldFocused = jumpFieldFocused,
                                             busy = busy,
                                             onPageRequest = requestPage,
@@ -3647,7 +3690,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                             onBackToTop = onBackToListTop,
                                         )
                                     }
-                                }
                     
                 }
             },

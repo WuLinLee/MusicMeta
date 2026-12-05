@@ -1,17 +1,19 @@
 package com.wulinlee.musicmeta.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.createGraph
 import androidx.navigation.compose.currentBackStackEntryAsState
 
 internal object MusicMetaMainTab {
@@ -21,11 +23,8 @@ internal object MusicMetaMainTab {
 }
 
 /**
- * Keep all three top-level pages in the pager's retained composition window.
- *
- * Navigation routes remain the source of truth; the pager is not user-draggable and
- * only positions the already-composed page for the active route. Each page retains
- * its own LazyListState, filter text and lazy item/image composition across tab changes.
+ * Keep all three top-level pages composed while retaining Navigation as the route source of truth.
+ * The pager is not user-draggable; hidden pages remain outside the viewport and are clipped.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -37,17 +36,6 @@ internal fun MainTabNavigationHost(
     localContent: @Composable () -> Unit,
     settingsContent: @Composable () -> Unit,
 ) {
-    val graph = remember(navController, startDestination) {
-        navController.createGraph(startDestination = startDestination) {
-            composable(route = MusicMetaMainTab.PLAYLIST) {}
-            composable(route = MusicMetaMainTab.LOCAL) {}
-            composable(route = MusicMetaMainTab.SETTINGS) {}
-        }
-    }
-    LaunchedEffect(navController, graph) {
-        navController.graph = graph
-    }
-
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route ?: startDestination
     val activePage = when (currentRoute) {
@@ -64,22 +52,36 @@ internal fun MainTabNavigationHost(
         pageCount = { 3 },
     )
     LaunchedEffect(activePage, pagerState) {
-        if (pagerState.currentPage != activePage) {
-            pagerState.scrollToPage(activePage)
-        }
+        if (pagerState.currentPage != activePage) pagerState.scrollToPage(activePage)
     }
 
-    HorizontalPager(
-        state = pagerState,
-        modifier = modifier.fillMaxSize(),
-        userScrollEnabled = false,
-        beyondViewportPageCount = 2,
-        key = { it },
-    ) { page ->
-        when (page) {
-            0 -> playlistContent()
-            1 -> localContent()
-            else -> settingsContent()
+    Box(modifier = modifier.fillMaxSize()) {
+        // Empty destinations still let NavHost own the NavController's lifecycle transitions.
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+            modifier = Modifier.fillMaxSize(),
+            enterTransition = { EnterTransition.None },
+            exitTransition = { ExitTransition.None },
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = { ExitTransition.None },
+        ) {
+            composable(route = MusicMetaMainTab.PLAYLIST) {}
+            composable(route = MusicMetaMainTab.LOCAL) {}
+            composable(route = MusicMetaMainTab.SETTINGS) {}
+        }
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            userScrollEnabled = false,
+            beyondViewportPageCount = 2,
+            key = { it },
+        ) { page ->
+            when (page) {
+                0 -> playlistContent()
+                1 -> localContent()
+                else -> settingsContent()
+            }
         }
     }
 }
