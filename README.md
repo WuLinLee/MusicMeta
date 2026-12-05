@@ -2,6 +2,7 @@
 
 MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 Android 应用：读取可公开访问的网易云歌单，搜索并核对音源，下载音频，并尽可能补齐封面、歌词和音频标签。
 
+> **主线集成记录（2026-12-06）：** PR [#90](https://github.com/WuLinLee/MusicMeta/pull/90) 已以普通 Merge 合入 `main`（merge commit `d6af863df10972223db97ea58fcf3bed4ced2c71`），完整保留 PR #47–#90 的 482 个提交。Phase 1A、1B、1C、Phase 2、3、4，以及 Phase 5 / 6 和后续播放、通知、悬浮窗、列表体验修复均已进入主线；旧 PR #47–#89 已关闭并备注随 #90 集成。封面长按显隐控制区的阈值为 300ms。PR #90 精确 HEAD 的构建验证见 [Actions Run #47546874803](https://github.com/WuLinLee/MusicMeta/actions/runs/47546874803)。本次未发布新的正式 Release。  
 > **当前 main 源码版本：1.72** · `versionCode = 76`  
 > **最新正式发布：** [v1.73 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.73) · 2026-12-02 · 来自 `backup/phase-1a-final`（commit `34efc5bba3e443ae6dd738691bec8ddc46027c8f`），不是当前 main 集成分支  
 > 应用 ID：`com.wulinlee.musicmeta` · 最低 Android：10（API 29）· `compileSdk/targetSdk = 35`  
@@ -20,18 +21,18 @@ MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 A
 - **歌单：** 使用网易云公开只读接口读取歌单元数据、曲目 ID 和分批歌曲详情；不承诺私密歌单或必须登录授权的内容可用。
 - **音源：** 用户明确选择 GD Studio 或 flac.music.hi.cn。GD Studio 当前配置网易云、酷我、JOOX、Bilibili；hi.cn 适配器当前只实现网易云和酷我。GD Studio 的 `.xyz/.org` 主机切换仍属于同一服务，不代表跨服务自动切换。
 - **下载：** 先解析下载地址，再检查 HTTP 响应和音频内容，之后可选写入标签、封面和歌词，并保存到 MediaStore 或用户授权的 SAF 目录。
-- **播放器（Phase 2 重构分支）：** `MusicMetaPlaybackService` 独占一个 Media3 ExoPlayer 和 MediaSession；`PlayerConnection` 通过 MediaController 将唯一播放状态与时间轴提供给 MiniPlayer、NowPlayingSheet 和悬浮窗。在线 / 本地 URI 使用相应 Media3 DataSource，沿用同域 Cookie、User-Agent、Referer 安全策略；队列随机候选继续由 `PlaybackQueuePolicy` 决定，ExoPlayer 内建 Shuffle 不作为策略来源。旧 `PreviewPlayer` / Android `MediaPlayer` 及 `MediaSessionCompat` 服务已从本分支清理。PR #66–#70 仍为未合并的堆叠重构，当前 main 源码仍为 v1.72；现存 v1.73 正式 Release 来自 Phase 1A 备份分支。两者都不包含 PR #66–#70 的 Phase 2 Media3 改动。
+- **播放器（Phase 2 已合入 main）：** `MusicMetaPlaybackService` 独占一个 Media3 ExoPlayer 和 MediaSession；`PlayerConnection` 通过 MediaController 将唯一播放状态与时间轴提供给 MiniPlayer、NowPlayingSheet 和悬浮窗。在线 / 本地 URI 使用相应 Media3 DataSource，沿用同域 Cookie、User-Agent、Referer 安全策略；队列随机候选继续由 `PlaybackQueuePolicy` 决定，ExoPlayer 内建 Shuffle 不作为策略来源。旧 `PreviewPlayer` / Android `MediaPlayer` 及 `MediaSessionCompat` 服务已从主线清理。Phase 2 的 PR #66–#70 已随 PR #90 合入 main；现存 v1.73 正式 Release 仍来自 Phase 1A 备份分支，不代表 Phase 2 版本发布。
 - **自动化验收：** 当前 CI 执行 JVM 单元测试、Release 构建、APK 对齐、签名和包信息检查；CI 成功不等于第三方音源和 Android 真机交互已完成端到端验收。
 
 
 
-### Phase 3 Provider 架构（未合并开发分支）
+### Phase 3 Provider 架构（已合入 main）
 
-Phase 3 已建立 Provider 能力契约、GD Studio / hi.cn 内置适配器和签名声明式 JSON 校验边界；这些改动仍位于开放的堆叠 PR #71–#74，没有合并进当前 main（1.72），也不包含在现有 v1.73 正式 Release 中；v1.73 来自 Phase 1A 备份分支，不是 Phase 2 / Phase 3 集成结果。远程音源规则默认关闭，当前未配置生产签名公钥或远程主机白名单。各 PR 的精确 HEAD、Actions、Artifacts 与未完成真机项目见 [Phase 3 收尾记录](docs/refactor/phase-3-closeout.md) 和 [真机回归清单](docs/refactor/phase-3-device-regression-checklist.md)。
+Phase 3 已建立 Provider 能力契约、GD Studio / hi.cn 内置适配器和签名声明式 JSON 校验边界；PR #71–#74 已随 PR #90 合入 main。远程音源规则默认关闭，当前未配置生产签名公钥或远程主机白名单。现存 v1.73 正式 Release 仍来自 Phase 1A 备份分支，不包含 Phase 2 / Phase 3 改动；主线源码则已包含这些架构更新。各阶段细节见 [Phase 3 收尾记录](docs/refactor/phase-3-closeout.md) 和 [真机回归清单](docs/refactor/phase-3-device-regression-checklist.md)。
 
-### Phase 4 后台下载任务（代码与 CI 已完成，真机待验收）
+### Phase 4 后台下载任务（已合入 main）
 
-Phase 4 的四个堆叠 PR #75–#78 已完成实现并通过各自精确提交的 GitHub Actions；截至 2026-12-04，它们仍保持 Open / 未合并，改动尚未进入 `main`。当前 `main` 仍为 MusicMeta 1.72 / `versionCode = 76`，Phase 4 分支构建不是正式 Release。
+Phase 4 的 PR #75–#78 已随 PR #90 合入 main，包含持久化下载任务、WorkManager 串行队列、恢复 / 重试、MediaStore / SAF 暂存发布与崩溃恢复。PR #79 继续完善 Media3 通知、封面和悬浮窗控制，也已进入 main。当前源码版本仍为 1.72 / `versionCode = 76`；本次仅做代码集成和 CI 构建，没有创建新的正式 Release。自动化测试通过不代表所有 Android 版本、SAF Provider 和厂商 ROM 场景均已完成现场验证。
 
 | 步骤 | PR / 分支 | 代码验收 HEAD | Actions |
 |---|---|---|---|
@@ -340,7 +341,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 - Kotlin Coroutines、OkHttp 4.12.0、Coil 2.7.0、jaudiotagger 3.0.1。
 - JUnit 4 与 Kotlin Coroutines Test；JVM 测试覆盖 Repository 参数转发、ViewModel 状态 / 取消 / 事件、下载策略、音源配置与签名、歌词、悬浮窗布局、本地排序和播放队列。当前没有覆盖真实 `MediaPlayer` 输出、SAF / MediaStore 端到端下载的 Android instrumentation / 真机测试。
 
-项目目前没有集成 Room 或 DI 框架。Phase 2 重构分支使用 Media3 1.9.4 的 MediaSessionService / ExoPlayer / MediaController；服务是唯一 Player 与播放时间轴所有者，应用 UI 和三窗口悬浮层只消费 Controller 快照并发送控制指令。旧 MediaPlayer / MediaSessionCompat 文件及依赖已移除。PR #66–#70 尚未合并，因此当前 main v1.72 与 Phase 1A 备份分支的 v1.73 正式 Release 均不包含尚未合并的 Phase 2 Media3 改动；本 README 的 Media3 描述对应 Phase 2 待审重构分支。
+项目目前没有集成 Room 或 DI 框架。当前 main 使用 Media3 1.9.4 的 MediaSessionService / ExoPlayer / MediaController；服务是唯一 Player 与播放时间轴所有者，应用 UI 和三窗口悬浮层只消费 Controller 快照并发送控制指令。旧 MediaPlayer / MediaSessionCompat 文件及依赖已移除。Phase 2 已随 PR #90 合入 main；但现存 v1.73 正式 Release 仍是来自 Phase 1A 备份分支的旧发布资产，并不等同于本次集成代码的正式版本。
 
 ## 数据源与使用边界
 
@@ -424,10 +425,10 @@ GitHub Actions 工作流会设置 JDK 17 和 Gradle 8.9，检查资源后运行 
 
 ## 当前限制
 
-- Phase 2 重构分支已经将播放器底座迁移到单一 Media3 ExoPlayer / MediaSessionService，UI 与悬浮窗通过 MediaController 连接；但 PR #66–#70 尚未合并到 main / 发布，当前 main v1.72 与 Phase 1A 备份 Release v1.73 均仍是旧播放器架构。当前尚未完成真实 Android 设备回归，尤其是长时间熄屏播放、蓝牙 / 锁屏、FLAC 解码、SAF、进程重建与悬浮窗手势，不能只凭 CI 声称全部验收。
+- 主线已包含 Media3 ExoPlayer / MediaSessionService / MediaController 播放架构、Phase 3 Provider、Phase 4 下载任务，以及后续播放器 / 悬浮窗 / 列表体验修复。真实设备回归仍需按设备和场景分别验证，包括长时间熄屏播放、蓝牙 / 锁屏、FLAC 解码、SAF、进程重建与悬浮窗手势；CI 通过不代表这些全部完成。
 - 自动化测试仍不能替代真实设备验收；第三方网络接口变化、音源匹配、真实下载与设备厂商差异需要额外验证。
 - 悬浮窗需要系统权限；系统回收进程或用户撤销权限后，不保证跨应用显示和播放持续。
-- 歌单、本地曲库、音源搜索和下载继续由既有 Repository / ViewModel / Coordinator 负责。Phase 2 重构分支中，Activity / Compose 不持有 Player；Service 持有播放队列、播放状态和时间轴，UI 只通过 Controller 连接。下载与 SAF 目录授权仍保持既有业务边界。
+- 歌单、本地曲库、音源搜索和下载继续由既有 Repository / ViewModel / Coordinator 负责。当前 main 中，Activity / Compose 不持有 Player；Service 持有播放队列、播放状态和时间轴，UI 只通过 Controller 连接。下载与 SAF 目录授权仍保持既有业务边界。
 
 ## 许可与第三方服务
 
