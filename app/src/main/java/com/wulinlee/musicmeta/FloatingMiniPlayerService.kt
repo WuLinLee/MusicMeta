@@ -97,7 +97,7 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-internal const val FLOATING_PLAYER_CONTROLS_TOGGLE_HOLD_DURATION_MS = 1_000L
+internal const val FLOATING_PLAYER_CONTROLS_TOGGLE_HOLD_DURATION_MS = 300L
 internal const val FLOATING_PLAYER_CLOSE_HOLD_DURATION_MS = 5_000L
 
 /**
