@@ -108,6 +108,29 @@ internal fun previewPlaylistModeForTrack(
     else -> fallbackMode
 }
 
+/**
+ * Keep the playlist that owns a preview track stable when a matching audio source is selected.
+ * History wins, then a context already attached to the same track, then the visible playlist
+ * for a newly selected row. A search-result list is never treated as playlist identity.
+ */
+internal fun resolvePreviewPlaylistId(
+    requestedTrackId: Long?,
+    historyTrackId: Long?,
+    historyPlaylistId: Long?,
+    currentTrackId: Long?,
+    currentPlaylistId: Long?,
+    selectedTrackId: Long?,
+    visiblePlaylistId: Long?,
+): Long? {
+    if (requestedTrackId == null) return null
+    return when {
+        historyTrackId == requestedTrackId && historyPlaylistId != null -> historyPlaylistId
+        currentTrackId == requestedTrackId && currentPlaylistId != null -> currentPlaylistId
+        selectedTrackId == requestedTrackId -> visiblePlaylistId
+        else -> null
+    }
+}
+
 
 /** Pushes an actually played queue position onto a bounded navigation history stack. */
 internal fun rememberPlayedQueuePosition(

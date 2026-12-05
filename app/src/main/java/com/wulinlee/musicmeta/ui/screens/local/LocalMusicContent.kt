@@ -1,19 +1,15 @@
 package com.wulinlee.musicmeta.ui.screens.local
 
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -21,27 +17,21 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import com.wulinlee.musicmeta.CopyGlyph
 import com.wulinlee.musicmeta.FlacSiteSong
 import com.wulinlee.musicmeta.LocalAudioTrack
 import com.wulinlee.musicmeta.R
+import com.wulinlee.musicmeta.ui.components.MusicTrackRow
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
-import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
-import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SoftAccent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SubInk
-import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SurfaceColor
 
 /**
- * Local-library rows always play on tap. Long-press is intentionally not a selection action.
+ * Local-library rows always play on tap. Their appearance is delegated to the same
+ * row component used by playlist tracks so cover size, text and spacing stay in sync.
  */
 internal fun LazyListScope.localMusicContent(
     visibleTracks: List<LocalAudioTrack>,
@@ -112,52 +102,27 @@ internal fun LazyListScope.localMusicContent(
     }
 
     items(pageTracks, key = { "local-" + it.uri }) { track ->
-        val isActuallyPlaying = previewSong?.platform == "local" && previewSong?.id == track.uri.toString() && isPreviewPlaying
-        val isLocalHighlight = highlightedTrackUri == track.uri.toString() ||
-            (previewSong?.platform == "local" && previewSong?.id == track.uri.toString())
-        val rowShape = RoundedCornerShape(14.dp)
-        Card(
-            onClick = { onPlayTrack(track, visibleTracks) },
-            modifier = Modifier.fillMaxWidth().then(
-                if (isLocalHighlight) Modifier.border(1.5.dp, Accent, rowShape) else Modifier,
-            ),
-            shape = rowShape,
-            colors = CardDefaults.cardColors(containerColor = if (isLocalHighlight) SoftAccent else SurfaceColor),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                AsyncImage(
-                    model = track.coverUri.takeIf { it.isNotBlank() },
-                    contentDescription = "本地歌曲封面；点击加入下一首",
-                    placeholder = painterResource(R.drawable.musicmeta_cover),
-                    error = painterResource(R.drawable.musicmeta_cover),
-                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = { onQueueNext(track, visibleTracks) }),
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(track.title, color = Ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(track.artist, color = SubInk, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (track.album.isNotBlank()) Text(track.album, color = SubInk, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (isLocalHighlight) {
-                        Text(if (isActuallyPlaying) "正在播放" else "已定位", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                IconButton(
-                    onClick = { onCopyTrack(track.title, track.artist) },
-                    modifier = Modifier.size(26.dp).semantics { contentDescription = "复制歌曲名和艺人" },
-                ) { CopyGlyph() }
-                IconButton(
-                    onClick = { onPlayTrack(track, visibleTracks) },
-                    modifier = Modifier.size(26.dp).semantics { contentDescription = if (isActuallyPlaying) "暂停本地歌曲" else "播放本地歌曲" },
-                ) {
-                    if (isActuallyPlaying) Text("♫", color = Accent, fontSize = 15.sp)
-                    else Icon(painter = painterResource(R.drawable.lucide_play), contentDescription = null, tint = Accent, modifier = Modifier.size(17.dp))
-                }
-            }
-        }
+        val uri = track.uri.toString()
+        val isActuallyPlaying = previewSong?.platform == "local" &&
+            previewSong?.id == uri && isPreviewPlaying
+        val isLocalHighlight = highlightedTrackUri == uri ||
+            (previewSong?.platform == "local" && previewSong?.id == uri)
+        val playTrack = { onPlayTrack(track, visibleTracks) }
+        MusicTrackRow(
+            title = track.title,
+            artists = track.artist,
+            album = track.album,
+            coverUrl = track.coverUri,
+            busy = isRestoringCaches || isScanningLocalMusic,
+            onQueueNext = { onQueueNext(track, visibleTracks) },
+            onCopy = { onCopyTrack(track.title, track.artist) },
+            onPlay = playTrack,
+            onRowClick = playTrack,
+            highlightLabel = if (isLocalHighlight) {
+                if (isActuallyPlaying) "正在播放" else "已定位"
+            } else null,
+            playActionDescription = if (isActuallyPlaying) "暂停本地歌曲" else "播放本地歌曲",
+            isPlaying = isActuallyPlaying,
+        )
     }
 }

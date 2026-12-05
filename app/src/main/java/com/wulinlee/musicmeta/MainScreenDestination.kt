@@ -1342,18 +1342,34 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
         val historyRestore = pendingHistoryRestore?.takeIf { it.mediaId == songKey }
         val recentPlaylistTrack = historyRestore?.playlistTrack ?: selectedTrack
-        val recentPlaylistId = historyRestore?.playlistId
-            ?: if (recentPlaylistTrack != null) playlist?.id else null
+        val visiblePlaylistId = when (inputMode) {
+            "liked" -> likedPlaylist?.id
+            "playlist" -> publicPlaylist?.id ?: playlist?.id
+            else -> playlist?.id
+        }
+        // A source-search result is only the audio version of a playlist track. Preserve the
+        // playlist identity already attached to that track instead of deriving it from the
+        // currently displayed playlist, which may have changed while playback continued.
+        val recentPlaylistId = resolvePreviewPlaylistId(
+            requestedTrackId = recentPlaylistTrack?.id,
+            historyTrackId = historyRestore?.playlistTrack?.id,
+            historyPlaylistId = historyRestore?.playlistId,
+            currentTrackId = previewCurrentTrack?.id,
+            currentPlaylistId = previewCurrentPlaylistId,
+            selectedTrackId = selectedTrack?.id,
+            visiblePlaylistId = visiblePlaylistId,
+        )
         val recentPlaylist = when (recentPlaylistId) {
             likedPlaylist?.id -> likedPlaylist
             publicPlaylist?.id -> publicPlaylist
             else -> playlist?.takeIf { it.id == recentPlaylistId && recentPlaylistTrack != null }
         }
-        val recentPlaylistMode = historyRestore?.playlistMode ?: when (recentPlaylistId) {
-            likedPlaylist?.id -> "liked"
-            publicPlaylist?.id -> "playlist"
-            else -> inputMode
-        }
+        val recentPlaylistMode = historyRestore?.playlistMode ?: previewPlaylistModeForTrack(
+            currentPlaylistId = recentPlaylistId,
+            likedPlaylistId = likedPlaylist?.id,
+            publicPlaylistId = publicPlaylist?.id,
+            fallbackMode = inputMode,
+        )
         val recentPlaylistPosition = if (recentPlaylist != null && recentPlaylistTrack != null) {
             findPlaylistTrackPosition(recentPlaylistTrack.id, recentPlaylist, pageCache, recentPlaylistMode)
         } else null
@@ -1387,6 +1403,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             previewCurrentTrack = recentPlaylistTrack
             previewCurrentPlaylistId = recentPlaylist?.id ?: recentPlaylistId
             previewQueue = when {
+                // Search results are candidate audio sources, not the playlist's track order.
+                // Keep them out of the navigation queue whenever this play belongs to a playlist.
+                recentPlaylistTrack != null -> listOf(song)
                 flacResults.any { sourceSongKey(it) == songKey } -> flacResults.toList()
                 previewQueue.any { sourceSongKey(it) == songKey } -> previewQueue
                 else -> listOf(song)
