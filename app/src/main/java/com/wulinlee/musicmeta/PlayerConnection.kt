@@ -54,6 +54,20 @@ internal fun shouldRestorePlaybackUi(snapshot: PlayerConnectionSnapshot): Boolea
         snapshot.platform.isNotBlank() &&
         snapshot.playbackState != Player.STATE_IDLE
 
+/**
+ * A service-owned queue transition (notably local shuffle) may change the current Media3
+ * item while the UI still marks the previous item as loading. Let the service snapshot
+ * become authoritative unless an app-originated play request is still pending.
+ */
+internal fun shouldAdoptServicePlaybackUi(
+    snapshot: PlayerConnectionSnapshot,
+    activeMediaId: String?,
+    pendingRequestMediaId: String?,
+): Boolean =
+    shouldRestorePlaybackUi(snapshot) &&
+        snapshot.mediaId != activeMediaId &&
+        pendingRequestMediaId == null
+
 internal data class PlayerConnectionSnapshot(
     val isConnected: Boolean = false,
     val mediaId: String? = null,
