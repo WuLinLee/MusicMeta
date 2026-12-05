@@ -10,8 +10,8 @@ android {
         applicationId = "com.wulinlee.musicmeta"
         minSdk = 29
         targetSdk = 35
-        versionCode = 76
-        versionName = "1.72"
+        versionCode = 78
+        versionName = "1.80"
     }
     buildTypes {
         debug {
