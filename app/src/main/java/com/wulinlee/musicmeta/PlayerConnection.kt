@@ -9,6 +9,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -25,12 +26,27 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.IOException
 import java.util.concurrent.ExecutionException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 internal fun musicMetaRepeatMode(mode: Int): Int =
     if (mode == 2) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
 
 internal fun musicMetaShuffleModeEnabled(mode: Int): Boolean = mode == 1
+
+internal fun sessionCommandResultFailureMessage(resultCode: Int): String = when (resultCode) {
+    SessionResult.RESULT_ERROR_BAD_VALUE ->
+        "播放服务拒绝了播放请求：媒体地址或播放队列参数无效（BAD_VALUE，$resultCode）。"
+    SessionResult.RESULT_ERROR_PERMISSION_DENIED ->
+        "播放服务拒绝了播放请求：应用没有播放队列操作权限（PERMISSION_DENIED，$resultCode）。"
+    SessionResult.RESULT_ERROR_NOT_SUPPORTED ->
+        "播放服务不支持这项播放请求（NOT_SUPPORTED，$resultCode）。"
+    else -> "播放服务没有接受这次播放请求（结果码 $resultCode）。"
+}
 
 internal fun shouldRestorePlaybackUi(snapshot: PlayerConnectionSnapshot): Boolean =
     snapshot.isConnected &&
@@ -241,6 +257,46 @@ internal class PlayerConnection(context: Context) {
         return true
     }
 
+    /**
+     * Sends a queue and waits for the MediaSession's actual result.
+     *
+     * Success means the Service accepted the command, not that audio has decoded yet.
+     * Data-source/decoder failures continue through Player.Listener and session extras.
+     */
+    suspend fun playQueueAndAwait(items: List<Media3PlaybackItem>, startIndex: Int = 0) {
+        val connected = awaitController()
+        if (items.isEmpty()) throw IOException("播放队列为空，无法开始播放。")
+        val command = SessionCommand(MusicMetaPlaybackService.CUSTOM_ACTION_PLAY_QUEUE, Bundle.EMPTY)
+        if (!connected.isSessionCommandAvailable(command)) {
+            throw IOException("播放服务尚未开放播放队列命令，请重新连接后重试。")
+        }
+
+        val future = connected.sendCustomCommand(
+            command,
+            MusicMetaPlaybackService.playQueueArgs(items, startIndex),
+        )
+        val result = withTimeoutOrNull(PLAY_QUEUE_COMMAND_TIMEOUT_MS) {
+            suspendCancellableCoroutine<SessionResult> { continuation ->
+                future.addListener({
+                    if (!continuation.isActive) return@addListener
+                    try {
+                        continuation.resume(future.get())
+                    } catch (error: Exception) {
+                        val cause = (error as? ExecutionException)?.cause ?: error
+                        if (continuation.isActive) continuation.resumeWithException(cause)
+                    }
+                }, mainExecutor)
+            }
+        } ?: throw IOException("等待播放服务响应超时；请求已发出，但服务没有确认接受播放队列。")
+
+        if (result.resultCode != SessionResult.RESULT_SUCCESS) {
+            val message = sessionCommandResultFailureMessage(result.resultCode)
+            _snapshot.value = _snapshot.value.copy(connectionError = message)
+            throw IOException(message)
+        }
+        _snapshot.value = _snapshot.value.copy(connectionError = null)
+    }
+
     /** Updates only the current item's public artwork URI; no request credentials are sent. */
     fun updateCurrentArtwork(mediaId: String, artworkUrl: String): Boolean {
         if (mediaId.isBlank() || artworkUrl.isBlank()) return false
@@ -397,5 +453,6 @@ internal class PlayerConnection(context: Context) {
         const val POSITION_UPDATE_INTERVAL_MS = 250L
         const val RECONNECT_DELAY_MS = 750L
         const val DEFAULT_CONNECT_TIMEOUT_MS = 15_000L
+        const val PLAY_QUEUE_COMMAND_TIMEOUT_MS = 8_000L
     }
 }

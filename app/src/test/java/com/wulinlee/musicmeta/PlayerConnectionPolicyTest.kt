@@ -1,6 +1,7 @@
 package com.wulinlee.musicmeta
 
 import androidx.media3.common.Player
+import androidx.media3.session.SessionResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,6 +22,22 @@ class PlayerConnectionPolicyTest {
         assertTrue(musicMetaShuffleModeEnabled(1))
         assertFalse(musicMetaShuffleModeEnabled(2))
         assertFalse(musicMetaShuffleModeEnabled(-1))
+    }
+
+    @Test
+    fun rejectedQueueCommandsHaveActionableFailureMessages() {
+        assertTrue(
+            sessionCommandResultFailureMessage(SessionResult.RESULT_ERROR_BAD_VALUE)
+                .contains("媒体地址或播放队列参数无效"),
+        )
+        assertTrue(
+            sessionCommandResultFailureMessage(SessionResult.RESULT_ERROR_PERMISSION_DENIED)
+                .contains("操作权限"),
+        )
+        assertTrue(
+            sessionCommandResultFailureMessage(SessionResult.RESULT_ERROR_NOT_SUPPORTED)
+                .contains("不支持"),
+        )
     }
 
     @Test

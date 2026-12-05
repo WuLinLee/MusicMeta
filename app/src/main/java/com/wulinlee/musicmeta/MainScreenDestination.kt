@@ -1304,13 +1304,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             previewResolveRetryAttemptedSongKey == songKey
                         ) MAX_AUTOMATIC_PREVIEW_URL_RETRIES else 0,
                     )
-                    playerConnection.awaitController()
                     if (playbackGeneration != previewPlaybackGeneration ||
                         previewSong?.let(sourceSongKey) != songKey
                     ) return@launch
-                    if (!playerConnection.playQueue(listOf(playbackItem), 0)) {
-                        throw IOException("播放服务尚未准备好，无法提交播放请求。")
-                    }
+                    playerConnection.playQueueAndAwait(listOf(playbackItem), 0)
                     pendingPreviewTrace = PendingPreviewTrace(
                         mediaId = songKey,
                         startedAtNanos = playbackTraceStartedAt,
