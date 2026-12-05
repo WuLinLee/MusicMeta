@@ -101,7 +101,7 @@ internal const val FLOATING_PLAYER_CONTROLS_TOGGLE_HOLD_DURATION_MS = 300L
 internal const val FLOATING_PLAYER_CLOSE_HOLD_DURATION_MS = 5_000L
 
 /**
- * Keeps normal tap / double-tap behavior. An optional one-second hold action can be used for
+ * Keeps normal tap / double-tap behavior. An optional 300 ms hold action can be used for
  * a secondary gesture, while a continuous five-second press closes the player.
  * A canceled press (for example, after dragging) never triggers a pending hold action.
  */
@@ -1167,7 +1167,7 @@ private fun OverlayCoverUi(
         ) {
             AsyncImage(
                 model = coverUrl.takeIf { it.isNotBlank() },
-                contentDescription = "单击播放 / 暂停，双击展开 / 收起歌词栏，长按 1 秒显示或隐藏封面旁控制按钮，长按 5 秒彻底关闭并停止播放，拖动移动，画圈定位当前歌曲",
+                contentDescription = "单击播放 / 暂停，双击展开 / 收起歌词栏，长按 0.3 秒显示或隐藏封面旁控制按钮，长按 5 秒彻底关闭并停止播放，拖动移动，画圈定位当前歌曲",
                 placeholder = painterResource(id = R.drawable.musicmeta_cover),
                 error = painterResource(id = R.drawable.musicmeta_cover),
                 modifier = Modifier.fillMaxSize(),
