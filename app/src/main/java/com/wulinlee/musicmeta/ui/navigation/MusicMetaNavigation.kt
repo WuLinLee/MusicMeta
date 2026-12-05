@@ -1,12 +1,18 @@
 package com.wulinlee.musicmeta.ui.navigation
 
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.createGraph
+import androidx.navigation.compose.currentBackStackEntryAsState
 
 internal object MusicMetaMainTab {
     const val PLAYLIST = "playlist"
@@ -15,9 +21,13 @@ internal object MusicMetaMainTab {
 }
 
 /**
- * Three real primary destinations hosted below the state-owning screen shell.
- * The shell stays composed while tabs change, preserving its current filters and callbacks.
+ * Keep all three top-level pages in the pager's retained composition window.
+ *
+ * Navigation routes remain the source of truth; the pager is not user-draggable and
+ * only positions the already-composed page for the active route. Each page retains
+ * its own LazyListState, filter text and lazy item/image composition across tab changes.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MainTabNavigationHost(
     navController: NavHostController,
@@ -27,18 +37,50 @@ internal fun MainTabNavigationHost(
     localContent: @Composable () -> Unit,
     settingsContent: @Composable () -> Unit,
 ) {
-    NavHost(
-        navController = navController,
-        startDestination = startDestination,
-        modifier = modifier,
-        enterTransition = { EnterTransition.None },
-        exitTransition = { ExitTransition.None },
-        popEnterTransition = { EnterTransition.None },
-        popExitTransition = { ExitTransition.None },
-    ) {
-        composable(route = MusicMetaMainTab.PLAYLIST) { playlistContent() }
-        composable(route = MusicMetaMainTab.LOCAL) { localContent() }
-        composable(route = MusicMetaMainTab.SETTINGS) { settingsContent() }
+    val graph = remember(navController, startDestination) {
+        navController.createGraph(startDestination = startDestination) {
+            composable(route = MusicMetaMainTab.PLAYLIST) {}
+            composable(route = MusicMetaMainTab.LOCAL) {}
+            composable(route = MusicMetaMainTab.SETTINGS) {}
+        }
+    }
+    LaunchedEffect(navController, graph) {
+        navController.graph = graph
+    }
+
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = currentBackStackEntry?.destination?.route ?: startDestination
+    val activePage = when (currentRoute) {
+        MusicMetaMainTab.LOCAL -> 1
+        MusicMetaMainTab.SETTINGS -> 2
+        else -> 0
+    }
+    val pagerState = rememberPagerState(
+        initialPage = when (startDestination) {
+            MusicMetaMainTab.LOCAL -> 1
+            MusicMetaMainTab.SETTINGS -> 2
+            else -> 0
+        },
+        pageCount = { 3 },
+    )
+    LaunchedEffect(activePage, pagerState) {
+        if (pagerState.currentPage != activePage) {
+            pagerState.scrollToPage(activePage)
+        }
+    }
+
+    HorizontalPager(
+        state = pagerState,
+        modifier = modifier.fillMaxSize(),
+        userScrollEnabled = false,
+        beyondViewportPageCount = 2,
+        key = { it },
+    ) { page ->
+        when (page) {
+            0 -> playlistContent()
+            1 -> localContent()
+            else -> settingsContent()
+        }
     }
 }
 

@@ -37,7 +37,7 @@ internal fun LazyListScope.playlistHeaderContent(
     loadedTrackCount: Int,
     totalTrackCount: Int,
 ) {
-    item(key = "playlist-card") {
+    item(key = "playlist-card", contentType = "playlist-header") {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),

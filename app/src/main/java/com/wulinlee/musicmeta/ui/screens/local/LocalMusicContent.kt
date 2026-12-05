@@ -34,8 +34,7 @@ import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SubInk
  */
 internal fun LazyListScope.localMusicContent(
     visibleTracks: List<LocalAudioTrack>,
-    currentPage: Int,
-    pageSize: Int,
+    pageTracks: List<LocalAudioTrack>,
     filterText: String,
     isRestoringCaches: Boolean,
     isScanningLocalMusic: Boolean,
@@ -50,7 +49,7 @@ internal fun LazyListScope.localMusicContent(
     onQueueNext: (LocalAudioTrack, List<LocalAudioTrack>) -> Unit,
     onCopyTrack: (String, String) -> Unit,
 ) {
-    item(key = "local-controls") {
+    item(key = "local-controls", contentType = "local-controls") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = filterText,
@@ -84,9 +83,8 @@ internal fun LazyListScope.localMusicContent(
         }
     }
 
-    val pageTracks = visibleTracks.drop((currentPage - 1) * pageSize).take(pageSize)
     if (visibleTracks.isEmpty()) {
-        item(key = "local-empty") {
+        item(key = "local-empty", contentType = "empty-state") {
             Text(
                 when {
                     isRestoringCaches -> "正在恢复上次的本地曲库…"
@@ -100,7 +98,7 @@ internal fun LazyListScope.localMusicContent(
         }
     }
 
-    items(pageTracks, key = { "local-" + it.uri }) { track ->
+    items(pageTracks, key = { "local-" + it.uri }, contentType = { "track" }) { track ->
         val uri = track.uri.toString()
         val isActuallyPlaying = previewSong?.platform == "local" &&
             previewSong?.id == uri && isPreviewPlaying

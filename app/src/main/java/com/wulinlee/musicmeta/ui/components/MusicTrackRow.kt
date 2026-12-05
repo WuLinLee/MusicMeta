@@ -16,9 +16,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -27,12 +29,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.wulinlee.musicmeta.R
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SoftAccent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SubInk
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SurfaceColor
+
+private val TrackRowShape = RoundedCornerShape(14.dp)
+private val TrackCoverShape = RoundedCornerShape(10.dp)
 
 /**
  * Single visual source for playlist and local-library tracks. Data and actions stay owned
@@ -57,18 +63,29 @@ internal fun MusicTrackRow(
     playActionDescription: String = "播放歌曲",
     isPlaying: Boolean = false,
 ) {
-    val rowShape = RoundedCornerShape(14.dp)
+    val context = LocalContext.current
+    val coverRequest = remember(context, coverUrl) {
+        ImageRequest.Builder(context)
+            .data(coverUrl.takeIf { it.isNotBlank() })
+            .size(128, 128)
+            .crossfade(false)
+            .build()
+    }
+    val coverPainter = painterResource(R.drawable.musicmeta_cover)
+    val subtitle = remember(artists, album) {
+        listOf(artists, album).filter { it.isNotBlank() }.joinToString(" · ")
+    }
     val rowClickModifier = onRowClick?.let { action ->
         Modifier.clickable(enabled = !busy && !selectionMode, onClick = action)
     } ?: Modifier
     Surface(
         modifier = Modifier.fillMaxWidth()
-            .then(if (highlightLabel != null) Modifier.border(1.5.dp, Accent, rowShape) else Modifier)
+            .then(if (highlightLabel != null) Modifier.border(1.5.dp, Accent, TrackRowShape) else Modifier)
             .then(rowClickModifier),
-        shape = rowShape,
+        shape = TrackRowShape,
         color = if (isSelected || highlightLabel != null) SoftAccent else SurfaceColor,
-        tonalElevation = if (isSelected || highlightLabel != null) 2.dp else 1.dp,
-        shadowElevation = 1.dp,
+        tonalElevation = if (isSelected || highlightLabel != null) 2.dp else 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
@@ -82,12 +99,12 @@ internal fun MusicTrackRow(
                 Modifier.clickable(enabled = !busy && !selectionMode, onClick = action)
             } ?: Modifier
             AsyncImage(
-                model = coverUrl.takeIf { it.isNotBlank() },
+                model = coverRequest,
                 contentDescription = if (onQueueNext != null) "歌曲封面；点击加入下一首" else "歌曲封面",
-                placeholder = painterResource(R.drawable.musicmeta_cover),
-                error = painterResource(R.drawable.musicmeta_cover),
+                placeholder = coverPainter,
+                error = coverPainter,
                 modifier = Modifier.size(46.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(TrackCoverShape)
                     .background(SoftAccent)
                     .then(coverClickModifier),
             )
@@ -104,7 +121,7 @@ internal fun MusicTrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    listOf(artists, album).filter { it.isNotBlank() }.joinToString(" · "),
+                    subtitle,
                     color = SubInk,
                     fontSize = 10.sp,
                     maxLines = 1,

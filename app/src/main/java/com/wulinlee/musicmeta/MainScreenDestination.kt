@@ -531,7 +531,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var isPreviewLyricsLoading by appState.isPreviewLyricsLoading
     var showPreviewDetails by appState.showPreviewDetails
     var showTranslatedPreviewLyric by appState.showTranslatedPreviewLyric
-    var previewPositionMs by appState.previewPositionMs
+    val previewPositionState = appState.previewPositionMs
     var previewDurationMs by appState.previewDurationMs
     var fallbackMiniPlayerDismissedForSession by appState.fallbackMiniPlayerDismissedForSession
     val playPreviewRef = appState.playPreviewRef
@@ -1329,7 +1329,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         isPreviewLyricsLoading = false
         showPreviewDetails = floatingLyricsExpandedByDefault
         showTranslatedPreviewLyric = floatingLyricsTranslatedByDefault
-        previewPositionMs = 0
+        previewPositionState.value = 0
         previewDurationMs = 0
     }
     val playPreview: (FlacSiteSong) -> Unit = { song ->
@@ -1414,7 +1414,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             previewLyrics = ""
             previewTranslatedLyrics = ""
             showTranslatedPreviewLyric = floatingLyricsTranslatedByDefault
-            previewPositionMs = 0
+            previewPositionState.value = 0
             previewDurationMs = 0
             isPreviewPlaying = false
             isPreviewLoading = true
@@ -1710,7 +1710,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 FloatingMiniPlayerService.COMMAND_TOGGLE_PLAYBACK_MODE -> cyclePlaybackMode()
                 FloatingMiniPlayerService.COMMAND_SEEK -> {
                     val target = seekPosition.coerceAtLeast(0)
-                    previewPositionMs = target
+                    previewPositionState.value = target
                     runCatching { playerConnection.seekTo(target) }
                 }
                 FloatingMiniPlayerService.COMMAND_CLOSE -> {
@@ -1788,11 +1788,14 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             .flatMap { it.value }
         (current.tracks + cachedTracks).distinctBy { it.id }
     }.orEmpty()
-    val filteredKnownTracks = knownTracks.filter {
-        filterText.isBlank() ||
-            it.title.contains(filterText.trim(), ignoreCase = true) ||
-            it.artists.contains(filterText.trim(), ignoreCase = true) ||
-            it.album.contains(filterText.trim(), ignoreCase = true)
+    val normalizedPlaylistFilter = remember(filterText) { filterText.trim() }
+    val filteredKnownTracks = remember(knownTracks, normalizedPlaylistFilter) {
+        knownTracks.filter {
+            normalizedPlaylistFilter.isBlank() ||
+                it.title.contains(normalizedPlaylistFilter, ignoreCase = true) ||
+                it.artists.contains(normalizedPlaylistFilter, ignoreCase = true) ||
+                it.album.contains(normalizedPlaylistFilter, ignoreCase = true)
+        }
     }
     // Playback can outlive a tab switch. Keep previous/next bound to the playlist that started playback.
     val previewPlaylistModeForNavigation = previewPlaylistModeForTrack(
@@ -2148,7 +2151,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 previewTranslatedLyrics = ""
                 showTranslatedPreviewLyric = floatingLyricsTranslatedByDefault
                 isPreviewLyricsLoading = true
-                previewPositionMs = snapshot.positionMs
+                previewPositionState.value = snapshot.positionMs
                 previewDurationMs = snapshot.durationMs
                 isPreviewPlaying = snapshot.isPlaying
                 isPreviewLoading = snapshot.isLoading
@@ -2217,7 +2220,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     previewTranslatedLyrics = ""
                     showTranslatedPreviewLyric = floatingLyricsTranslatedByDefault
                     isPreviewLyricsLoading = true
-                    previewPositionMs = snapshot.positionMs
+                    previewPositionState.value = snapshot.positionMs
                     previewDurationMs = snapshot.durationMs
                     isPreviewPlaying = snapshot.isPlaying
                     isPreviewLoading = snapshot.isLoading
@@ -2419,7 +2422,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 lastCompletedMediaId = activeKey
                 isPreviewPlaying = false
                 isPreviewLoading = false
-                previewPositionMs = previewDurationMs
+                previewPositionState.value = previewDurationMs
                 val pendingNext = queuedNextPreview
                 if (pendingNext != null) {
                     val pendingTrack = queuedNextTrack
@@ -2460,6 +2463,19 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             modifiedAtMs = { it.modifiedAtMs },
             title = { it.title },
         )
+    }
+    val localPageCount = maxOf(1, (filteredLocalMusicTracks.size + pageSize - 1) / pageSize)
+    val safeLocalPage = currentPage.coerceIn(1, localPageCount)
+    val pageLocalMusicTracks = remember(filteredLocalMusicTracks, safeLocalPage, pageSize) {
+        val pageOffset = (safeLocalPage - 1) * pageSize.coerceAtLeast(1)
+        filteredLocalMusicTracks.drop(pageOffset).take(pageSize.coerceAtLeast(1))
+    }
+    LaunchedEffect(inputMode, currentPage, safeLocalPage, isRestoringCaches, isScanningLocalMusic) {
+        if (inputMode == "local" && !isRestoringCaches && !isScanningLocalMusic && currentPage != safeLocalPage) {
+            setCurrentPage(safeLocalPage)
+            jumpPageInput = safeLocalPage.toString()
+            localListState.scrollToItem(0)
+        }
     }
     val currentSelectionPageOffset = (currentPage - 1).coerceAtLeast(0) * pageSize
     val visiblePlaylistSelectionTracks = filteredKnownTracks.drop(currentSelectionPageOffset).take(pageSize)
@@ -3234,7 +3250,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         coverUrl = previewCoverUrl.ifBlank { song.coverUrl },
                         isPlaying = isPreviewPlaying,
                         isLoading = isPreviewLoading,
-                        positionMs = previewPositionMs,
+                        positionMsProvider = { previewPositionState.value },
                         durationMs = previewDurationMs,
                         onOpenNowPlaying = { showNowPlayingSheet = true },
                         onPrevious = { playAdjacentPreview(-1) },
@@ -3265,26 +3281,30 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(inputMode, busy) {
-                        var dragDistance = 0f
-                        detectHorizontalDragGestures(
-                            onHorizontalDrag = { change, dragAmount ->
-                                dragDistance += dragAmount
-                                change.consume()
-                            },
-                            onDragEnd = {
-                                val modes = listOf("playlist", "liked", "search")
-                                val currentIndex = modes.indexOf(inputMode)
-                                if (!busy && dragDistance < -72f && currentIndex in 0 until modes.lastIndex) {
-                                    switchInputMode(modes[currentIndex + 1])
-                                } else if (!busy && dragDistance > 72f && currentIndex > 0) {
-                                    switchInputMode(modes[currentIndex - 1])
-                                }
-                                dragDistance = 0f
-                            },
-                            onDragCancel = { dragDistance = 0f },
-                        )
-                    },
+                    .then(
+                        if (currentMainTab == MusicMetaMainTab.PLAYLIST) {
+                            Modifier.pointerInput(inputMode, busy) {
+                                var dragDistance = 0f
+                                detectHorizontalDragGestures(
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        dragDistance += dragAmount
+                                        change.consume()
+                                    },
+                                    onDragEnd = {
+                                        val modes = listOf("playlist", "liked", "search")
+                                        val currentIndex = modes.indexOf(inputMode)
+                                        if (!busy && dragDistance < -72f && currentIndex in 0 until modes.lastIndex) {
+                                            switchInputMode(modes[currentIndex + 1])
+                                        } else if (!busy && dragDistance > 72f && currentIndex > 0) {
+                                            switchInputMode(modes[currentIndex - 1])
+                                        }
+                                        dragDistance = 0f
+                                    },
+                                    onDragCancel = { dragDistance = 0f },
+                                )
+                            }
+                        } else Modifier
+                    ),
                 contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -3312,7 +3332,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 )
     
                 if (manualSourceSearchActive) {
-                    item(key = "direct-source-results") {
+                    item(key = "direct-source-results", contentType = "source-results") {
                         ManualSourceSearchPanel(
                             title = manualSearchQuery,
                             isSearching = isSearchingFlac,
@@ -3354,8 +3374,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 if (inputMode == "local") {
                     localMusicContent(
                         visibleTracks = filteredLocalMusicTracks,
-                        currentPage = currentPage,
-                        pageSize = pageSize,
+                        pageTracks = pageLocalMusicTracks,
                         filterText = localMusicFilter,
                         isRestoringCaches = isRestoringCaches,
                         isScanningLocalMusic = isScanningLocalMusic,
@@ -3413,7 +3432,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             copySongAndArtist(title, artist)
                         },
                     )
-                    item(key = "playlist-pagination-footer") {
+                    item(key = "playlist-pagination-footer", contentType = "pagination-footer") {
                         MainScreenPaginationFooter(
                             pageItemCount = pageItemCount,
                             pageCount = pageCount,
@@ -3519,7 +3538,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             )
                         },
                     )
-                    item(key = "playlist-pagination-footer") {
+                    item(key = "playlist-pagination-footer", contentType = "pagination-footer") {
                         MainScreenPaginationFooter(
                             pageItemCount = pageItemCount,
                             pageCount = pageCount,
@@ -3552,8 +3571,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                 if (inputMode == "local") {
                                     localMusicContent(
                                         visibleTracks = filteredLocalMusicTracks,
-                                        currentPage = currentPage,
-                                        pageSize = pageSize,
+                        pageTracks = pageLocalMusicTracks,
                                         filterText = localMusicFilter,
                                         isRestoringCaches = isRestoringCaches,
                                         isScanningLocalMusic = isScanningLocalMusic,
@@ -3611,7 +3629,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                             copySongAndArtist(title, artist)
                                         },
                                     )
-                                    item(key = "local-tab-pagination-footer") {
+                                    item(key = "local-tab-pagination-footer", contentType = "pagination-footer") {
                                         MainScreenPaginationFooter(
                                             pageItemCount = pageItemCount,
                                             pageCount = pageCount,
@@ -3638,7 +3656,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    item(key = "settings-home") {
+                    item(key = "settings-home", contentType = "settings-home") {
                         MainSettingsHome(
                             permissionRequirements = permissionRequirements,
                             errorClassCount = errorReports.size,
@@ -3670,7 +3688,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             sourceLabel = previewSourceLabel(activeSong),
             isPlaying = isPreviewPlaying,
             isLoading = isPreviewLoading,
-            positionMs = previewPositionMs,
+            positionMsProvider = { previewPositionState.value },
             durationMs = previewDurationMs,
             playbackMode = playbackMode,
             originalLyrics = previewLyrics,
@@ -3682,8 +3700,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             onNext = { playAdjacentPreview(1) },
             onTogglePlayPause = { playPreview(activeSong) },
             onSeek = { target ->
-                previewPositionMs = target.coerceIn(0, previewDurationMs.coerceAtLeast(0))
-                runCatching { playerConnection.seekTo(previewPositionMs) }
+                previewPositionState.value = target.coerceIn(0, previewDurationMs.coerceAtLeast(0))
+                runCatching { playerConnection.seekTo(previewPositionState.value) }
             },
             onCyclePlaybackMode = cyclePlaybackMode,
             onToggleTranslation = { showTranslatedPreviewLyric = !showTranslatedPreviewLyric },

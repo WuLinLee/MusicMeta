@@ -71,7 +71,7 @@ internal fun LazyListScope.playlistTrackListContent(
         totalTrackCount = playlist.totalTrackCount,
     )
 
-    item(key = "track-filter") {
+    item(key = "track-filter", contentType = "filter") {
         OutlinedTextField(
             value = filterText,
             onValueChange = onFilterTextChange,
@@ -84,7 +84,7 @@ internal fun LazyListScope.playlistTrackListContent(
         )
     }
 
-    item(key = "track-heading") {
+    item(key = "track-heading", contentType = "list-heading") {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -112,7 +112,7 @@ internal fun LazyListScope.playlistTrackListContent(
     }
 
     if (isLoadingPage && visibleTracks.isEmpty()) {
-        item(key = "page-loading") {
+        item(key = "page-loading", contentType = "loading-state") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -130,7 +130,7 @@ internal fun LazyListScope.playlistTrackListContent(
             }
         }
     } else if (visibleTracks.isEmpty()) {
-        item(key = "page-empty") {
+        item(key = "page-empty", contentType = "empty-state") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -149,7 +149,7 @@ internal fun LazyListScope.playlistTrackListContent(
             }
         }
     } else {
-        items(visibleTracks, key = { "track-" + it.id }) { track ->
+        items(visibleTracks, key = { "track-" + it.id }, contentType = { "track" }) { track ->
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

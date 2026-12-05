@@ -62,7 +62,7 @@ internal fun LazyListScope.playlistInputSections(
     onSearchSourceKeyword: () -> Unit,
     onSyncPlaylist: () -> Unit,
 ) {
-    item(key = "intro") {
+    item(key = "intro", contentType = "playlist-intro") {
         PlaylistIntroContent(
             inputMode = inputMode,
             onInteractionHelpClick = onInteractionHelpClick,
@@ -70,7 +70,7 @@ internal fun LazyListScope.playlistInputSections(
         )
     }
 
-    item(key = "playlist-input") {
+    item(key = "playlist-input", contentType = "playlist-input") {
         PlaylistModeInputContent(
             inputMode = inputMode,
             busy = busy,

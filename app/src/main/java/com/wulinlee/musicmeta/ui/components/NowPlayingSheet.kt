@@ -56,7 +56,7 @@ internal fun MiniPlayer(
     coverUrl: String,
     isPlaying: Boolean,
     isLoading: Boolean,
-    positionMs: Int,
+    positionMsProvider: () -> Int,
     durationMs: Int,
     onOpenNowPlaying: () -> Unit,
     onPrevious: () -> Unit,
@@ -65,6 +65,7 @@ internal fun MiniPlayer(
     playbackMode: Int,
     onCyclePlaybackMode: () -> Unit,
 ) {
+    val positionMs = positionMsProvider()
     Card(
         onClick = onOpenNowPlaying,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
@@ -179,7 +180,7 @@ internal fun NowPlayingSheet(
     sourceLabel: String,
     isPlaying: Boolean,
     isLoading: Boolean,
-    positionMs: Int,
+    positionMsProvider: () -> Int,
     durationMs: Int,
     playbackMode: Int,
     originalLyrics: String,
@@ -196,6 +197,7 @@ internal fun NowPlayingSheet(
     onLocateTrack: () -> Unit,
     onStop: () -> Unit,
 ) {
+    val positionMs = positionMsProvider()
     val initialFraction = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
     var sliderFraction by remember(song.platform, song.id) { mutableFloatStateOf(initialFraction) }
     var isScrubbing by remember(song.platform, song.id) { mutableStateOf(false) }
