@@ -730,6 +730,34 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             }
         }
     }
+    @Suppress("DEPRECATION")
+    fun requestedPermissionsForThisApp(): Set<String> {
+        val packageInfo = if (Build.VERSION.SDK_INT >= 33) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()),
+            )
+        } else {
+            context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        }
+        return packageInfo.requestedPermissions?.toSet().orEmpty()
+    }
+    val requestedAppPermissions = remember(permissionStatusRefresh) {
+        requestedPermissionsForThisApp()
+    }
+    val systemManagedPermissionItems = systemManagedPermissionRequirements(
+        requestedAppPermissions,
+        Build.VERSION.SDK_INT,
+    ).map { requirement ->
+        PermissionRequirementItem(
+            title = requirement.title,
+            description = requirement.description,
+            status = "系统管理",
+            actionLabel = "无需手动开启",
+            actionEnabled = false,
+            onClick = {},
+        )
+    }
     val audioPermissionGranted = remember(permissionStatusRefresh) {
         ContextCompat.checkSelfPermission(context, audioReadPermission) == PackageManager.PERMISSION_GRANTED
     }
@@ -754,6 +782,18 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         else -> "需要重新授权"
     }
     val permissionRequirements = listOf(
+        PermissionRequirementItem(
+            title = "查看系统中的全部权限",
+            description = "打开这台手机的 Android 应用信息页，查看音笺当前申请的权限、已允许和未允许项目。",
+            status = "系统权限详情",
+            actionLabel = "打开手机权限页面",
+            actionEnabled = true,
+            onClick = {
+                appPermissionSettingsLauncher.launch(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+                )
+            },
+        ),
         PermissionRequirementItem(
             title = "音乐与音频读取",
             description = if (Build.VERSION.SDK_INT >= 33) {
@@ -856,7 +896,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             actionEnabled = false,
             onClick = {},
         ),
-    )
+    ) + systemManagedPermissionItems
 
     val destinationFolderName = remember(destinationTreeUri) {
         destinationTreeUri?.let { uri ->
