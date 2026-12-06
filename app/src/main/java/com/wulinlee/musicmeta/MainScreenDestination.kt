@@ -611,7 +611,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     setFilterText("")
                     scope.launch { listState.scrollToItem(0) }
                     status = "已读取歌单信息，共 " + event.playlist.totalTrackCount +
-                        " 首。可调整每页数量或输入页码快速跳转。"
+                        " 首；向下滚动可自动加载更多歌曲。"
                 }
                 is PlaylistEvent.SyncFailed -> {
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
