@@ -21,57 +21,82 @@ import org.junit.Test
 
 class GdStudioApiTest {
     @Test
-    fun consecutivePublicGateway503sRetryDirectAndOtterForEveryOperationWithoutSignedFallback() {
+    fun publicGateway503FallsBackToSignedPrimaryHostWithoutChangingProviderOrPlatform() {
         val attempted = mutableListOf<Pair<String, String>>()
+        var signedSource: String? = null
+        var signedKeyword: String? = null
+        var signedSignature: String? = null
+        val successBody = """{"code":0,"data":[{"id":"track-1"}]}"""
         val client = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val request = chain.request()
-                attempted += request.url.host to request.url.encodedPath
+                val host = request.url.host
+                val path = request.url.encodedPath
+                attempted += host to path
+                val codeAndBody = when {
+                    host == GdStudioApiClient.PUBLIC_API_HOST ||
+                        host == GdStudioApiClient.OTTER_PROXY_HOST ->
+                        503 to """{"msg":"upstream temporarily unavailable"}"""
+                    host == GdStudioApiClient.PRIMARY_HOST && path == "/js/player.js" ->
+                        200 to """const mkPlayer = { version: "2026.11.22" };"""
+                    host == GdStudioApiClient.PRIMARY_HOST && path == "/time" ->
+                        200 to "1793255432"
+                    host == GdStudioApiClient.PRIMARY_HOST && path == "/api.php" -> {
+                        signedSource = request.url.queryParameter("source")
+                        signedKeyword = request.url.queryParameter("name")
+                        signedSignature = request.url.queryParameter("s")
+                        200 to successBody
+                    }
+                    else -> 404 to """{"msg":"unexpected test request"}"""
+                }
                 Response.Builder()
                     .request(request)
                     .protocol(Protocol.HTTP_1_1)
-                    .code(503)
-                    .message("Service Unavailable")
-                    .body("""{"msg":"upstream temporarily unavailable"}""".toResponseBody("application/json".toMediaType()))
+                    .code(codeAndBody.first)
+                    .message(if (codeAndBody.first == 200) "OK" else "Test response")
+                    .body(
+                        codeAndBody.second.toResponseBody(
+                            if (path == "/js/player.js" || path == "/time") "text/plain".toMediaType()
+                            else "application/json".toMediaType(),
+                        ),
+                    )
                     .build()
             }
             .build()
-        val operations = listOf("search", "search", "url", "pic", "lyric")
-        operations.forEach { operation ->
-            val error = runCatching {
-                GdStudioApiClient.getText(
-                    client,
-                    linkedMapOf(
-                        "types" to operation,
-                        "source" to "netease",
-                        "name" to "private search keyword",
-                        "id" to "private-track-id",
-                    ),
-                    ttlMillis = 0L,
-                )
-            }.exceptionOrNull()
-            assertTrue("Expected a 503 IOException for $operation, got $error", error is IOException)
-            val diagnostic = error?.message.orEmpty()
-            assertTrue(diagnostic.contains("直连= HTTP 503"))
-            assertTrue(diagnostic.contains("Otter代理= HTTP 503"))
-            assertTrue(diagnostic.contains("操作=$operation"))
-            assertTrue(diagnostic.contains("平台=netease"))
-            assertFalse(diagnostic.contains("private search keyword"))
-            assertFalse(diagnostic.contains("private-track-id"))
-            assertFalse(diagnostic.contains("冷却"))
-        }
-        val expected = operations.flatMap {
+        val params = linkedMapOf(
+            "types" to "search",
+            "source" to "netease",
+            "name" to "private search keyword",
+            "count" to "20",
+            "pages" to "1",
+        )
+
+        assertEquals(successBody, GdStudioApiClient.getText(client, params, ttlMillis = 0L))
+
+        assertEquals(
             listOf(
                 GdStudioApiClient.PUBLIC_API_HOST to "/api.php",
                 GdStudioApiClient.OTTER_PROXY_HOST to "/music-api",
+            ),
+            attempted.take(2),
+        )
+        assertTrue(attempted.contains(GdStudioApiClient.PRIMARY_HOST to "/time"))
+        assertTrue(attempted.contains(GdStudioApiClient.PRIMARY_HOST to "/api.php"))
+        assertFalse(attempted.any { it.first == "music.gdstudio.org" })
+        assertEquals("netease", signedSource)
+        assertEquals("private search keyword", signedKeyword)
+        assertTrue(signedSignature.orEmpty().matches(Regex("[A-F0-9]{8}")))
+        assertTrue(attempted.all {
+            it.first in setOf(
+                GdStudioApiClient.PUBLIC_API_HOST,
+                GdStudioApiClient.OTTER_PROXY_HOST,
+                GdStudioApiClient.PRIMARY_HOST,
             )
-        }
-        assertEquals(expected, attempted)
-        assertFalse(attempted.any { it.first in GdStudioApiClient.API_HOSTS })
+        })
     }
 
     @Test
-    fun search503ExplainsPlaylistSyncUsesSeparateNeteaseApiWithoutSuggestingAutomaticFallback() {
+    fun search503DiagnosticNotesSameProviderSignedFallbackAndSeparatePlaylistSync() {
         val message = GdStudioApiClient.formatPublicGatewayServerError(
             listOf(
                 GdStudioApiClient.PublicEndpointFailure("直连", IOException("HTTP 503")),
@@ -81,7 +106,8 @@ class GdStudioApiTest {
         )
 
         assertTrue(message.contains("GD Studio 搜索服务暂不可用"))
-        assertTrue(message.contains("手动切换 API"))
+        assertTrue(message.contains("同一 GD Studio 的旧签名接口"))
+        assertFalse(message.contains("手动切换 API"))
         assertTrue(message.contains("歌单同步仍走网易云接口"))
     }
 
@@ -184,7 +210,7 @@ class GdStudioApiTest {
     }
 
     @Test
-    fun publicGatewayServerErrorsSkipKnownUnstableSignedFallbacks() {
+    fun httpFiveHundredResponsesAreRecognizedAsTemporaryServerErrors() {
         assertTrue(GdStudioApiClient.isTemporaryServerError(IOException("GD Studio API 请求失败：HTTP 503")))
         assertTrue(GdStudioApiClient.isTemporaryServerError(IOException("HTTP 502")))
         assertFalse(GdStudioApiClient.isTemporaryServerError(IOException("HTTP 401")))
