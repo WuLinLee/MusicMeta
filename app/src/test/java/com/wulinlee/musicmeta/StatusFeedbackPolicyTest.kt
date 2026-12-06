@@ -17,6 +17,14 @@ class StatusFeedbackPolicyTest {
         )
         assertEquals(
             IMPORTANT_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("下载完成：《测试歌曲》已保存至音乐目录"),
+        )
+        assertEquals(
+            IMPORTANT_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("需要先授予显示在其他应用上层的权限"),
+        )
+        assertEquals(
+            IMPORTANT_STATUS_DURATION_MILLIS,
             statusFeedbackDurationMillis("无法确认唯一匹配项，请手动选择"),
         )
     }
