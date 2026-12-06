@@ -450,7 +450,7 @@ internal object GdStudioApiClient {
         } else {
             ""
         }
-        return "GD Studio 公开接口失败：$endpointResults；操作=$operation；音源=$source$recoveryHint"
+        return "GD Studio 公开接口失败：$endpointResults；操作=$operation；平台=$source$recoveryHint"
     }
 
     private fun isRateLimitError(error: IOException): Boolean {
