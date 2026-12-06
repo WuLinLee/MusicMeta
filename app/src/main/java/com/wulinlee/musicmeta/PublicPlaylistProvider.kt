@@ -174,11 +174,17 @@ class PublicPlaylistProvider : PlaylistDataSource {
         val playlist = json.optJSONObject("playlist")
             ?: throw IOException("网易云没有返回歌单信息。")
         val idsArray = playlist.optJSONArray("trackIds")
-        val allIds = if (idsArray != null) {
-            (0 until idsArray.length()).mapNotNull {
-                idsArray.optJSONObject(it)?.optLong("id")?.takeIf { id -> id > 0L }
+        val trackIdEntries = if (idsArray != null) {
+            (0 until idsArray.length()).mapNotNull { index ->
+                val entry = idsArray.optJSONObject(index) ?: return@mapNotNull null
+                val trackId = entry.optLong("id").takeIf { it > 0L } ?: return@mapNotNull null
+                trackId to entry.optLong("at", 0L).coerceAtLeast(0L)
             }
         } else emptyList()
+        val allIds = trackIdEntries.map { it.first }
+        val addedAtById = trackIdEntries
+            .filter { it.second > 0L }
+            .associate { it.first to it.second }
 
         val previewArray = playlist.optJSONArray("tracks")
         val previewTracks = if (previewArray != null) {
@@ -218,7 +224,10 @@ class PublicPlaylistProvider : PlaylistDataSource {
             pageIds,
             (fetched + previewTracks.filter { it.id in pageIds }).distinctBy { it.id },
         )
-        val tracks = enrichMissingCovers(orderedPageTracks)
+        val tracks = enrichMissingCovers(orderedPageTracks).map { track ->
+            val addedAtMs = addedAtById[track.id] ?: track.playlistAddedAtMs
+            if (addedAtMs > 0L) track.copy(playlistAddedAtMs = addedAtMs) else track
+        }
         if (tracks.isEmpty()) {
             throw IOException("网易云没有返回这一批歌曲的详情，请稍后重试。")
         }
