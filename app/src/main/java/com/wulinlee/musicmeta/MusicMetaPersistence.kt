@@ -179,7 +179,8 @@ internal object MusicMetaPersistence {
                     .put("artists", track.artists)
                     .put("album", track.album)
                     .put("coverUrl", track.coverUrl)
-                    .put("durationMs", track.durationMs),
+                    .put("durationMs", track.durationMs)
+                    .put("playlistAddedAtMs", track.playlistAddedAtMs),
             )
         }
     }
@@ -198,6 +199,7 @@ internal object MusicMetaPersistence {
                 album = item.optString("album"),
                 coverUrl = item.optString("coverUrl"),
                 durationMs = item.optLong("durationMs", 0L),
+                playlistAddedAtMs = item.optLong("playlistAddedAtMs", 0L).coerceAtLeast(0L),
             )
         }
         return tracks
