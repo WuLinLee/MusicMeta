@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -186,7 +188,6 @@ internal fun NowPlayingSheet(
     onCyclePlaybackMode: () -> Unit,
     onToggleTranslation: () -> Unit,
     onLocateTrack: () -> Unit,
-    onStop: () -> Unit,
 ) {
     val positionMs = positionMsProvider()
     ModalBottomSheet(
@@ -253,26 +254,55 @@ internal fun NowPlayingSheet(
                 }
             }
 
-            NowPlayingProgressTrack(
-                positionMs = positionMs,
-                durationMs = durationMs,
-                enabled = !isLoading,
-                onSeek = onSeek,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(0.90f).align(Alignment.CenterHorizontally),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(formatNowPlayingTime(positionMs), color = SubInk, fontSize = 10.sp)
-                Text(formatNowPlayingTime(durationMs), color = SubInk, fontSize = 10.sp)
-            }
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PlayerIconButton("上一首", enabled = !isLoading, onClick = onPrevious) {
+                Text(
+                    formatNowPlayingTime(positionMs),
+                    modifier = Modifier.width(34.dp),
+                    color = SubInk,
+                    fontSize = 9.sp,
+                    textAlign = TextAlign.Start,
+                    maxLines = 1,
+                )
+                NowPlayingProgressTrack(
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    enabled = !isLoading,
+                    onSeek = onSeek,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    formatNowPlayingTime(durationMs),
+                    modifier = Modifier.width(34.dp),
+                    color = SubInk,
+                    fontSize = 9.sp,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                )
+            }
+
+            // Five essential controls share one compact row, in the order requested.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlayerIconButton(
+                    playbackModeDescription(playbackMode),
+                    onClick = onCyclePlaybackMode,
+                    size = 40.dp,
+                ) {
+                    Icon(
+                        painterResource(playbackModeIcon(playbackMode)),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                PlayerIconButton("上一首", enabled = !isLoading, onClick = onPrevious, size = 42.dp) {
                     Icon(
                         painterResource(R.drawable.lucide_skip_back),
                         contentDescription = null,
@@ -280,11 +310,11 @@ internal fun NowPlayingSheet(
                         modifier = Modifier.size(21.dp),
                     )
                 }
-                Spacer(Modifier.size(14.dp))
                 PlayerIconButton(
                     if (isPlaying) "暂停播放" else "继续播放",
                     enabled = !isLoading,
                     onClick = onTogglePlayPause,
+                    size = 46.dp,
                 ) {
                     Icon(
                         painterResource(if (isPlaying) R.drawable.lucide_pause else R.drawable.lucide_play),
@@ -293,8 +323,7 @@ internal fun NowPlayingSheet(
                         modifier = Modifier.size(25.dp),
                     )
                 }
-                Spacer(Modifier.size(14.dp))
-                PlayerIconButton("下一首", enabled = !isLoading, onClick = onNext) {
+                PlayerIconButton("下一首", enabled = !isLoading, onClick = onNext, size = 42.dp) {
                     Icon(
                         painterResource(R.drawable.lucide_skip_forward),
                         contentDescription = null,
@@ -302,38 +331,9 @@ internal fun NowPlayingSheet(
                         modifier = Modifier.size(21.dp),
                     )
                 }
-            }
-
-            // All secondary actions stay on one compact icon-only row.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PlayerIconButton(playbackModeDescription(playbackMode), onClick = onCyclePlaybackMode) {
+                PlayerIconButton("定位当前歌曲所在列表", onClick = onLocateTrack, size = 40.dp) {
                     Icon(
-                        painterResource(playbackModeIcon(playbackMode)),
-                        contentDescription = null,
-                        tint = Accent,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                if (translatedLyrics.isNotBlank()) {
-                    PlayerIconButton(
-                        if (showTranslation) "显示原文" else "显示译文",
-                        onClick = onToggleTranslation,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.lucide_languages),
-                            contentDescription = null,
-                            tint = Accent,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                }
-                PlayerIconButton("定位到歌单或本地曲库", onClick = onLocateTrack) {
-                    Icon(
-                        painterResource(R.drawable.lucide_list_music),
+                        painterResource(R.drawable.lucide_locate_fixed),
                         contentDescription = null,
                         tint = Accent,
                         modifier = Modifier.size(19.dp),
@@ -357,13 +357,19 @@ internal fun NowPlayingSheet(
                     color = SubInk,
                     fontSize = 10.sp,
                 )
-                PlayerIconButton("停止播放", onClick = onStop, size = 38.dp) {
-                    Icon(
-                        painterResource(R.drawable.lucide_square),
-                        contentDescription = null,
-                        tint = SubInk,
-                        modifier = Modifier.size(15.dp),
-                    )
+                if (translatedLyrics.isNotBlank()) {
+                    PlayerIconButton(
+                        if (showTranslation) "切换到原文" else "切换到译文",
+                        onClick = onToggleTranslation,
+                        size = 38.dp,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.lucide_languages),
+                            contentDescription = null,
+                            tint = Accent,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
                 }
             }
             if (isLyricsLoading && originalLyrics.isBlank() && translatedLyrics.isBlank()) {
@@ -410,6 +416,7 @@ private fun NowPlayingProgressTrack(
     durationMs: Int,
     enabled: Boolean,
     onSeek: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var previewPositionMs by remember(durationMs) {
         mutableIntStateOf(positionMs.coerceIn(0, durationMs.coerceAtLeast(0)))
@@ -426,12 +433,12 @@ private fun NowPlayingProgressTrack(
     } else 0f
 
     Box(
-        modifier = Modifier.fillMaxWidth().height(22.dp)
+        modifier = modifier.height(24.dp)
             .semantics { contentDescription = "播放进度，可点击或拖动定位" },
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth(0.90f).height(22.dp)
+            modifier = Modifier.fillMaxWidth().height(24.dp)
                 .pointerInput(durationMs, enabled, onSeek) {
                     if (enabled && durationMs > 0) {
                         detectTapGestures { offset ->
@@ -468,7 +475,7 @@ private fun NowPlayingProgressTrack(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(Modifier.fillMaxWidth().height(3.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(4.5.dp)) {
                 val centerY = size.height / 2f
                 drawLine(
                     color = SoftAccent,
