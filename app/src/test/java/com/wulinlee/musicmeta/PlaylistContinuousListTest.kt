@@ -34,6 +34,19 @@ class PlaylistContinuousListTest {
     }
 
     @Test
+    fun appendsUncachedTailWhenInitialPlaylistResponseIsShort() {
+        val shortPlaylist = playlist().copy(tracks = (1L..50L).map(::track))
+        val cache = mapOf(
+            "playlist:123:100:1" to (1L..100L).map(::track),
+            "playlist:123:100:2" to (101L..200L).map(::track),
+        )
+
+        val result = continuousPlaylistTracks("playlist", shortPlaylist, cache)
+
+        assertEquals((1L..200L).toList(), result.map { it.id })
+    }
+
+    @Test
     fun laterBatchesBecomeVisibleWhenMissingMiddleBatchesArrive() {
         val cache = mapOf(
             "playlist:123:100:2" to (101L..200L).map(::track),
