@@ -2,7 +2,6 @@ package com.wulinlee.musicmeta
 
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -47,7 +46,7 @@ internal fun MusicMetaAppStateEffects(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (!granted) {
-            Toast.makeText(context, "未授予通知权限时，部分手机可能不在下拉通知栏显示播放卡片；可在系统设置中为音笺开启通知。", Toast.LENGTH_LONG).show()
+            appState.status.value = "未授予通知权限，通知栏播放卡片可能无法显示。"
         }
     }
 

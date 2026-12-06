@@ -443,7 +443,14 @@ internal object GdStudioApiClient {
         val endpointResults = failures.joinToString("；") { failure ->
             "${failure.label}= ${describePublicEndpointFailure(failure.error)}"
         }.ifBlank { "端点结果未知" }
-        return "GD Studio 公开接口失败：$endpointResults；操作=$operation；音源=$source"
+        val bothPublicRoutesUnavailable = failures.size >= 2 &&
+            failures.all { isTemporaryServerError(it.error) }
+        val recoveryHint = if (operation == "search" && bothPublicRoutesUnavailable) {
+            "；GD Studio 搜索服务暂不可用，请稍后重试或在设置中手动切换 API；歌单同步仍走网易云接口"
+        } else {
+            ""
+        }
+        return "GD Studio 公开接口失败：$endpointResults；操作=$operation；平台=$source$recoveryHint"
     }
 
     private fun isRateLimitError(error: IOException): Boolean {

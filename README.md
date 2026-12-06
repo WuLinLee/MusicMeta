@@ -2,18 +2,19 @@
 
 MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 Android 应用：读取可公开访问的网易云歌单，搜索并核对音源，下载音频，并尽可能补齐封面、歌词和音频标签。
 
-> **主线集成记录（2026-12-06）：** PR [#90](https://github.com/WuLinLee/MusicMeta/pull/90) 已以普通 Merge 合入 `main`（merge commit `d6af863df10972223db97ea58fcf3bed4ced2c71`），完整保留 PR #47–#90 的 482 个提交。Phase 1A、1B、1C、Phase 2、3、4，以及 Phase 5 / 6 和后续播放、通知、悬浮窗、列表体验修复均已进入主线；旧 PR #47–#89 已关闭并备注随 #90 集成。封面长按显隐控制区的阈值为 300ms。PR #90 精确 HEAD 的构建验证见 [Actions Run #47546874803](https://github.com/WuLinLee/MusicMeta/actions/runs/47546874803)。本次集成源码以 main 为发布基线，准备发布 v1.80 正式版；发行附件必须来自本次成功的 main 构建。  
-> **当前 main 源码版本：1.80** · `versionCode = 78`  
-> **最新正式发布：** [v1.80 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.80) · 从当前 main 集成源码构建；不再使用 Phase 1A 独立备份分支  
+> **主线集成记录（2026-12-06）：** PR [#90](https://github.com/WuLinLee/MusicMeta/pull/90) 已以普通 Merge 合入 `main`（merge commit `d6af863df10972223db97ea58fcf3bed4ced2c71`），完整保留 PR #47–#90 的 482 个提交。Phase 1A、1B、1C、Phase 2、3、4，以及 Phase 5 / 6 和后续播放、通知、悬浮窗、列表体验修复均已进入主线；旧 PR #47–#89 已关闭并备注随 #90 集成。封面长按显隐控制区的阈值为 300ms。PR #90 精确 HEAD 的构建验证见 [Actions Run #47546874803](https://github.com/WuLinLee/MusicMeta/actions/runs/47546874803)。本次 v1.81 在 v1.80 主线基础上纳入 PR #93 的连续列表、歌单排序、设置弹窗与反馈优化；正式发行附件必须来自成功的 main 构建。  
+> **当前 main 源码版本：1.81** · `versionCode = 79`  
+> **最新正式发布：** [v1.81 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.81) · 从当前 main 集成源码构建；不再使用 Phase 1A 独立备份分支  
 > 应用 ID：`com.wulinlee.musicmeta` · 最低 Android：10（API 29）· `compileSdk/targetSdk = 35`  
 > Phase 0 原始行为基线（重构前）：[`911fedab8d`](https://github.com/WuLinLee/MusicMeta/commit/911fedab8d4e3e858179ce618c467c0e8176ea29)
 
-- **最新正式 APK：** [MusicMeta-v1.80.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.80/MusicMeta-v1.80.apk)（以 GitHub Release 附件为准）
-- **上一正式版：** [MusicMeta-v1.73.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.73/MusicMeta-v1.73.apk)（来自此前 Phase 1A 备份分支）
+- **最新正式 APK：** [MusicMeta-v1.81.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.81/MusicMeta-v1.81.apk)（以 GitHub Release 附件为准）
+- **上一正式版：** [MusicMeta-v1.80.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.80/MusicMeta-v1.80.apk)（主线集成版）
 - **v1.72 APK SHA-256：** `3e589f7073845e12f51fef5a213cd7f50fc274a3028048b570b8364ff23f1f27`
 - **v1.72 对应成功构建：** [GitHub Actions run 40865645405](https://github.com/WuLinLee/MusicMeta/actions/runs/40865645405)
-- **签名提醒：** v1.80 是否可直接覆盖安装，以本次 Actions 输出的 APK 证书指纹为准；如果本次构建使用临时密钥或证书与已安装版本不同，需先备份数据并按 Android 签名规则处理。
+- **签名提醒：** v1.80 使用一次性临时签名密钥；v1.81 无法延续其签名，不能覆盖安装 v1.80。安装前先备份可导出数据，再卸载旧版；卸载可能清除本地私有数据。
 - **所有正式版本：** [GitHub Releases](https://github.com/WuLinLee/MusicMeta/releases)
+- **本版 Debug 包隔离说明：** `applicationIdSuffix = ".debug.phase1b"`，Debug 与正式版使用独立应用数据目录，不共享偏好设置或 WebView Cookie。
 - **技术栈：** Kotlin、Jetpack Compose、Material 3、Coroutines、OkHttp、Coil、jaudiotagger。
 
 ### 当前实现边界
@@ -21,18 +22,18 @@ MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 A
 - **歌单：** 使用网易云公开只读接口读取歌单元数据、曲目 ID 和分批歌曲详情；不承诺私密歌单或必须登录授权的内容可用。
 - **音源：** 用户明确选择 GD Studio 或 flac.music.hi.cn。GD Studio 当前配置网易云、酷我、JOOX、Bilibili；hi.cn 适配器当前只实现网易云和酷我。GD Studio 的 `.xyz/.org` 主机切换仍属于同一服务，不代表跨服务自动切换。
 - **下载：** 先解析下载地址，再检查 HTTP 响应和音频内容，之后可选写入标签、封面和歌词，并保存到 MediaStore 或用户授权的 SAF 目录。
-- **播放器（Phase 2 已合入 main）：** `MusicMetaPlaybackService` 独占一个 Media3 ExoPlayer 和 MediaSession；`PlayerConnection` 通过 MediaController 将唯一播放状态与时间轴提供给 MiniPlayer、NowPlayingSheet 和悬浮窗。在线 / 本地 URI 使用相应 Media3 DataSource，沿用同域 Cookie、User-Agent、Referer 安全策略；队列随机候选继续由 `PlaybackQueuePolicy` 决定，ExoPlayer 内建 Shuffle 不作为策略来源。旧 `PreviewPlayer` / Android `MediaPlayer` 及 `MediaSessionCompat` 服务已从主线清理。Phase 2 的 PR #66–#70 已随 PR #90 合入 main；现存 v1.73 正式 Release 仍来自 Phase 1A 备份分支，不代表 Phase 2 版本发布。
+- **播放器（Phase 2 已合入 main）：** `MusicMetaPlaybackService` 独占一个 Media3 ExoPlayer 和 MediaSession；`PlayerConnection` 通过 MediaController 将唯一播放状态与时间轴提供给 MiniPlayer、NowPlayingSheet 和悬浮窗。在线 / 本地 URI 使用相应 Media3 DataSource，沿用同域 Cookie、User-Agent、Referer 安全策略；队列随机候选继续由 `PlaybackQueuePolicy` 决定，ExoPlayer 内建 Shuffle 不作为策略来源。旧 `PreviewPlayer` / Android `MediaPlayer` 及 `MediaSessionCompat` 服务已从主线清理。Phase 2 的 PR #66–#70 已随 PR #90 合入 main；v1.80 正式 Release 已包含 Phase 2 主线集成。
 - **自动化验收：** 当前 CI 执行 JVM 单元测试、Release 构建、APK 对齐、签名和包信息检查；CI 成功不等于第三方音源和 Android 真机交互已完成端到端验收。
 
 
 
 ### Phase 3 Provider 架构（已合入 main）
 
-Phase 3 已建立 Provider 能力契约、GD Studio / hi.cn 内置适配器和签名声明式 JSON 校验边界；PR #71–#74 已随 PR #90 合入 main。远程音源规则默认关闭，当前未配置生产签名公钥或远程主机白名单。现存 v1.73 正式 Release 仍来自 Phase 1A 备份分支，不包含 Phase 2 / Phase 3 改动；主线源码则已包含这些架构更新。各阶段细节见 [Phase 3 收尾记录](docs/refactor/phase-3-closeout.md) 和 [真机回归清单](docs/refactor/phase-3-device-regression-checklist.md)。
+Phase 3 已建立 Provider 能力契约、GD Studio / hi.cn 内置适配器和签名声明式 JSON 校验边界；PR #71–#74 已随 PR #90 合入 main。远程音源规则默认关闭，当前未配置生产签名公钥或远程主机白名单。v1.80 正式 Release 已包含 Phase 2 / Phase 3 主线集成；本版继续保留这些架构更新。各阶段细节见 [Phase 3 收尾记录](docs/refactor/phase-3-closeout.md) 和 [真机回归清单](docs/refactor/phase-3-device-regression-checklist.md)。
 
 ### Phase 4 后台下载任务（已合入 main）
 
-Phase 4 的 PR #75–#78 已随 PR #90 合入 main，包含持久化下载任务、WorkManager 串行队列、恢复 / 重试、MediaStore / SAF 暂存发布与崩溃恢复。PR #79 继续完善 Media3 通知、封面和悬浮窗控制，也已进入 main。v1.80 将这套主线集成源码作为统一正式发行基线，版本为 `1.80` / `versionCode = 78`。自动化测试通过不代表所有 Android 版本、SAF Provider 和厂商 ROM 场景均已完成现场验证。
+Phase 4 的 PR #75–#78 已随 PR #90 合入 main，包含持久化下载任务、WorkManager 串行队列、恢复 / 重试、MediaStore / SAF 暂存发布与崩溃恢复。PR #79 继续完善 Media3 通知、封面和悬浮窗控制，也已进入 main。v1.80 是主线集成基线；v1.81 在此基础上纳入 PR #93 的列表、排序、弹窗与提示反馈改进，版本为 `1.81` / `versionCode = 79`。自动化测试通过不代表所有 Android 版本、SAF Provider 和厂商 ROM 场景均已完成现场验证。
 
 | 步骤 | PR / 分支 | 代码验收 HEAD | Actions |
 |---|---|---|---|
@@ -81,7 +82,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 ## 功能
 
 - **歌单导入：** 读取网易云公开歌单；可尝试通过用户 ID 定位“我喜欢的音乐”。私密、受限或要求登录授权的歌单不保证可访问。
-- **分页与筛选：** 支持每页 25 / 50 / 100 首、跳页、已加载曲目筛选，以及不同歌单的独立状态。
+- **连续列表、排序与筛选：** 歌单向下滚动时自动追加后续曲目；可按加入时间新到旧、旧到新或歌曲名 A–Z 排序。旧缓存缺少加入时间时可重新同步刷新；上游仍未提供时间的曲目会保留在日期排序结果末尾。本地曲库采用虚拟滚动列表。歌单和本地列表向下滚动后都会出现小型回到顶部按钮，不再提供每页数量或手动跳页控件。
 - **直接搜歌与音源候选：** 可按歌名 / 歌手搜索候选音源。GD Studio 当前配置网易云、酷我、JOOX、Bilibili；flac.music.hi.cn 当前适配网易云、酷我。应用按用户选择的后端和平台工作，不应静默跨服务切换；GD Studio 的 `.xyz/.org` 镜像切换仍属于 GD Studio。候选可能存在同名翻唱、现场版、重制版或不同母带，下载前应核对曲名、歌手、专辑和版本。
 - **快速查找并播放：** 每首歌曲“找音源”按钮旁边的纯图标按钮会搜索并尝试播放第一个匹配结果。
 - **本地曲库：** 扫描常见音乐目录（包括 `Download/-07-MusicMeta` 和 `Music`），也可以选择有权访问的本地音乐文件夹；点击歌曲可开始试听。
@@ -95,9 +96,9 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 ## 使用说明
 
 1. 从 [GitHub Releases](https://github.com/WuLinLee/MusicMeta/releases) 下载正式 APK。安装更新时如果 Android 提示签名不一致，请先核对本次 Release 的构建日志和签名证书，不要直接卸载以外的方式尝试绕过系统校验。
-2. 进入相应分页，输入可访问的歌单链接 / ID；使用红心歌单功能时输入网易云用户 ID。需要直接搜歌时切换到“直接搜歌”入口。
+2. 进入“歌单”页，输入可访问的歌单链接 / ID；使用红心歌单功能时输入网易云用户 ID。需要直接搜歌时切换到“直接搜歌”入口。
 3. 从候选结果中检查歌名、歌手、专辑与版本。确认候选后再下载，避免把同名曲目误认为同一录音。
-4. 在本地分页点击“扫描”读取设备允许访问的音乐文件。需要扫描其他目录时，通过应用提供的文件夹选择器授权。
+4. 在“本地”页点击“扫描”读取设备允许访问的音乐文件。歌曲会在同一列表中连续显示；需要扫描其他目录时，通过应用提供的文件夹选择器授权。
 5. 在设置中选择 API 服务（GD Studio 或 flac.music.hi.cn）、次级音乐源、音质、保存目录及悬浮歌词偏好。
 
 首次使用跨应用悬浮播放器时，需要在 Android 系统设置中授予“显示在其他应用上层”权限。撤销权限后，跨应用浮层不可用。
@@ -242,7 +243,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 
 ## 悬浮迷你播放器
 
-### 当前行为（main 源码版本 v1.80）
+### 当前行为（main 源码版本 v1.81）
 
 封面、上下侧键和歌词卡片仍分开管理；系统悬浮窗的窗口位置更新会保留歌词面板的真实高度，不再把它意外压回 64dp。默认歌词面板恢复紧凑的 70dp 高度，正文可用高度约 48dp，正常字号下长句自动折为最多两行，底部 18dp 进度区域独立保留。用户主动增大歌词字号时，面板才按两行所需高度自适应增长。无悬浮窗权限的应用内备用播放器使用相同高度规则，歌词面板顶部与封面顶部对齐，播放模式 / 时间 / 播放按钮跟随封面移动，不再叠到进度线上。原有 1.587 宽度比例、4dp 侧键间距、半透明暗底、薄荷绿文字和轻微阴影保持不变。
 
@@ -278,13 +279,15 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 
 | 文件 | 主要职责 |
 |---|---|
-| `MainActivity.kt` | Compose 页面、用户输入 / 分页 / 筛选状态、Android 权限与 SAF、WebView 站点验证、试听队列 / 播放状态和系统服务桥接；下载编排已移入 ViewModel / Coordinator |
-| `PublicPlaylistProvider.kt` | 网易云公开歌单、红心歌单 ID 查询、歌曲详情分页 |
+| `MainActivity.kt` | Activity 生命周期、ViewModel 创建与根导航入口；处理悬浮窗定位 Intent 和系统控制广播 |
+| `MainScreenDestination.kt` | 歌单 / 本地 / 设置主界面的状态与操作、连续列表加载、筛选，以及播放器和下载界面连接 |
+| `MainScreenChrome.kt` | 顶部栏与歌单 / 本地 / 设置三个主导航入口 |
+| `PublicPlaylistProvider.kt` | 网易云公开歌单、红心歌单 ID 查询与曲目分批读取 |
 | `PlaylistRepository.kt` | 歌单数据源抽象与统一请求超时；UI 不直接依赖具体 HTTP Provider |
 | `FlacMusicProvider.kt` | 用户选定音源服务内的候选搜索、下载地址解析、来源封面和歌词；不应擅自切换用户选择的服务 |
 | `DownloadUrlRepository.kt` | 当前所选音源候选的下载地址解析边界；同平台重试和 GD Studio 标记继续由 Provider 决定 |
 | `MusicSearchRepository.kt` | 候选搜索的 DataSource 契约与统一 28 秒请求超时；只代理搜索，不接管歌词 / 封面 / 下载解析 |
-| `PlaylistViewModel.kt` | 歌单与红心歌单状态、同步、分页批次、全歌单筛选、防抖和缓存持久化事件 |
+| `PlaylistViewModel.kt` | 歌单与红心歌单状态、同步、100 首数据批次、全歌单筛选、防抖和缓存持久化事件 |
 | `LocalMusicViewModel.kt` | 本地曲库快照、扫描状态和扫描结果事件；系统权限与 SAF 目录选择仍由 Activity 处理 |
 | `MusicSearchViewModel.kt` | 候选列表、搜索 loading、请求取消和过期结果隔离 |
 | `DownloadViewModel.kt` | 下载状态、音源 URL 解析、HTTP(S) URL 校验和下载结果一次性事件 |
@@ -292,7 +295,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `DownloadCoordinator.kt` | 下载阶段编排；组合现有下载、元数据、标签、歌词、文件夹解析与媒体发布组件 |
 | `PreviewPlayer.kt` | `PreviewPlayer` 接口、Factory 和 `MediaPlayer` Android adapter；不拥有播放队列或服务生命周期 |
 | `GdStudioApiClient.kt` | GD Studio 服务端时间、签名版本、请求签名、主机切换和错误处理 |
-| `MusicSourceConfig.kt` | 音源服务 / 平台配置、请求缓存和分页缓存键 |
+| `MusicSourceConfig.kt` | 音源服务 / 平台配置、请求缓存和歌单 100 首批次缓存键 |
 | `MetadataProvider.kt` | 歌词、封面补全与第三方响应解析 |
 | `PlaybackCoverRepository.kt` | 试听 / 列表封面 URL 的所选音源优先、通用元数据回退；不接管图片下载或显示缓存 |
 | `DownloadMetadataRepository.kt` | 下载时组合通用元数据与当前选中音源歌词；保留原文优先级、翻译回退与错误上报 |
@@ -313,14 +316,15 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `DownloadLyricsComposer.kt` | 下载时 YRC / LRC 规范化、翻译筛选合并和罗马音拼接；纯内容组装，不执行文件 IO |
 | `LocalMusicRepository.kt` | 本地音乐扫描与快照保存的编排边界；Android DataSource 复用现有 Scanner / Persistence |
 | `LocalMusicScanner.kt` | MediaStore / SAF 本地音乐扫描与元数据读取 |
-| `MusicMetaPersistence.kt` | 歌单快照、分页缓存、本地曲库快照和临时缓存管理 |
-| `PlaybackQueuePolicy.kt` | 最近播放历史、随机播放候选、分页队列定位 |
+| `MusicMetaPersistence.kt` | 歌单快照、曲目批次缓存、本地曲库快照和临时缓存管理 |
+| `PlaybackQueuePolicy.kt` | 最近播放历史、随机播放候选与歌单曲目位置定位 |
 | `PlaybackRequestHeaderPolicy.kt` | Media3 在线试听的请求头、同域 Cookie 过滤与单次重试常量 |
 | `PlayerConnection.kt` | 唯一 MediaController 连接、重连、播放快照与应用侧控制 |
 | `MusicMetaPlaybackService.kt` / `Media3PlaybackDataSource.kt` / `Media3PlaybackQueue.kt` | 唯一 ExoPlayer / MediaSession、HTTP 与 SAF 数据源、PlaybackQueuePolicy 服务端适配 |
 | `LyricsTimeline.kt` / `LrcMerger.kt` / `EmbeddedLyricsParser.kt` | 时间轴歌词、YRC / LRC 规范化、原文 / 译文合并和内嵌歌词保守拆分 |
 | `FloatingMiniPlayerService.kt` | 三个独立 ComposeView 悬浮窗口、拖动 / 画圈 / 长按手势、窗口布局和命令转发 |
-| `MusicModels.kt` / `LocalMusicSort.kt` / `MusicSourceSearchCache.kt` | 数据模型、本地歌曲排序和短期搜索缓存 |
+| `MusicModels.kt` / `LocalMusicSort.kt` / `PlaylistTrackSort.kt` / `MusicSourceSearchCache.kt` | 数据模型、本地文件修改时间排序、歌单加入时间 / 标题排序和短期搜索缓存 |
+| `StatusFeedbackPolicy.kt` | 统一用户提示策略：可操作错误 1 秒、简短确认 0.5 秒、普通进度静默 |
 | `app/src/test/java/com/wulinlee/musicmeta/` | JVM 单元测试：音源协议 / 配置、歌词、队列、本地排序和悬浮窗布局 |
 | `app/src/main/AndroidManifest.xml` | 应用组件、权限和 Android 网络安全策略 |
 | `app/build.gradle.kts` | SDK、依赖、版本号及 Kotlin / Java 编译设置 |
@@ -328,7 +332,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 
 ### 主要数据流
 
-**歌单：** 输入歌单链接 / ID → Provider 读取歌单和曲目 ID → 按页获取详情并更新缓存 → 用户筛选、跳页或导航。
+**歌单：** 输入歌单链接 / ID → Provider 读取歌单和曲目 ID → 按 100 首内部批次读取并更新缓存 → LazyColumn 显示已载入曲目 → 滚动接近底部时顺序追加下一批；全歌单筛选会依次读取剩余批次。
 
 **下载：** 页面把网站地址或所选音源候选请求交给 `DownloadViewModel`；候选先按当前选定服务解析下载 URL，再由 `DownloadCoordinator` 调用既有下载、元数据、歌词、标签、文件夹和媒体发布组件。流程仍为 URL 解析 → HTTP 响应与音频内容校验 → 临时文件下载 → 可选写标签 / 封面 / LRC → 发布到 MediaStore 或用户授权目录。网络或文件操作失败 / 取消时按原规则清理临时文件。
 
@@ -399,9 +403,9 @@ CI 会另外执行 APK 对齐、签名、签名证书验证和包名检查。构
 
 ## 版本与签名
 
-- 当前 main 源码版本名：`1.80`
-- 当前 main 源码版本号：`versionCode = 78`
-- 当前 main 源码及正式 Release：`v1.80`，发行资产以对应 GitHub Release 为准。版本元数据以 `app/build.gradle.kts` 为准。
+- 当前 main 源码版本名：`1.81`
+- 当前 main 源码版本号：`versionCode = 79`
+- 当前 main 源码及正式 Release：`v1.81`，发行资产以对应 GitHub Release 为准。版本元数据以 `app/build.gradle.kts` 为准。
 - Gradle 版本元数据位于 `app/build.gradle.kts`；用户可见变更记录位于 `RELEASE_NOTES.md`。
 
 GitHub Actions 工作流会设置 JDK 17 和 Gradle 8.9，检查资源后运行 JVM 单元测试、构建 Release、对 APK 执行 zipalign / 签名 / 校验，再上传 APK 并创建 Release。常规 `main` push 会创建预览发布；提交信息以 `release:` 开头时走正式发布逻辑。已有同名 Release 默认不会覆盖，只有明确的 `release: refresh v...` 提交才允许刷新现有版本。

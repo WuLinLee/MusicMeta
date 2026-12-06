@@ -108,7 +108,7 @@ class ErrorReportSummaryTest {
             "GD Studio API 请求失败：HTTP 503；请求主机=music-api.gdstudio.xyz",
         )
         val outer = IOException(
-            "GD Studio 公开接口暂时不可用（HTTP 503；操作=search；音源=kuwo）；" +
+            "GD Studio 公开接口暂时不可用（HTTP 503；操作=search；平台=kuwo）；" +
                 "已停止无效的备用接口重试，请稍后再试。",
             inner,
         )
@@ -116,14 +116,14 @@ class ErrorReportSummaryTest {
         val summary = addErrorReportSummary(emptyList(), "搜索音源", outer).single().message
 
         assertTrue(summary.contains("操作=search"))
-        assertTrue(summary.contains("音源=kuwo"))
+        assertTrue(summary.contains("平台=kuwo"))
         assertFalse(summary.contains("请求主机="))
     }
 
     @Test
     fun wrappedGdStudioUrlOutagesMergeAcrossDifferentSongTitles() {
         val gatewayMessage =
-            "GD Studio 公开接口失败：直连= HTTP 503；Otter代理= HTTP 503；操作=url；音源=netease"
+            "GD Studio 公开接口失败：直连= HTTP 503；Otter代理= HTTP 503；操作=url；平台=netease"
 
         fun wrapped(songTitle: String): IOException {
             val gatewayCause = IOException(gatewayMessage, IOException("GD Studio API 请求失败：HTTP 503"))
@@ -141,7 +141,7 @@ class ErrorReportSummaryTest {
         assertEquals(1, entries.size)
         assertEquals(3, entries.single().count)
         assertTrue(entries.single().message.contains("操作=url"))
-        assertTrue(entries.single().message.contains("音源=netease"))
+        assertTrue(entries.single().message.contains("平台=netease"))
         assertTrue(entries.single().message.contains("HTTP 503"))
         assertFalse(entries.single().message.contains("sweet sweet everytime sweet"))
         assertFalse(entries.single().message.contains("5センチ先の夢"))

@@ -121,7 +121,7 @@ class MusicSearchViewModelTest {
         try {
             var calls = 0
             var receivedSecondarySearchFlag: Boolean? = null
-            val failure = IOException("GD Studio 公开接口失败：直连= HTTP 503；Otter代理= HTTP 503；操作=search；音源=netease")
+            val failure = IOException("GD Studio 公开接口失败：直连= HTTP 503；Otter代理= HTTP 503；操作=search；平台=netease")
             val viewModel = MusicSearchViewModel(
                 MusicSearchRepository(object : MusicSearchDataSource {
                     override suspend fun search(

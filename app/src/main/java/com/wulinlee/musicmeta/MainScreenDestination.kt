@@ -14,7 +14,6 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Build
-import android.widget.Toast
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -87,6 +86,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -96,6 +96,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,7 +131,6 @@ import com.wulinlee.musicmeta.ui.screens.playlist.InlineSourceResultsContent
 import com.wulinlee.musicmeta.ui.screens.playlist.playlistInputSections
 import com.wulinlee.musicmeta.ui.screens.playlist.sourceSelectionKey
 import com.wulinlee.musicmeta.ui.components.CompactMainNavigationBar
-import com.wulinlee.musicmeta.ui.components.MainScreenPaginationFooter
 import com.wulinlee.musicmeta.ui.components.MainScreenTopBar
 import com.wulinlee.musicmeta.ui.components.ClearCacheConfirmationDialog
 import com.wulinlee.musicmeta.ui.components.DownloadSettingsDialog
@@ -312,8 +312,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             }
         }
     }
-    val savedPageSize = folderPreferences.getInt("songs_per_page", 25)
-    var pageSize by remember { mutableStateOf(if (savedPageSize in listOf(25, 50, 100)) savedPageSize else 25) }
+    // Playlist data is fetched in 100-track batches; the UI now appends batches as the user scrolls.
+    val pageSize = 100
     var jumpPageInput by remember { mutableStateOf("1") }
     // Keep the two sources independent: a public playlist ID is not the same as
     // the user ID used to fetch a liked-song list, and both lists remain cached.
@@ -328,6 +328,15 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         "liked" -> likedListState
         "search" -> searchListState
         else -> publicListState
+    }
+    val showBackToTop by remember(currentMainTab, playlistTabListState, localListState) {
+        derivedStateOf {
+            when (currentMainTab) {
+                MusicMetaMainTab.PLAYLIST -> playlistTabListState.firstVisibleItemIndex >= 5
+                MusicMetaMainTab.LOCAL -> localListState.firstVisibleItemIndex >= 4
+                else -> false
+            }
+        }
     }
     val playlistTabCurrentPage = if (playlistTabInputMode == "liked") likedCurrentPage else publicCurrentPage
     val playlistTabInput = if (playlistTabInputMode == "liked") likedUserIdInput else publicPlaylistInput
@@ -363,14 +372,13 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(status) {
         val message = status.trim()
-        val isTransientMessage = message.isNotBlank() &&
-            !message.startsWith("正在") &&
-            !message.contains("请稍候") &&
-            listOf("失败", "无法", "请输入", "已复制", "已切换", "已开启", "已关闭", "已完成", "播放结束", "已定位", "已停止", "没有找到")
-                .any(message::contains)
-        if (isTransientMessage) {
-            snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
+        val durationMillis = statusFeedbackDurationMillis(message) ?: return@LaunchedEffect
+        val snackbarJob = launch {
+            snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Indefinite)
         }
+        delay(durationMillis)
+        snackbarHostState.currentSnackbarData?.dismiss()
+        snackbarJob.cancel()
     }
     var errorReports by appState.errorReports
     val captureError: (String, Throwable) -> Unit = { stage, error ->
@@ -397,10 +405,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 clipboard.setPrimaryClip(ClipData.newPlainText("MusicMeta error summary", report))
             }.onSuccess {
                 status = "已复制 ${errorReports.size} 类错误（共 ${totalOccurrences} 次）及 ${recentOperations.size} 条操作轨迹。"
-                Toast.makeText(context, "已复制错误摘要", Toast.LENGTH_SHORT).show()
             }.onFailure { error ->
                 status = "复制失败：" + (error.message ?: "请重试")
-                Toast.makeText(context, "复制失败", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -414,10 +420,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 clipboard.setPrimaryClip(ClipData.newPlainText("歌曲和艺人", textToCopy))
             }.onSuccess {
                 status = "已复制：" + textToCopy
-                Toast.makeText(context, "已复制歌曲和艺人", Toast.LENGTH_SHORT).show()
             }.onFailure { error ->
                 status = "复制失败：" + (error.message ?: "请重试")
-                Toast.makeText(context, "复制失败", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -513,6 +517,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     }
     var localMusicSortMode by remember {
         mutableStateOf(LocalMusicSortMode.fromPreference(folderPreferences.getString("local_music_sort_mode", null)))
+    }
+    var playlistTrackSortMode by remember {
+        mutableStateOf(PlaylistTrackSortMode.fromPreference(folderPreferences.getString("playlist_track_sort_mode", null)))
     }
     var isRestoringCaches by remember { mutableStateOf(true) }
     var didCheckLocalArtworkMigration by remember { mutableStateOf(false) }
@@ -612,7 +619,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     setFilterText("")
                     scope.launch { listState.scrollToItem(0) }
                     status = "已读取歌单信息，共 " + event.playlist.totalTrackCount +
-                        " 首。可调整每页数量或输入页码快速跳转。"
+                        " 首；向下滚动可自动加载更多歌曲。"
                 }
                 is PlaylistEvent.SyncFailed -> {
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
@@ -713,14 +720,14 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         if (Settings.canDrawOverlays(context)) {
             floatingOverlayEnabled = true
             folderPreferences.edit().putBoolean("floating_overlay_enabled", true).apply()
-            Toast.makeText(context, "悬浮窗权限已开启；试听时会显示在其他应用上方。", Toast.LENGTH_LONG).show()
+            status = "悬浮窗权限已开启；试听时会显示在其他应用上方。"
         } else {
             if (floatingOverlayEnabled) {
                 floatingOverlayEnabled = false
                 folderPreferences.edit().putBoolean("floating_overlay_enabled", false).apply()
                 FloatingMiniPlayerService.stop(context)
             }
-            Toast.makeText(context, "未授予悬浮窗权限，播放器仍可在应用内使用。", Toast.LENGTH_LONG).show()
+            status = "未授予悬浮窗权限，播放器仍可在应用内使用。"
         }
     }
 
@@ -931,27 +938,30 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
 
                 is DownloadEvent.MetadataWarning -> captureError("获取封面或歌词", event.error)
                 is DownloadEvent.TaskQueued -> {
-                    status = if (event.isBatch) "已将《" + event.title + "》加入后台批量下载队列。" else "已将《" + event.title + "》加入后台下载队列；离开页面后仍会继续。"
-                    if (!event.isBatch) manualSourceSearchActive = false
+                    if (!event.isBatch) {
+                        status = "已将《" + event.title + "》加入后台下载队列；离开页面后仍会继续。"
+                        manualSourceSearchActive = false
+                    }
                 }
                 is DownloadEvent.TaskFinished -> {
                     when (event.stage) {
                         DownloadTaskStage.COMPLETED -> {
-                            status = "后台下载完成：" + event.title
-                            val location = event.savedLocation ?: "音乐目录"
-                            val prefix = if (event.isBatch) "批量下载完成" else "下载完成"
-                            snackbarHostState.showSnackbar(
-                                "$prefix：《${event.title}》已保存至$location。",
-                                duration = SnackbarDuration.Short,
-                            )
                             if (!event.isBatch) {
+                                val location = event.savedLocation ?: "音乐目录"
+                                status = "下载完成：《${event.title}》已保存至$location。"
                                 musicSearchViewModel.clearResults()
                                 selectedTrack = null
                             }
                         }
-                        DownloadTaskStage.CANCELLED -> status = "后台下载已取消：" + event.title
-                        else -> status = "后台下载失败：" + event.title + "（" +
-                            (event.errorCategory ?: DownloadTaskErrorCategory.UNKNOWN) + "）"
+                        DownloadTaskStage.CANCELLED -> {
+                            if (!event.isBatch) status = "后台下载已取消：" + event.title
+                        }
+                        else -> {
+                            if (!event.isBatch) {
+                                status = "后台下载失败：" + event.title + "（" +
+                                    (event.errorCategory ?: DownloadTaskErrorCategory.UNKNOWN) + "）"
+                            }
+                        }
                     }
                 }
                 is DownloadEvent.SourceResolved -> {
@@ -1163,7 +1173,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             queuedNextTrack = track
                             queuedNextPlaylistId = requestedPlaylistId
                             queuedNextMode = requestedMode
-                            status = "已将《${track.title}》的匹配版本排入播放服务，当前歌曲结束后自动切换。"
+                            status = "已将《${track.title}》排入下一首，当前歌曲结束后播放。"
                         }
                     }
                 } catch (error: CancellationException) {
@@ -1210,7 +1220,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 queuedNextTrack = null
                 queuedNextPlaylistId = null
                 queuedNextMode = "local"
-                status = "已将本地歌曲《${track.title}》排入播放服务，当前歌曲结束后播放。"
+                status = "已将本地歌曲《${track.title}》排入下一首，当前歌曲结束后播放。"
             } else {
                 status = "播放服务尚未准备好，未能排入本地下一首。"
             }
@@ -1686,13 +1696,13 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         floatingOverlayEnabled = false
                         folderPreferences.edit().putBoolean("floating_overlay_enabled", false).apply()
                         FloatingMiniPlayerService.stop(context)
-                        Toast.makeText(context, "已关闭悬浮窗，试听继续播放。", Toast.LENGTH_SHORT).show()
+                        status = "已关闭悬浮窗，试听继续播放。"
                     } else if (Settings.canDrawOverlays(context)) {
                         floatingOverlayEnabled = true
                         folderPreferences.edit().putBoolean("floating_overlay_enabled", true).apply()
-                        Toast.makeText(context, "已开启悬浮窗。", Toast.LENGTH_SHORT).show()
+                        status = "已开启悬浮窗。"
                     } else {
-                        Toast.makeText(context, "需要先授予显示在其他应用上层的权限。", Toast.LENGTH_SHORT).show()
+                        status = "需要先授予显示在其他应用上层的权限。"
                         overlayPermissionLauncher.launch(
                             Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
                         )
@@ -1801,19 +1811,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     }
 
     val knownTracks = remember(playlist, pageCache, inputMode) {
-        playlist?.let { current ->
-            val prefix = "$inputMode:${current.id}:"
-            val cachedTracks = pageCache.entries
-                .filter { it.key.startsWith(prefix) }
-                .sortedBy { entry ->
-                    val parts = entry.key.split(":")
-                    val size = parts.getOrNull(2)?.toIntOrNull() ?: 100
-                    val page = parts.getOrNull(3)?.toIntOrNull() ?: 1
-                    (page - 1) * size
-                }
-                .flatMap { it.value }
-            (current.tracks + cachedTracks).distinctBy { it.id }
-        }.orEmpty()
+        continuousPlaylistTracks(inputMode, playlist, pageCache)
     }
     val normalizedPlaylistFilter = remember(filterText) { filterText.trim() }
     val filteredKnownTracks = remember(knownTracks, normalizedPlaylistFilter) {
@@ -1825,18 +1823,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
     val playlistTabKnownTracks = remember(playlistTabPlaylist, pageCache, playlistTabInputMode) {
-        val current = playlistTabPlaylist ?: return@remember emptyList()
-        val prefix = "$playlistTabInputMode:${current.id}:"
-        val cachedTracks = pageCache.entries
-            .filter { it.key.startsWith(prefix) }
-            .sortedBy { entry ->
-                val parts = entry.key.split(":")
-                val size = parts.getOrNull(2)?.toIntOrNull() ?: 100
-                val page = parts.getOrNull(3)?.toIntOrNull() ?: 1
-                (page - 1) * size
-            }
-            .flatMap { it.value }
-        (current.tracks + cachedTracks).distinctBy { it.id }
+        continuousPlaylistTracks(playlistTabInputMode, playlistTabPlaylist, pageCache)
     }
     val normalizedPlaylistTabFilter = remember(playlistTabFilterText) { playlistTabFilterText.trim() }
     val filteredPlaylistTabTracks = remember(playlistTabKnownTracks, normalizedPlaylistTabFilter) {
@@ -2526,60 +2513,27 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             title = { it.title },
         )
     }
-    val safeLocalPageSize = pageSize.coerceAtLeast(1)
-    val localPageCount = maxOf(1, (filteredLocalMusicTracks.size + safeLocalPageSize - 1) / safeLocalPageSize)
-    val safeLocalPage = localCurrentPage.coerceIn(1, localPageCount)
-    val pageLocalMusicTracks = remember(filteredLocalMusicTracks, safeLocalPage, safeLocalPageSize) {
-        val pageOffset = (safeLocalPage - 1) * safeLocalPageSize
-        filteredLocalMusicTracks.drop(pageOffset).take(safeLocalPageSize)
-    }
-    LaunchedEffect(inputMode, localCurrentPage, safeLocalPage, isRestoringCaches, isScanningLocalMusic) {
-        if (inputMode == "local" && !isRestoringCaches && !isScanningLocalMusic && localCurrentPage != safeLocalPage) {
-            setCurrentPage(safeLocalPage)
-            jumpPageInput = safeLocalPage.toString()
-            localListState.scrollToItem(0)
-        }
-    }
-    val localPageItemCount = filteredLocalMusicTracks.size
-    val playlistTabPageItemCount = if (playlistTabFilterText.isBlank()) {
-        playlistTabPlaylist?.totalTrackCount ?: 0
-    } else filteredPlaylistTabTracks.size
-    val playlistTabPageCount = maxOf(1, (playlistTabPageItemCount + safeLocalPageSize - 1) / safeLocalPageSize)
+    // Local music uses LazyColumn's own virtualization; there is no separate page slice.
     val playlistTabVisibleTracks = remember(
         playlistTabPlaylist,
         playlistTabInputMode,
-        playlistTabCurrentPage,
-        safeLocalPageSize,
         playlistTabFilterText,
+        playlistTabKnownTracks,
         filteredPlaylistTabTracks,
-        pageCache,
+        playlistTrackSortMode,
     ) {
         val current = playlistTabPlaylist ?: return@remember emptyList()
-        val pageOffset = (playlistTabCurrentPage - 1).coerceAtLeast(0) * safeLocalPageSize
-        val loadedPageTracks = current.tracks.drop(pageOffset).take(safeLocalPageSize)
-        val requiredPageSize = minOf(safeLocalPageSize, (current.totalTrackCount - pageOffset).coerceAtLeast(0))
-        if (playlistTabFilterText.isNotBlank()) {
-            filteredPlaylistTabTracks.drop(pageOffset).take(safeLocalPageSize)
-        } else if (loadedPageTracks.size >= requiredPageSize) {
-            loadedPageTracks
+        val baseTracks = if (playlistTabFilterText.isNotBlank()) {
+            filteredPlaylistTabTracks
         } else {
-            val currentCacheKey = pageCacheKey(
-                playlistTabInputMode,
-                current.id.toString(),
-                safeLocalPageSize,
-                playlistTabCurrentPage,
-            )
-            pageCache[currentCacheKey].orEmpty().drop(pageOffset % 100).take(safeLocalPageSize)
+            playlistTabKnownTracks.take(current.totalTrackCount)
         }
+        sortPlaylistTracks(baseTracks, playlistTrackSortMode)
     }
-    val currentSelectionPageOffset = (currentPage - 1).coerceAtLeast(0) * pageSize
-    val visiblePlaylistSelectionTracks = remember(filteredKnownTracks, currentSelectionPageOffset, pageSize) {
-        filteredKnownTracks.drop(currentSelectionPageOffset).take(pageSize)
-    }
+    // Selection now covers the rows actually present in the continuous lists.
+    val visiblePlaylistSelectionTracks = filteredKnownTracks
     val visibleSourceSelectionSongs = flacResults
-    val visibleLocalSelectionTracks = remember(filteredLocalMusicTracks, currentSelectionPageOffset, pageSize) {
-        filteredLocalMusicTracks.drop(currentSelectionPageOffset).take(pageSize)
-    }
+    val visibleLocalSelectionTracks = filteredLocalMusicTracks
     val selectedPlaylistBatchTracks = remember(knownTracks, selectedPlaylistTrackIds) {
         knownTracks.filter { it.id in selectedPlaylistTrackIds }
     }
@@ -2983,6 +2937,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     val pageItemCount = if (inputMode == "local") filteredLocalMusicTracks.size
         else if (filterText.isBlank()) playlist?.totalTrackCount ?: 0 else filteredKnownTracks.size
     val pageCount = maxOf(1, (pageItemCount + pageSize - 1) / pageSize)
+    var autoLoadRequestedPage by remember(playlistTabInputMode, playlistTabPlaylist?.id) {
+        mutableStateOf(1)
+    }
+    var autoLoadFailedPage by remember(playlistTabInputMode, playlistTabPlaylist?.id) {
+        mutableStateOf<Int?>(null)
+    }
     val navigateMainTab: (String) -> Unit = { tab ->
         when (tab) {
             MusicMetaMainTab.LOCAL -> {
@@ -3044,95 +3004,104 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
 
-    val requestPage: (Int) -> Unit = { requestedPage ->
+    val requestPage: (Int, Boolean) -> Unit = { requestedPage, appendOnly ->
         focusManager.clearFocus()
-        if (inputMode == "local") {
-            if (!busy) {
-                val targetPage = requestedPage.coerceIn(1, pageCount)
-                val pageChanged = targetPage != currentPage
-                setCurrentPage(targetPage)
-                jumpPageInput = targetPage.toString()
-                selectedTrack = null
-                musicSearchViewModel.clearResults()
-                if (pageChanged) scope.launch { localListState.scrollToItem(0) }
-                status = "已切换到本地第 $targetPage 页。"
+        autoLoadFailedPage = null
+        val current = playlist
+        if (current != null && !busy) {
+            val requestedTargetPage = requestedPage.coerceIn(1, pageCount)
+            val nextContiguousPage = (knownTracks.size / pageSize) + 1
+            val targetPage = if (appendOnly) {
+                minOf(requestedTargetPage, nextContiguousPage)
+            } else {
+                requestedTargetPage
             }
-        } else {
-            val current = playlist
-            if (current != null && !busy) {
-                val maxPage = pageCount
-                val targetPage = requestedPage.coerceIn(1, maxPage)
-                val pageChanged = targetPage != currentPage
-                setCurrentPage(targetPage)
-                jumpPageInput = targetPage.toString()
+            val pageChanged = targetPage != currentPage
+            setCurrentPage(targetPage)
+            jumpPageInput = targetPage.toString()
+            if (!appendOnly) {
                 if (pageChanged) scope.launch { listState.scrollToItem(6) }
                 selectedTrack = null
                 musicSearchViewModel.clearResults()
-    
-                if (filterText.isBlank()) {
-                    val offset = (targetPage - 1) * pageSize
-                    val needed = minOf(pageSize, maxOf(0, current.totalTrackCount - offset))
-                    val key = pageCacheKey(inputMode, current.id.toString(), pageSize, targetPage)
-                    val alreadyLoaded = offset + needed <= current.tracks.size || pageCache.containsKey(key)
-                    if (!alreadyLoaded && needed > 0) {
-                        val targetMode = inputMode
-                        val batchOffset = (offset / 100) * 100
-                        status = "正在加载第 " + targetPage + " 页……"
-                        scope.launch {
-                            try {
-                                playlistViewModel.loadBatch(
-                                    mode = targetMode,
-                                    playlistId = current.id,
-                                    offset = batchOffset,
-                                    limit = 100,
-                                ).await()
-                                val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
-                                if (inputMode == targetMode && activePlaylist?.id == current.id) {
-                                    status = "第 " + targetPage + " 页已加载（每批读取100首）。"
-                                }
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (error: Exception) {
-                                val detail = error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
-                                val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
-                                if (inputMode == targetMode && activePlaylist?.id == current.id) {
-                                    status = "加载第 " + targetPage + " 页失败：" + detail + "。点击页码可重试。"
-                                    captureError("加载歌单页", error)
-                                }
+            }
+
+            if (filterText.isBlank()) {
+                val offset = (targetPage - 1) * pageSize
+                val needed = minOf(pageSize, maxOf(0, current.totalTrackCount - offset))
+                // A cache key alone does not prove that a full, contiguous batch exists.
+                val alreadyLoaded = offset + needed <= knownTracks.size
+                if (!alreadyLoaded && needed > 0) {
+                    val targetMode = inputMode
+                    val batchOffset = offset
+                    status = "正在加载更多歌曲……"
+                    scope.launch {
+                        try {
+                            playlistViewModel.loadBatch(
+                                mode = targetMode,
+                                playlistId = current.id,
+                                offset = batchOffset,
+                                limit = 100,
+                            ).await()
+                            val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
+                            if (inputMode == targetMode && activePlaylist?.id == current.id) {
+                                status = "已载入更多歌曲。"
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            val detail = error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
+                            val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
+                            if (inputMode == targetMode && activePlaylist?.id == current.id) {
+                                autoLoadFailedPage = targetPage
+                                status = "加载更多歌曲失败：" + detail + "。可在列表底部重试。"
+                                captureError("加载歌单曲目", error)
                             }
                         }
-                    } else {
-                        status = "已切换到第 " + targetPage + " 页。"
                     }
                 } else {
-                    status = "正在显示整份歌单的筛选结果。"
+                    status = "已载入更多歌曲。"
                 }
             }
         }
     }
-    val onPageSizeChange: (Int) -> Unit = { count ->
-        if (!busy && pageSize != count) {
-            pageSize = count
-            folderPreferences.edit().putInt("songs_per_page", count).apply()
-            setCurrentPage(1)
-            jumpPageInput = "1"
-            selectedTrack = null
-            musicSearchViewModel.clearResults()
-            scope.launch { listState.scrollToItem(0) }
-        }
+
+    LaunchedEffect(playlistTabInputMode, playlistTabPlaylist?.id, playlistTabKnownTracks.size) {
+        autoLoadRequestedPage = (playlistTabKnownTracks.size / pageSize).coerceAtLeast(1)
     }
-    val onPageJump: () -> Unit = {
-        val target = jumpPageInput.toIntOrNull()
-        if (target == null) {
-            status = "请输入页码。"
-            focusManager.clearFocus()
-        } else {
-            requestPage(target)
+    LaunchedEffect(
+        inputMode,
+        playlistTabListState,
+        playlistTabPlaylist?.id,
+        playlistTabVisibleTracks.size,
+        playlistTabFilterText,
+        isLoadingPage,
+        busy,
+        autoLoadFailedPage,
+    ) {
+        val activePlaylist = playlistTabPlaylist
+        if (inputMode == "local" || activePlaylist == null ||
+            playlistTabFilterText.isNotBlank() || autoLoadFailedPage != null
+        ) {
+            return@LaunchedEffect
         }
-    }
-    val onBackToListTop: () -> Unit = {
-        focusManager.clearFocus()
-        scope.launch { listState.animateScrollToItem(0) }
+        snapshotFlow {
+            val layout = playlistTabListState.layoutInfo
+            val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+            lastVisible >= 0 && layout.totalItemsCount > 0 &&
+                lastVisible >= layout.totalItemsCount - 8
+        }.collect { nearEnd ->
+            val current = playlistTabPlaylist ?: return@collect
+            if (!nearEnd || busy || isLoadingPage ||
+                playlistTabVisibleTracks.size >= current.totalTrackCount
+            ) {
+                return@collect
+            }
+            val nextPage = (playlistTabVisibleTracks.size / pageSize) + 1
+            if (nextPage > autoLoadRequestedPage) {
+                autoLoadRequestedPage = nextPage
+                requestPage(nextPage, true)
+            }
+        }
     }
     val activity = context as MainActivity
     val pendingOpenRequest = activity.pendingOverlayOpenRequest
@@ -3189,7 +3158,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             selectedTrack = null
             musicSearchViewModel.clearResults()
             withFrameNanos { }
-            val itemIndex = 3 + (targetIndex % pageSize)
+            val itemIndex = 1 + targetIndex
             runCatching { localListState.animateScrollToItem(itemIndex) }
             status = "已定位到本地歌曲：" + request.title
             activity.clearOverlayOpenRequest(request.requestId)
@@ -3245,12 +3214,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         if (targetMode == "liked") likedFilterText = "" else publicFilterText = ""
         manualSourceSearchActive = false
         val targetPage = targetIndex / pageSize + 1
-        val targetOffset = (targetPage - 1) * pageSize
-        val targetCount = minOf(pageSize, maxOf(0, activePlaylist.totalTrackCount - targetOffset))
-        val targetPageKey = pageCacheKey(targetMode, activePlaylist.id.toString(), pageSize, targetPage)
-        val targetPageLoaded = targetOffset + targetCount <= activePlaylist.tracks.size || pageCache.containsKey(targetPageKey)
+        val targetPageLoaded = targetIndex < playlistTabKnownTracks.size
         if (!targetPageLoaded) {
-            requestPage(targetPage)
+            requestPage(targetPage, true)
             return@LaunchedEffect
         }
         setCurrentPage(targetPage)
@@ -3258,7 +3224,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         selectedTrack = null
         musicSearchViewModel.clearResults()
         withFrameNanos { }
-        runCatching { listState.animateScrollToItem(5 + (targetIndex % pageSize)) }
+        runCatching { listState.animateScrollToItem(5 + targetIndex) }
         status = "已定位到歌单歌曲：" + request.title
         activity.clearOverlayOpenRequest(request.requestId)
     }
@@ -3266,7 +3232,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     LaunchedEffect(pageSize, inputMode, playlist?.id) {
         val current = playlist
         if (current != null && filterText.isBlank() && !busy) {
-            requestPage(currentPage)
+            requestPage(currentPage, true)
         }
     }
 
@@ -3385,8 +3351,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             LazyColumn(
                 state = playlistTabListState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 12.dp, top = 6.dp, end = 12.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 playlistInputSections(
                     inputMode = playlistTabInputMode,
@@ -3480,9 +3446,31 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         filterText = playlistTabFilterText,
                         isFilteringTracks = isFilteringTracks,
                         filteredCount = filteredPlaylistTabTracks.size,
-                        currentPage = playlistTabCurrentPage,
                         visibleTracks = playlistTabVisibleTracks,
+                        loadedTrackCount = playlistTabKnownTracks.size,
+                        sortDescription = playlistTrackSortMode.description,
+                        onSortClick = {
+                            val nextMode = playlistTrackSortMode.next()
+                            playlistTrackSortMode = nextMode
+                            folderPreferences.edit().putString("playlist_track_sort_mode", nextMode.name).apply()
+                            status = if (
+                                nextMode != PlaylistTrackSortMode.TITLE_A_TO_Z &&
+                                playlistTabKnownTracks.isNotEmpty() &&
+                                playlistTabKnownTracks.any { it.playlistAddedAtMs <= 0L }
+                            ) {
+                                "无法完整按加入时间排序：部分缓存歌曲缺少加入时间，请重新同步歌单。"
+                            } else {
+                                "歌单歌曲排序：" + nextMode.description
+                            }
+                        },
                         isLoadingPage = isLoadingPage,
+                        loadMoreFailed = autoLoadFailedPage != null,
+                        onRetryLoadMore = {
+                            autoLoadFailedPage?.let { failedPage ->
+                                autoLoadRequestedPage = failedPage - 1
+                                requestPage(failedPage, true)
+                            }
+                        },
                         busy = busy,
                         isPreviewPlaying = isPreviewPlaying,
                         previewCurrentPlaylistId = previewCurrentPlaylistId,
@@ -3547,23 +3535,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             )
                         },
                     )
-                    item(key = "playlist-pagination-footer", contentType = "pagination-footer") {
-                        MainScreenPaginationFooter(
-                            pageItemCount = playlistTabPageItemCount,
-                            pageCount = playlistTabPageCount,
-                            currentPage = playlistTabCurrentPage,
-                            pageSize = pageSize,
-                            jumpPageInput = jumpPageInput,
-                            jumpFieldFocused = jumpFieldFocused,
-                            busy = busy,
-                            onPageRequest = requestPage,
-                            onPageSizeChange = onPageSizeChange,
-                            onJumpPageInputChange = { jumpPageInput = it.filter(Char::isDigit).take(5) },
-                            onJumpFieldFocusChange = { jumpFieldFocused = it },
-                            onJumpPage = onPageJump,
-                            onBackToTop = onBackToListTop,
-                        )
-                    }
                 }
             }
     
@@ -3573,12 +3544,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 LazyColumn(
                     state = localListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(start = 12.dp, top = 6.dp, end = 12.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                                     localMusicContent(
                                         visibleTracks = filteredLocalMusicTracks,
-                                        pageTracks = pageLocalMusicTracks,
+                                        pageTracks = filteredLocalMusicTracks,
                                         filterText = localMusicFilter,
                                         isRestoringCaches = isRestoringCaches,
                                         isScanningLocalMusic = isScanningLocalMusic,
@@ -3636,23 +3607,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                             copySongAndArtist(title, artist)
                                         },
                                     )
-                                    item(key = "local-tab-pagination-footer", contentType = "pagination-footer") {
-                                        MainScreenPaginationFooter(
-                                            pageItemCount = localPageItemCount,
-                                            pageCount = localPageCount,
-                                            currentPage = localCurrentPage,
-                                            pageSize = pageSize,
-                                            jumpPageInput = jumpPageInput,
-                                            jumpFieldFocused = jumpFieldFocused,
-                                            busy = busy,
-                                            onPageRequest = requestPage,
-                                            onPageSizeChange = onPageSizeChange,
-                                            onJumpPageInputChange = { jumpPageInput = it.filter(Char::isDigit).take(5) },
-                                            onJumpFieldFocusChange = { jumpFieldFocused = it },
-                                            onJumpPage = onPageJump,
-                                            onBackToTop = onBackToListTop,
-                                        )
-                                    }
                     
                 }
             },
@@ -3679,6 +3633,36 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             },
         )
 
+        if (showBackToTop) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 12.dp)
+                    .size(42.dp)
+                    .semantics { contentDescription = "回到列表顶部" }
+                    .clickable {
+                        scope.launch {
+                            when (currentMainTab) {
+                                MusicMetaMainTab.PLAYLIST -> playlistTabListState.animateScrollToItem(0)
+                                MusicMetaMainTab.LOCAL -> localListState.animateScrollToItem(0)
+                                else -> Unit
+                            }
+                        }
+                    },
+                shape = CircleShape,
+                color = SurfaceColor,
+                shadowElevation = 3.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.lucide_arrow_up),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+            }
+        }
         }
     }
 
@@ -3875,7 +3859,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         MusicMetaPersistence.clearTemporaryCache(context)
                     }
                     status = "临时缓存已清理，释放约 " + (clearedBytes / 1024) + " KB。"
-                    Toast.makeText(context, "临时缓存已清理", Toast.LENGTH_SHORT).show()
                 }
             },
         )

@@ -7,6 +7,7 @@ data class MusicTrack(
     val album: String,
     val coverUrl: String,
     val durationMs: Long = 0L,
+    val playlistAddedAtMs: Long = 0L,
 )
 
 data class PublicPlaylist(

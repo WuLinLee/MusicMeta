@@ -12,17 +12,24 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wulinlee.musicmeta.MusicTrack
 import com.wulinlee.musicmeta.PublicPlaylist
+import com.wulinlee.musicmeta.R
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SoftAccent
@@ -41,9 +48,13 @@ internal fun LazyListScope.playlistTrackListContent(
     filterText: String,
     isFilteringTracks: Boolean,
     filteredCount: Int,
-    currentPage: Int,
     visibleTracks: List<MusicTrack>,
+    loadedTrackCount: Int = visibleTracks.size,
+    sortDescription: String,
+    onSortClick: () -> Unit,
     isLoadingPage: Boolean,
+    loadMoreFailed: Boolean = false,
+    onRetryLoadMore: () -> Unit = {},
     busy: Boolean,
     isPreviewPlaying: Boolean,
     previewCurrentPlaylistId: Long?,
@@ -67,7 +78,7 @@ internal fun LazyListScope.playlistTrackListContent(
         coverUrl = playlist.coverUrl,
         name = playlist.name,
         creator = playlist.creator,
-        loadedTrackCount = playlist.tracks.size,
+        loadedTrackCount = loadedTrackCount,
         totalTrackCount = playlist.totalTrackCount,
     )
 
@@ -90,7 +101,10 @@ internal fun LazyListScope.playlistTrackListContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text("歌曲列表", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 Text(
                     if (isFilteringTracks) "正在搜索整份歌单 · 当前匹配 ${filteredCount} 首"
@@ -99,14 +113,29 @@ internal fun LazyListScope.playlistTrackListContent(
                     color = SubInk,
                 )
             }
-            Surface(color = SoftAccent, shape = CircleShape) {
-                Text(
-                    playlist.totalTrackCount.toString(),
-                    color = Accent,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Surface(color = SoftAccent, shape = CircleShape) {
+                    Text(
+                        playlist.totalTrackCount.toString(),
+                        color = Accent,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                IconButton(
+                    onClick = onSortClick,
+                    modifier = Modifier.size(30.dp).semantics {
+                        contentDescription = "歌单歌曲排序：$sortDescription，点击切换"
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.lucide_arrow_up_down),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
@@ -125,7 +154,7 @@ internal fun LazyListScope.playlistTrackListContent(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
                     Spacer(Modifier.size(9.dp))
-                    Text("正在加载第 $currentPage 页…", color = SubInk, fontSize = 12.sp)
+                    Text("正在加载歌单歌曲…", color = SubInk, fontSize = 12.sp)
                 }
             }
         }
@@ -139,7 +168,7 @@ internal fun LazyListScope.playlistTrackListContent(
                 Text(
                     when {
                         isFilteringTracks -> "正在搜索整份歌单，请稍候……"
-                        filterText.isBlank() -> "这一页暂时没有歌曲，点一下页码可重试。"
+                        filterText.isBlank() -> "这份歌单暂时没有可显示的歌曲。"
                         else -> "没有找到匹配歌曲。"
                     },
                     color = SubInk,
@@ -152,7 +181,7 @@ internal fun LazyListScope.playlistTrackListContent(
         items(visibleTracks, key = { "track-" + it.id }, contentType = { "track" }) { track ->
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 val isActuallyPlaying = isPreviewPlaying &&
                     previewCurrentPlaylistId == playlist.id &&
@@ -178,6 +207,35 @@ internal fun LazyListScope.playlistTrackListContent(
                 )
                 if (selectedTrackId == track.id) {
                     inlineSearchResultsContent(track)
+                }
+            }
+        }
+    }
+
+    if (isLoadingPage && visibleTracks.isNotEmpty()) {
+        item(key = "playlist-load-more-loading", contentType = "loading-state") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Accent, strokeWidth = 2.dp)
+                Spacer(Modifier.size(8.dp))
+                Text("正在加载更多歌曲…", color = SubInk, fontSize = 11.sp)
+            }
+        }
+    }
+
+    if (loadMoreFailed) {
+        item(key = "playlist-load-more-retry", contentType = "retry-state") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text("加载更多歌曲失败", color = SubInk, fontSize = 11.sp)
+                TextButton(onClick = onRetryLoadMore) {
+                    Text("重试", color = Accent, fontSize = 11.sp)
                 }
             }
         }
