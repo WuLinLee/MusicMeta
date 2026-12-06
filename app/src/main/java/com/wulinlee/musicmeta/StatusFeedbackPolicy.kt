@@ -25,6 +25,7 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
         "未授予",
         "未授权",
         "未找到",
+        "暂无",
         "没有找到",
         "没有可用",
         "暂不可用",
@@ -73,6 +74,7 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
         "已开始",
         "已启动",
         "已载入",
+        "已就绪",
         "完成",
     )
     return if (briefMarkers.any(value::contains)) BRIEF_STATUS_DURATION_MILLIS else null
