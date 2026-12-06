@@ -3011,7 +3011,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             val current = playlist
             if (current != null && !busy) {
                 val maxPage = pageCount
-                val targetPage = requestedPage.coerceIn(1, maxPage)
+                val requestedTargetPage = requestedPage.coerceIn(1, maxPage)
+                val nextContiguousPage = (knownTracks.size / pageSize) + 1
+                val targetPage = if (appendOnly) minOf(requestedTargetPage, nextContiguousPage) else requestedTargetPage
                 val pageChanged = targetPage != currentPage
                 setCurrentPage(targetPage)
                 jumpPageInput = targetPage.toString()
@@ -3020,7 +3022,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     selectedTrack = null
                     musicSearchViewModel.clearResults()
                 }
-    
+
                 if (filterText.isBlank()) {
                     val offset = (targetPage - 1) * pageSize
                     val needed = minOf(pageSize, maxOf(0, current.totalTrackCount - offset))
@@ -3028,8 +3030,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     val alreadyLoaded = offset + needed <= current.tracks.size || pageCache.containsKey(key)
                     if (!alreadyLoaded && needed > 0) {
                         val targetMode = inputMode
-                        val batchOffset = (offset / 100) * 100
-                        status = "正在加载第 " + targetPage + " 页……"
+                        val batchOffset = offset
+                        status = "正在加载更多歌曲……"
                         scope.launch {
                             try {
                                 playlistViewModel.loadBatch(
@@ -3040,7 +3042,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                 ).await()
                                 val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
                                 if (inputMode == targetMode && activePlaylist?.id == current.id) {
-                                    status = "第 " + targetPage + " 页已加载（每批读取100首）。"
+                                    status = "已载入更多歌曲。"
                                 }
                             } catch (error: CancellationException) {
                                 throw error
@@ -3055,13 +3057,17 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             }
                         }
                     } else {
-                        status = "已切换到第 " + targetPage + " 页。"
+                        status = "已载入更多歌曲。"
                     }
+                }
                 } else {
                     status = "正在显示整份歌单的筛选结果。"
                 }
             }
         }
+    }
+    LaunchedEffect(playlistTabInputMode, playlistTabPlaylist?.id, playlistTabKnownTracks.size) {
+        autoLoadRequestedPage = (playlistTabKnownTracks.size / pageSize).coerceAtLeast(1)
     }
     LaunchedEffect(
         inputMode,
@@ -3209,10 +3215,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         if (targetMode == "liked") likedFilterText = "" else publicFilterText = ""
         manualSourceSearchActive = false
         val targetPage = targetIndex / pageSize + 1
-        val targetOffset = (targetPage - 1) * pageSize
-        val targetCount = minOf(pageSize, maxOf(0, activePlaylist.totalTrackCount - targetOffset))
-        val targetPageKey = pageCacheKey(targetMode, activePlaylist.id.toString(), pageSize, targetPage)
-        val targetPageLoaded = targetOffset + targetCount <= activePlaylist.tracks.size || pageCache.containsKey(targetPageKey)
+        val targetPageLoaded = targetIndex < playlistTabKnownTracks.size
         if (!targetPageLoaded) {
             requestPage(targetPage, true)
             return@LaunchedEffect
