@@ -80,7 +80,6 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
         "已就绪",
         "立即开始播放",
         "找到 ",
-        "完成",
     )
     if (briefMarkers.any(value::contains)) {
         return BRIEF_STATUS_DURATION_MILLIS
