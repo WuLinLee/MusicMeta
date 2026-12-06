@@ -81,7 +81,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 ## 功能
 
 - **歌单导入：** 读取网易云公开歌单；可尝试通过用户 ID 定位“我喜欢的音乐”。私密、受限或要求登录授权的歌单不保证可访问。
-- **分页与筛选：** 支持每页 25 / 50 / 100 首、跳页、已加载曲目筛选，以及不同歌单的独立状态。
+- **连续列表与筛选：** 歌单向下滚动时自动追加后续曲目；本地曲库采用虚拟滚动列表。界面不再提供每页数量或手动跳页控件；歌单筛选会检查整份曲目。
 - **直接搜歌与音源候选：** 可按歌名 / 歌手搜索候选音源。GD Studio 当前配置网易云、酷我、JOOX、Bilibili；flac.music.hi.cn 当前适配网易云、酷我。应用按用户选择的后端和平台工作，不应静默跨服务切换；GD Studio 的 `.xyz/.org` 镜像切换仍属于 GD Studio。候选可能存在同名翻唱、现场版、重制版或不同母带，下载前应核对曲名、歌手、专辑和版本。
 - **快速查找并播放：** 每首歌曲“找音源”按钮旁边的纯图标按钮会搜索并尝试播放第一个匹配结果。
 - **本地曲库：** 扫描常见音乐目录（包括 `Download/-07-MusicMeta` 和 `Music`），也可以选择有权访问的本地音乐文件夹；点击歌曲可开始试听。
@@ -95,9 +95,9 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 ## 使用说明
 
 1. 从 [GitHub Releases](https://github.com/WuLinLee/MusicMeta/releases) 下载正式 APK。安装更新时如果 Android 提示签名不一致，请先核对本次 Release 的构建日志和签名证书，不要直接卸载以外的方式尝试绕过系统校验。
-2. 进入相应分页，输入可访问的歌单链接 / ID；使用红心歌单功能时输入网易云用户 ID。需要直接搜歌时切换到“直接搜歌”入口。
+2. 进入“歌单”页，输入可访问的歌单链接 / ID；使用红心歌单功能时输入网易云用户 ID。需要直接搜歌时切换到“直接搜歌”入口。
 3. 从候选结果中检查歌名、歌手、专辑与版本。确认候选后再下载，避免把同名曲目误认为同一录音。
-4. 在本地分页点击“扫描”读取设备允许访问的音乐文件。需要扫描其他目录时，通过应用提供的文件夹选择器授权。
+4. 在“本地”页点击“扫描”读取设备允许访问的音乐文件。歌曲会在同一列表中连续显示；需要扫描其他目录时，通过应用提供的文件夹选择器授权。
 5. 在设置中选择 API 服务（GD Studio 或 flac.music.hi.cn）、次级音乐源、音质、保存目录及悬浮歌词偏好。
 
 首次使用跨应用悬浮播放器时，需要在 Android 系统设置中授予“显示在其他应用上层”权限。撤销权限后，跨应用浮层不可用。
@@ -278,13 +278,15 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 
 | 文件 | 主要职责 |
 |---|---|
-| `MainActivity.kt` | Compose 页面、用户输入 / 分页 / 筛选状态、Android 权限与 SAF、WebView 站点验证、试听队列 / 播放状态和系统服务桥接；下载编排已移入 ViewModel / Coordinator |
-| `PublicPlaylistProvider.kt` | 网易云公开歌单、红心歌单 ID 查询、歌曲详情分页 |
+| `MainActivity.kt` | Activity 生命周期、ViewModel 创建与根导航入口；处理悬浮窗定位 Intent 和系统控制广播 |
+| `MainScreenDestination.kt` | 歌单 / 本地 / 设置主界面的状态与操作、连续列表加载、筛选，以及播放器和下载界面连接 |
+| `MainScreenChrome.kt` | 顶部栏与歌单 / 本地 / 设置三个主导航入口 |
+| `PublicPlaylistProvider.kt` | 网易云公开歌单、红心歌单 ID 查询与曲目分批读取 |
 | `PlaylistRepository.kt` | 歌单数据源抽象与统一请求超时；UI 不直接依赖具体 HTTP Provider |
 | `FlacMusicProvider.kt` | 用户选定音源服务内的候选搜索、下载地址解析、来源封面和歌词；不应擅自切换用户选择的服务 |
 | `DownloadUrlRepository.kt` | 当前所选音源候选的下载地址解析边界；同平台重试和 GD Studio 标记继续由 Provider 决定 |
 | `MusicSearchRepository.kt` | 候选搜索的 DataSource 契约与统一 28 秒请求超时；只代理搜索，不接管歌词 / 封面 / 下载解析 |
-| `PlaylistViewModel.kt` | 歌单与红心歌单状态、同步、分页批次、全歌单筛选、防抖和缓存持久化事件 |
+| `PlaylistViewModel.kt` | 歌单与红心歌单状态、同步、100 首数据批次、全歌单筛选、防抖和缓存持久化事件 |
 | `LocalMusicViewModel.kt` | 本地曲库快照、扫描状态和扫描结果事件；系统权限与 SAF 目录选择仍由 Activity 处理 |
 | `MusicSearchViewModel.kt` | 候选列表、搜索 loading、请求取消和过期结果隔离 |
 | `DownloadViewModel.kt` | 下载状态、音源 URL 解析、HTTP(S) URL 校验和下载结果一次性事件 |
@@ -292,7 +294,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `DownloadCoordinator.kt` | 下载阶段编排；组合现有下载、元数据、标签、歌词、文件夹解析与媒体发布组件 |
 | `PreviewPlayer.kt` | `PreviewPlayer` 接口、Factory 和 `MediaPlayer` Android adapter；不拥有播放队列或服务生命周期 |
 | `GdStudioApiClient.kt` | GD Studio 服务端时间、签名版本、请求签名、主机切换和错误处理 |
-| `MusicSourceConfig.kt` | 音源服务 / 平台配置、请求缓存和分页缓存键 |
+| `MusicSourceConfig.kt` | 音源服务 / 平台配置、请求缓存和歌单 100 首批次缓存键 |
 | `MetadataProvider.kt` | 歌词、封面补全与第三方响应解析 |
 | `PlaybackCoverRepository.kt` | 试听 / 列表封面 URL 的所选音源优先、通用元数据回退；不接管图片下载或显示缓存 |
 | `DownloadMetadataRepository.kt` | 下载时组合通用元数据与当前选中音源歌词；保留原文优先级、翻译回退与错误上报 |
@@ -313,8 +315,8 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `DownloadLyricsComposer.kt` | 下载时 YRC / LRC 规范化、翻译筛选合并和罗马音拼接；纯内容组装，不执行文件 IO |
 | `LocalMusicRepository.kt` | 本地音乐扫描与快照保存的编排边界；Android DataSource 复用现有 Scanner / Persistence |
 | `LocalMusicScanner.kt` | MediaStore / SAF 本地音乐扫描与元数据读取 |
-| `MusicMetaPersistence.kt` | 歌单快照、分页缓存、本地曲库快照和临时缓存管理 |
-| `PlaybackQueuePolicy.kt` | 最近播放历史、随机播放候选、分页队列定位 |
+| `MusicMetaPersistence.kt` | 歌单快照、曲目批次缓存、本地曲库快照和临时缓存管理 |
+| `PlaybackQueuePolicy.kt` | 最近播放历史、随机播放候选与歌单曲目位置定位 |
 | `PlaybackRequestHeaderPolicy.kt` | Media3 在线试听的请求头、同域 Cookie 过滤与单次重试常量 |
 | `PlayerConnection.kt` | 唯一 MediaController 连接、重连、播放快照与应用侧控制 |
 | `MusicMetaPlaybackService.kt` / `Media3PlaybackDataSource.kt` / `Media3PlaybackQueue.kt` | 唯一 ExoPlayer / MediaSession、HTTP 与 SAF 数据源、PlaybackQueuePolicy 服务端适配 |
@@ -328,7 +330,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 
 ### 主要数据流
 
-**歌单：** 输入歌单链接 / ID → Provider 读取歌单和曲目 ID → 按页获取详情并更新缓存 → 用户筛选、跳页或导航。
+**歌单：** 输入歌单链接 / ID → Provider 读取歌单和曲目 ID → 按 100 首内部批次读取并更新缓存 → LazyColumn 显示已载入曲目 → 滚动接近底部时顺序追加下一批；全歌单筛选会依次读取剩余批次。
 
 **下载：** 页面把网站地址或所选音源候选请求交给 `DownloadViewModel`；候选先按当前选定服务解析下载 URL，再由 `DownloadCoordinator` 调用既有下载、元数据、歌词、标签、文件夹和媒体发布组件。流程仍为 URL 解析 → HTTP 响应与音频内容校验 → 临时文件下载 → 可选写标签 / 封面 / LRC → 发布到 MediaStore 或用户授权目录。网络或文件操作失败 / 取消时按原规则清理临时文件。
 
