@@ -52,6 +52,7 @@ internal fun MainSettingsHome(
     onCopyDiagnostics: () -> Unit,
 ) {
     var showPermissionDialog by remember { mutableStateOf(false) }
+    var showProviderCapabilitiesDialog by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("设置与维护", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Text("管理音源、下载、存储与应用维护。原有偏好设置保持不变。", fontSize = 13.sp, color = SubInk)
@@ -80,7 +81,11 @@ internal fun MainSettingsHome(
             description = "查看现有手势、播放、队列和下载说明",
             onClick = onOpenGuide,
         )
-        BuiltInProviderCapabilities()
+        SettingsAction(
+            title = "内置音源能力",
+            description = "查看 GD Studio、hi.cn 支持的平台、音质与功能范围",
+            onClick = { showProviderCapabilitiesDialog = true },
+        )
         Text("诊断", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -108,6 +113,22 @@ internal fun MainSettingsHome(
             title = "复制错误摘要与最近操作轨迹",
             description = "用于排查问题；不会清空诊断记录",
             onClick = onCopyDiagnostics,
+        )
+    }
+    if (showProviderCapabilitiesDialog) {
+        AlertDialog(
+            onDismissRequest = { showProviderCapabilitiesDialog = false },
+            title = { Text("内置音源能力", fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    BuiltInProviderCapabilities()
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showProviderCapabilitiesDialog = false }) { Text("完成") }
+            },
         )
     }
     if (showPermissionDialog) {
