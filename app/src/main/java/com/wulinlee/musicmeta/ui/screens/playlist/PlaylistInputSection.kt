@@ -95,7 +95,7 @@ private fun PlaylistIntroContent(
     onInteractionHelpClick: () -> Unit,
     onOpenProject: () -> Unit,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -128,7 +128,7 @@ private fun PlaylistIntroContent(
                 if (inputMode == "local") "管理本地音乐" else "把喜欢的歌，存进音乐库",
                 modifier = Modifier.weight(1f),
                 color = Ink,
-                style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -147,7 +147,7 @@ private fun PlaylistIntroContent(
         Text(
             if (inputMode == "local") "扫描已授权文件夹 · 使用同一悬浮播放器播放" else "公开歌单免登录 · 保留所选音质与格式 · 封面歌词写入文件",
             color = SubInk,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
         )
     }
 }
@@ -167,13 +167,13 @@ private fun PlaylistModeInputContent(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(
-            modifier = Modifier.padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(
@@ -241,7 +241,7 @@ private fun PlaylistModeInputContent(
                 Button(
                     onClick = onSyncPlaylist,
                     enabled = !busy && playlistInput.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    modifier = Modifier.fillMaxWidth().height(43.dp),
                     shape = RoundedCornerShape(15.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Accent),
                 ) {
