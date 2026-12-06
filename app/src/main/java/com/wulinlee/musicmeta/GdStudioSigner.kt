@@ -5,6 +5,7 @@ import java.util.concurrent.TimeUnit
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.mozilla.javascript.ClassShutter
 import org.mozilla.javascript.Context
 
 /**
@@ -153,6 +154,7 @@ internal object GdStudioSigner {
         try {
             context.optimizationLevel = -1
             context.languageVersion = Context.VERSION_ES6
+            context.classShutter = ClassShutter { false }
             val scope = context.initStandardObjects()
             context.evaluateString(scope, bootstrap, "gdstudio-signer-environment", 1, null)
             context.evaluateString(scope, checksumScript, "gdstudio-crc32.min.js", 1, null)
