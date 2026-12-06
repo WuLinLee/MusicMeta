@@ -19,6 +19,15 @@ android {
             versionNameSuffix = "-debug"
         }
         release { isMinifyEnabled = false }
+        // Release-like preview for real-device performance checks without replacing the
+        // installed formal app. It is deliberately non-debuggable but separately packaged.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

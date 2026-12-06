@@ -355,7 +355,7 @@ internal fun DownloadSiteSessionDialog(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("下载站连接", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text("网页正常打开即可；应用会自动等待会话 Cookie", color = SubInk, fontSize = 11.sp)
+                        Text("页面加载后立即检查；没有 Cookie 也不会阻止接口直连", color = SubInk, fontSize = 11.sp)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = onRetryCookieCheck) {
