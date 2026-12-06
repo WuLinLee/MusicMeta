@@ -1173,7 +1173,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             queuedNextTrack = track
                             queuedNextPlaylistId = requestedPlaylistId
                             queuedNextMode = requestedMode
-                            status = "已将《${track.title}》的匹配版本排入播放服务，当前歌曲结束后自动切换。"
+                            status = "已将《${track.title}》排入下一首，当前歌曲结束后播放。"
                         }
                     }
                 } catch (error: CancellationException) {
@@ -1220,7 +1220,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 queuedNextTrack = null
                 queuedNextPlaylistId = null
                 queuedNextMode = "local"
-                status = "已将本地歌曲《${track.title}》排入播放服务，当前歌曲结束后播放。"
+                status = "已将本地歌曲《${track.title}》排入下一首，当前歌曲结束后播放。"
             } else {
                 status = "播放服务尚未准备好，未能排入本地下一首。"
             }
