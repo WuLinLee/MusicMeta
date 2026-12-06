@@ -3645,6 +3645,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             when (currentMainTab) {
                                 MusicMetaMainTab.PLAYLIST -> playlistTabListState.animateScrollToItem(0)
                                 MusicMetaMainTab.LOCAL -> localListState.animateScrollToItem(0)
+                                else -> Unit
                             }
                         }
                     },
