@@ -3456,9 +3456,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             status = if (
                                 nextMode != PlaylistTrackSortMode.TITLE_A_TO_Z &&
                                 playlistTabKnownTracks.isNotEmpty() &&
-                                playlistTabKnownTracks.none { it.playlistAddedAtMs > 0L }
+                                playlistTabKnownTracks.any { it.playlistAddedAtMs <= 0L }
                             ) {
-                                "无法按加入时间排序：当前歌单缓存缺少加入时间，请重新同步歌单。"
+                                "无法完整按加入时间排序：部分缓存歌曲缺少加入时间，请重新同步歌单。"
                             } else {
                                 "歌单歌曲排序：" + nextMode.description
                             }
