@@ -155,7 +155,7 @@ internal object GdStudioSigner {
         try {
             context.optimizationLevel = -1
             context.languageVersion = Context.VERSION_ES6
-            context.classShutter = ClassShutter { false }
+            context.setClassShutter(ClassShutter { false })
             val scope = context.initStandardObjects()
             context.evaluateString(scope, bootstrap, "gdstudio-signer-environment", 1, null)
             context.evaluateString(scope, checksumScript, "gdstudio-crc32.min.js", 1, null)
