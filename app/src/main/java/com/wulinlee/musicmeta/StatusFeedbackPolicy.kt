@@ -70,6 +70,10 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
         "补全完成",
         "已排入",
         "已取消",
+        "已开始",
+        "已启动",
+        "已载入",
+        "完成",
     )
     return if (briefMarkers.any(value::contains)) BRIEF_STATUS_DURATION_MILLIS else null
 }
