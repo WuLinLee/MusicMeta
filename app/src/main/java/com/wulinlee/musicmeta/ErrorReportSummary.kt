@@ -244,7 +244,7 @@ private fun selectReportCause(error: Throwable): Throwable {
         (message.contains("GD Studio 公开接口暂时不可用") ||
             message.contains("GD Studio 公开接口失败")) &&
             message.contains("操作=") &&
-            message.contains("音源=")
+            (message.contains("平台=") || message.contains("音源="))
     }?.let { return it }
 
     // Otherwise prefer the deepest HTTP failure so ordinary UI wrappers still merge together.
