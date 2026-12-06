@@ -88,9 +88,9 @@ internal fun MusicTrackRow(
         shadowElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (selectionMode) {
                 Checkbox(checked = isSelected, onCheckedChange = { onToggleSelection() })
@@ -103,14 +103,14 @@ internal fun MusicTrackRow(
                 contentDescription = if (onQueueNext != null) "歌曲封面；点击加入下一首" else "歌曲封面",
                 placeholder = coverPainter,
                 error = coverPainter,
-                modifier = Modifier.size(46.dp)
+                modifier = Modifier.size(42.dp)
                     .clip(TrackCoverShape)
                     .background(SoftAccent)
                     .then(coverClickModifier),
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Text(
                     title,
@@ -135,9 +135,9 @@ internal fun MusicTrackRow(
                 if (onCopy != null) {
                     IconButton(
                         onClick = onCopy,
-                        modifier = Modifier.size(28.dp).semantics { contentDescription = "复制歌曲名和艺人" },
+                        modifier = Modifier.size(26.dp).semantics { contentDescription = "复制歌曲名和艺人" },
                     ) {
-                        Icon(painterResource(R.drawable.lucide_copy), contentDescription = null, tint = SubInk, modifier = Modifier.size(16.dp))
+                        Icon(painterResource(R.drawable.lucide_copy), contentDescription = null, tint = SubInk, modifier = Modifier.size(15.dp))
                     }
                 }
                 if (onFindSource != null) {
@@ -159,7 +159,7 @@ internal fun MusicTrackRow(
                             painter = painterResource(if (isPlaying) R.drawable.lucide_pause else R.drawable.lucide_play),
                             contentDescription = null,
                             tint = Accent,
-                            modifier = Modifier.size(17.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
