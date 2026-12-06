@@ -27,12 +27,29 @@ class StatusFeedbackPolicyTest {
             IMPORTANT_STATUS_DURATION_MILLIS,
             statusFeedbackDurationMillis("无法确认唯一匹配项，请手动选择"),
         )
+        assertEquals(
+            IMPORTANT_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("排入下一首失败：播放服务正在恢复，请稍后重试"),
+        )
+        assertEquals(
+            IMPORTANT_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("当前播放曲目已变化，未覆盖新的下一首排队请求。"),
+        )
+        assertEquals(
+            IMPORTANT_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("目标曲目尚未加载，请先重新同步。"),
+        )
     }
 
     @Test
     fun conciseActionConfirmationsStayVisibleForHalfASecond() {
         assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("已复制歌曲和艺人"))
         assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("播放模式：顺序播放"))
+        assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("找到 4 个候选版本，请核对歌手和专辑。"))
+        assertEquals(
+            BRIEF_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("当前没有正在播放的歌曲，立即开始播放《测试歌曲》。"),
+        )
         assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("本地音乐扫描完成，共 120 首"))
         assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("歌单歌曲排序：加入时间：新到旧"))
         assertEquals(
