@@ -2,17 +2,17 @@
 
 MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 Android 应用：读取可公开访问的网易云歌单，搜索并核对音源，下载音频，并尽可能补齐封面、歌词和音频标签。
 
-> **主线集成记录（2026-12-06）：** PR [#90](https://github.com/WuLinLee/MusicMeta/pull/90) 已以普通 Merge 合入 `main`（merge commit `d6af863df10972223db97ea58fcf3bed4ced2c71`），完整保留 PR #47–#90 的 482 个提交。Phase 1A、1B、1C、Phase 2、3、4，以及 Phase 5 / 6 和后续播放、通知、悬浮窗、列表体验修复均已进入主线；旧 PR #47–#89 已关闭并备注随 #90 集成。封面长按显隐控制区的阈值为 300ms。PR #90 精确 HEAD 的构建验证见 [Actions Run #47546874803](https://github.com/WuLinLee/MusicMeta/actions/runs/47546874803)。v1.81 是当前 main 正式基线。下一版 v1.82 候选改动仍在 PR #94 中，尚未合入 main、尚未发布；只有 main 正式构建和 Release 成功后，才会更新此处版本信息。  
-> **当前 main 源码版本：1.81** · `versionCode = 79`  
-> **最新正式发布：** [v1.81 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.81) · 从当前 main 集成源码构建；不再使用 Phase 1A 独立备份分支  
+> **主线集成记录（2026-12-06）：** PR [#90](https://github.com/WuLinLee/MusicMeta/pull/90) 已以普通 Merge 合入 `main`（merge commit `d6af863df10972223db97ea58fcf3bed4ced2c71`），完整保留 PR #47–#90 的 482 个提交。Phase 1A、1B、1C、Phase 2、3、4，以及 Phase 5 / 6 和后续播放、通知、悬浮窗、列表体验修复均已进入主线；旧 PR #47–#89 已关闭并备注随 #90 集成。封面长按显隐控制区的阈值为 300ms。PR #90 精确 HEAD 的构建验证见 [Actions Run #47546874803](https://github.com/WuLinLee/MusicMeta/actions/runs/47546874803)。本次 v1.82 已从 main 正式构建并发布，包含应用内播放器与歌词排版精简，以及 PR #94 的 GD Studio 签名恢复修复；附件来自成功的 main 构建。  
+> **当前 main 源码版本：1.82** · `versionCode = 80`  
+> **最新正式发布：** [v1.82 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.82) · 从当前 main 集成源码构建；不再使用 Phase 1A 独立备份分支  
 > 应用 ID：`com.wulinlee.musicmeta` · 最低 Android：10（API 29）· `compileSdk/targetSdk = 35`  
 > Phase 0 原始行为基线（重构前）：[`911fedab8d`](https://github.com/WuLinLee/MusicMeta/commit/911fedab8d4e3e858179ce618c467c0e8176ea29)
 
-- **最新正式 APK：** [MusicMeta-v1.81.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.81/MusicMeta-v1.81.apk)（以 GitHub Release 附件为准）
-- **上一正式版：** [MusicMeta-v1.80.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.80/MusicMeta-v1.80.apk)（主线集成版）
+- **最新正式 APK：** [MusicMeta-v1.82.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.82/MusicMeta-v1.82.apk)（以 GitHub Release 附件为准）
+- **上一正式版：** [MusicMeta-v1.81.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.81/MusicMeta-v1.81.apk)（v1.81 主线集成版）
 - **v1.72 APK SHA-256：** `3e589f7073845e12f51fef5a213cd7f50fc274a3028048b570b8364ff23f1f27`
 - **v1.72 对应成功构建：** [GitHub Actions run 40865645405](https://github.com/WuLinLee/MusicMeta/actions/runs/40865645405)
-- **签名提醒：** 已核实 v1.80 和 v1.81 正式包均由各自构建的临时密钥签名；仓库未配置持久 Release 签名 Secrets。更新前先备份可导出数据，再按 Android 提示处理签名不一致；卸载可能清除应用私有数据。
+- **签名提醒：** 已核实 v1.81 和 v1.82 正式包均由各自构建的临时密钥签名；仓库未配置持久 Release 签名 Secrets，v1.82 不能直接覆盖 v1.81。安装 v1.82 前先备份可导出数据，再卸载 v1.81；卸载可能清除应用私有数据。
 - **所有正式版本：** [GitHub Releases](https://github.com/WuLinLee/MusicMeta/releases)
 - **本版 Debug 包隔离说明：** `applicationIdSuffix = ".debug.phase1b"`，Debug 与正式版使用独立应用数据目录，不共享偏好设置或 WebView Cookie。
 - **技术栈：** Kotlin、Jetpack Compose、Material 3、Coroutines、OkHttp、Coil、jaudiotagger。
