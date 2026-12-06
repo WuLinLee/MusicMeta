@@ -105,7 +105,9 @@ class GdStudioApiTest {
             linkedMapOf("types" to "search", "source" to "netease"),
         )
 
-        assertTrue(message.contains("GD Studio 搜索服务暂不可用"))
+        assertTrue(message.contains("GD Studio 公开接口失败"))
+        assertTrue(message.contains("操作=search"))
+        assertTrue(message.contains("平台=netease"))
         assertTrue(message.contains("同一 GD Studio 的旧签名接口"))
         assertFalse(message.contains("手动切换 API"))
         assertTrue(message.contains("歌单同步仍走网易云接口"))
