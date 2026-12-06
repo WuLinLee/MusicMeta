@@ -71,6 +71,21 @@ class GdStudioApiTest {
     }
 
     @Test
+    fun search503ExplainsPlaylistSyncUsesSeparateNeteaseApiWithoutSuggestingAutomaticFallback() {
+        val message = GdStudioApiClient.formatPublicGatewayServerError(
+            listOf(
+                GdStudioApiClient.PublicEndpointFailure("直连", IOException("HTTP 503")),
+                GdStudioApiClient.PublicEndpointFailure("Otter代理", IOException("HTTP 503")),
+            ),
+            linkedMapOf("types" to "search", "source" to "netease"),
+        )
+
+        assertTrue(message.contains("GD Studio 搜索服务暂不可用"))
+        assertTrue(message.contains("手动切换 API"))
+        assertTrue(message.contains("歌单同步仍走网易云接口"))
+    }
+
+    @Test
     fun publicGatewayRequestsAreNotStoppedByTheFormerLocalFortyFiveRequestCap() {
         var attempted = 0
         val client = OkHttpClient.Builder()
