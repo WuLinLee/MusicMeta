@@ -972,7 +972,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
                     status = "解析下载地址失败：" + detail
                     captureError("解析下载地址", event.error)
-                    if (shouldOpenFlacSessionPage(detail)) openDownloadSiteSessionPage()
+                    if (shouldOpenFlacSessionPage(detail, sourceProvider)) openDownloadSiteSessionPage()
                 }
                 is DownloadEvent.Failed -> {
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "未知错误"
@@ -1068,7 +1068,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         val detail = error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
                         status = "搜索失败：" + detail
                         captureError("搜索音源", error)
-                        if (shouldOpenFlacSessionPage(detail)) {
+                        if (shouldOpenFlacSessionPage(detail, sourceProvider)) {
                             openDownloadSiteSessionPage()
                         }
                     }
@@ -1264,7 +1264,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     val detail = error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
                     status = "搜索失败：" + detail
                     captureError("直接搜索音源", error)
-                    if (shouldOpenFlacSessionPage(detail)) {
+                    if (shouldOpenFlacSessionPage(detail, sourceProvider)) {
                         openDownloadSiteSessionPage()
                     }
                 }

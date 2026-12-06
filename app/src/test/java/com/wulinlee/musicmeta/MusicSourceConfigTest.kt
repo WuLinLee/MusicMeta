@@ -158,6 +158,28 @@ class MusicSourceConfigTest {
     }
 
     @Test
+    fun gdStudioAuthenticationErrorsNeverOpenTheHiCnSessionPage() {
+        assertFalse(
+            shouldOpenFlacSessionPage(
+                "GD Studio signed API request failed: HTTP 401",
+                MusicSourceConfig.BACKEND_GD_STUDIO,
+            ),
+        )
+        assertFalse(
+            shouldOpenFlacSessionPage(
+                "SafeLine challenge HTTP 468",
+                MusicSourceConfig.BACKEND_GD_STUDIO,
+            ),
+        )
+        assertTrue(
+            shouldOpenFlacSessionPage(
+                "下载站请求失败：HTTP 401",
+                MusicSourceConfig.BACKEND_FLAC_SITE,
+            ),
+        )
+    }
+
+    @Test
     fun hiCnRecognizesOnlyExplicitSafeLineHtmlChallenges() {
         assertTrue(isFlacSiteHtmlResponse("""<!doctype html><html><title>SafeLine</title></html>"""))
         assertTrue(isFlacSiteHtmlResponse("""<html><body>captcha challenge</body></html>"""))
