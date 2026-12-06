@@ -3446,7 +3446,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         filterText = playlistTabFilterText,
                         isFilteringTracks = isFilteringTracks,
                         filteredCount = filteredPlaylistTabTracks.size,
-                        currentPage = playlistTabCurrentPage,
                         visibleTracks = playlistTabVisibleTracks,
                         loadedTrackCount = playlistTabKnownTracks.size,
                         isLoadingPage = isLoadingPage,
