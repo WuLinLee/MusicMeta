@@ -2996,7 +2996,13 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         autoLoadFailedPage = null
         val current = playlist
         if (current != null && !busy) {
-            val targetPage = requestedPage.coerceIn(1, pageCount)
+            val requestedTargetPage = requestedPage.coerceIn(1, pageCount)
+            val nextContiguousPage = (knownTracks.size / pageSize) + 1
+            val targetPage = if (appendOnly) {
+                minOf(requestedTargetPage, nextContiguousPage)
+            } else {
+                requestedTargetPage
+            }
             val pageChanged = targetPage != currentPage
             setCurrentPage(targetPage)
             jumpPageInput = targetPage.toString()
