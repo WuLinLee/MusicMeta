@@ -129,6 +129,7 @@ internal fun MainSettingsHome(
             confirmButton = {
                 TextButton(onClick = { showProviderCapabilitiesDialog = false }) { Text("完成") }
             },
+            containerColor = SurfaceColor,
         )
     }
     if (showPermissionDialog) {
@@ -146,6 +147,7 @@ internal fun MainSettingsHome(
                 }
             },
             confirmButton = { TextButton(onClick = { showPermissionDialog = false }) { Text("完成") } },
+            containerColor = SurfaceColor,
         )
     }
 }
@@ -155,64 +157,55 @@ private fun PermissionRequirements(
     items: List<PermissionRequirementItem>,
     onItemClick: (PermissionRequirementItem) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Text(
             "这里只列出应用实际用到的权限。缺少权限时可从这里开启；不会自动申请。",
             fontSize = 12.sp,
             color = SubInk,
         )
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(15.dp),
-            colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        ) {
+        items.forEachIndexed { index, item ->
             Column(
-                modifier = Modifier.fillMaxWidth().padding(11.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = item.actionEnabled, onClick = { onItemClick(item) })
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                items.forEachIndexed { index, item ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = item.actionEnabled, onClick = { onItemClick(item) })
-                            .padding(vertical = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                item.title,
-                                modifier = Modifier.weight(1f),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Ink,
-                            )
-                            Text(
-                                item.status,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (item.actionEnabled) SubInk else Ink,
-                            )
-                        }
-                        Text(item.description, fontSize = 11.sp, color = SubInk)
-                        Text(
-                            item.actionLabel,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (item.actionEnabled) Ink else SubInk,
-                        )
-                    }
-                    if (index != items.lastIndex) {
-                        androidx.compose.foundation.layout.Spacer(
-                            Modifier.fillMaxWidth().height(1.dp).background(
-                                com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Hairline,
-                            ),
-                        )
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        item.title,
+                        modifier = Modifier.weight(1f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink,
+                    )
+                    Text(
+                        item.status,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (item.actionEnabled) SubInk else Ink,
+                    )
                 }
+                Text(item.description, fontSize = 11.sp, color = SubInk)
+                Text(
+                    item.actionLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (item.actionEnabled) Ink else SubInk,
+                )
+            }
+            if (index != items.lastIndex) {
+                androidx.compose.foundation.layout.Spacer(
+                    Modifier.fillMaxWidth().height(1.dp).background(
+                        com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Hairline,
+                    ),
+                )
             }
         }
         Text(
@@ -225,29 +218,27 @@ private fun PermissionRequirements(
 
 @Composable
 private fun BuiltInProviderCapabilities() {
-    Card(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(11.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Text(
-                "以下是应用内置适配器声明的能力，不代表每首歌曲或上游服务此刻都能提供对应内容。",
-                fontSize = 12.sp,
-                color = SubInk,
-            )
-            ProviderCapabilitySummary(BuiltInProviderDescriptors.gdStudio)
-            ProviderCapabilitySummary(BuiltInProviderDescriptors.hiCn)
-            Text(
-                "远程音源规则：未启用。当前没有配置生产签名公钥和远程主机白名单，因此不接受任何远程规则。",
-                fontSize = 12.sp,
-                color = SubInk,
-            )
-        }
+        Text(
+            "以下是应用内置适配器声明的能力，不代表每首歌曲或上游服务此刻都能提供对应内容。",
+            fontSize = 12.sp,
+            color = SubInk,
+        )
+        ProviderCapabilitySummary(BuiltInProviderDescriptors.gdStudio)
+        androidx.compose.foundation.layout.Spacer(
+            Modifier.fillMaxWidth().height(1.dp).background(
+                com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Hairline,
+            ),
+        )
+        ProviderCapabilitySummary(BuiltInProviderDescriptors.hiCn)
+        Text(
+            "远程音源规则：未启用。当前没有配置生产签名公钥和远程主机白名单，因此不接受任何远程规则。",
+            fontSize = 12.sp,
+            color = SubInk,
+        )
     }
 }
 
