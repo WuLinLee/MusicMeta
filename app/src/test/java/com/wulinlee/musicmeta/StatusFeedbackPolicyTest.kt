@@ -47,6 +47,8 @@ class StatusFeedbackPolicyTest {
         assertNull(statusFeedbackDurationMillis("已确认歌曲，正在解析试听地址……"))
         assertNull(statusFeedbackDurationMillis("当前任务还没完成，请稍候。"))
         assertNull(statusFeedbackDurationMillis("已经是歌单最后一首。"))
+        assertNull(statusFeedbackDurationMillis("已切换到红心歌单。"))
+        assertNull(statusFeedbackDurationMillis("已载入更多歌曲。"))
         assertNull(statusFeedbackDurationMillis(""))
         assertNull(statusFeedbackDurationMillis("一个没有实际操作结果的状态文本"))
     }
