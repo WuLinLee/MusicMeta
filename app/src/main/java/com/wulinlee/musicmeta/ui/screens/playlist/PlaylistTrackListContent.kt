@@ -15,6 +15,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +44,10 @@ internal fun LazyListScope.playlistTrackListContent(
     filteredCount: Int,
     currentPage: Int,
     visibleTracks: List<MusicTrack>,
+    loadedTrackCount: Int = visibleTracks.size,
     isLoadingPage: Boolean,
+    loadMoreFailed: Boolean = false,
+    onRetryLoadMore: () -> Unit = {},
     busy: Boolean,
     isPreviewPlaying: Boolean,
     previewCurrentPlaylistId: Long?,
@@ -67,7 +71,7 @@ internal fun LazyListScope.playlistTrackListContent(
         coverUrl = playlist.coverUrl,
         name = playlist.name,
         creator = playlist.creator,
-        loadedTrackCount = playlist.tracks.size,
+        loadedTrackCount = loadedTrackCount,
         totalTrackCount = playlist.totalTrackCount,
     )
 
@@ -152,7 +156,7 @@ internal fun LazyListScope.playlistTrackListContent(
         items(visibleTracks, key = { "track-" + it.id }, contentType = { "track" }) { track ->
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 val isActuallyPlaying = isPreviewPlaying &&
                     previewCurrentPlaylistId == playlist.id &&
@@ -178,6 +182,35 @@ internal fun LazyListScope.playlistTrackListContent(
                 )
                 if (selectedTrackId == track.id) {
                     inlineSearchResultsContent(track)
+                }
+            }
+        }
+    }
+
+    if (isLoadingPage && visibleTracks.isNotEmpty()) {
+        item(key = "playlist-load-more-loading", contentType = "loading-state") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Accent, strokeWidth = 2.dp)
+                Spacer(Modifier.size(8.dp))
+                Text("正在加载更多歌曲…", color = SubInk, fontSize = 11.sp)
+            }
+        }
+    }
+
+    if (loadMoreFailed) {
+        item(key = "playlist-load-more-retry", contentType = "retry-state") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text("加载更多歌曲失败", color = SubInk, fontSize = 11.sp)
+                TextButton(onClick = onRetryLoadMore) {
+                    Text("重试", color = Accent, fontSize = 11.sp)
                 }
             }
         }
