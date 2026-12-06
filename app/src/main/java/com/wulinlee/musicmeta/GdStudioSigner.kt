@@ -63,8 +63,9 @@ internal object GdStudioSigner {
         require(encodedPayload.matches(Regex("[A-Za-z0-9._~%\\-]*"))) {
             "GD Studio signing payload must already be URI encoded."
         }
-        val assets = loadSignerAssets(client, host, forceRefresh)
-        val serverSeconds = currentServerSeconds(client, host, forceRefresh)
+        val deadline = elapsedRealtimeMillis() + ASSET_LOAD_BUDGET_MILLIS
+        val assets = loadSignerAssets(client, host, forceRefresh, deadline)
+        val serverSeconds = currentServerSeconds(client, host, forceRefresh, deadline)
         val signature = runOfficialScript(
             checksumScript = assets.checksumScript,
             host = host,
@@ -181,6 +182,7 @@ internal object GdStudioSigner {
         client: OkHttpClient,
         host: String,
         forceRefresh: Boolean,
+        deadline: Long,
     ): SignerAssets {
         synchronized(signerLock) {
             val now = elapsedRealtimeMillis()
@@ -189,7 +191,6 @@ internal object GdStudioSigner {
                 return cached
             }
 
-            val deadline = now + ASSET_LOAD_BUDGET_MILLIS
             val pageRequest = siteRequest(host, "https://$host/", "text/html, */*")
             val html = executeText(client, pageRequest, deadline, "官网首页")
             val checksumUrl = findSiteScriptUrl(html, pageRequest.url, "/js/crc32.min.js")
@@ -224,6 +225,7 @@ internal object GdStudioSigner {
         client: OkHttpClient,
         host: String,
         forceRefresh: Boolean,
+        deadline: Long,
     ): Long {
         synchronized(timeLock) {
             val now = elapsedRealtimeMillis()
@@ -236,7 +238,7 @@ internal object GdStudioSigner {
             val rawTime = executeText(
                 client,
                 request,
-                now + ASSET_LOAD_BUDGET_MILLIS,
+                deadline,
                 "时间接口",
             ).trim()
             if (!rawTime.matches(Regex("""\d{10}"""))) {
