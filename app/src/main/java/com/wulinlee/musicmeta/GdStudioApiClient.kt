@@ -55,8 +55,8 @@ internal object GdStudioApiClient {
     /**
      * Try GD Studio's public API first. Several active clients use this unsigned endpoint,
      * which avoids the short-lived player.js signature that currently rejects the legacy host.
-     * If direct access fails, try Otter Music's shared GET proxy before the signed website
-     * endpoints; never silently switch the user's selected provider.
+     * If direct access fails, try Otter Music's shared GET proxy, then the signed website
+     * endpoints even after HTTP 5xx; never silently switch the user's selected provider.
      */
     fun getText(
         client: OkHttpClient,
@@ -111,19 +111,8 @@ internal object GdStudioApiClient {
             }
         }
 
-        // A public 5xx is already an informative upstream failure. Do not fall back to
-        // older signed hosts, but do not cool down the public routes: the next operation must
-        // be allowed to probe the direct endpoint and Otter again.
-        val temporaryServerError = endpointErrors.firstOrNull { isTemporaryServerError(it.error) }
-        if (temporaryServerError != null) {
-            val failure = IOException(
-                formatPublicGatewayServerError(endpointErrors, params),
-                temporaryServerError.error,
-            )
-            endpointErrors.filterNot { it === temporaryServerError }
-                .forEach { failure.addSuppressed(it.error) }
-            throw failure
-        }
+        // If both public routes fail, continue through GD Studio's legacy signed endpoints.
+        // They are an alternate route to the same selected provider, not a provider switch.
 
         val errors = mutableListOf<IOException>()
         for (host in API_HOSTS) {
@@ -446,7 +435,7 @@ internal object GdStudioApiClient {
         val bothPublicRoutesUnavailable = failures.size >= 2 &&
             failures.all { isTemporaryServerError(it.error) }
         val recoveryHint = if (operation == "search" && bothPublicRoutesUnavailable) {
-            "；GD Studio 搜索服务暂不可用，请稍后重试或在设置中手动切换 API；歌单同步仍走网易云接口"
+            "；接下来将尝试同一 GD Studio 的旧签名接口；歌单同步仍走网易云接口"
         } else {
             ""
         }
