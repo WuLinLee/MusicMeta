@@ -40,53 +40,48 @@ internal fun LazyListScope.playlistHeaderContent(
     item(key = "playlist-card", contentType = "playlist-header") {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(17.dp),
             colors = CardDefaults.cardColors(containerColor = SurfaceColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(15.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 AsyncImage(
                     model = coverUrl.takeIf { it.isNotBlank() },
                     contentDescription = "歌单封面",
                     modifier = Modifier
-                        .size(92.dp)
-                        .clip(RoundedCornerShape(17.dp))
+                        .size(68.dp)
+                        .clip(RoundedCornerShape(13.dp))
                         .background(SoftAccent),
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
                         "网易云歌单",
                         color = Accent,
-                        fontSize = 11.sp,
-                        letterSpacing = 1.sp,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.7.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         name,
                         color = Ink,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 17.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        creator.ifBlank { "未知创建者" },
-                        color = SubInk,
-                        fontSize = 12.sp,
+                        fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "已载入 $loadedTrackCount / $totalTrackCount 首",
+                        "${creator.ifBlank { "未知创建者" }}  ·  已载入 $loadedTrackCount / $totalTrackCount 首",
                         color = SubInk,
-                        fontSize = 12.sp,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
