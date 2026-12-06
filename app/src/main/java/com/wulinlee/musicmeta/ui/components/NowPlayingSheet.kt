@@ -1,8 +1,9 @@
 package com.wulinlee.musicmeta
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,29 +14,31 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import coil.compose.AsyncImage
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
+import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.PageBackground
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SoftAccent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SubInk
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SurfaceColor
@@ -68,107 +72,94 @@ internal fun MiniPlayer(
     val positionMs = positionMsProvider()
     Card(
         onClick = onOpenNowPlaying,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 8.dp, end = 5.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 9.dp, top = 7.dp, end = 5.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            AsyncImage(
+                model = coverUrl.takeIf { it.isNotBlank() },
+                contentDescription = "正在播放封面",
+                placeholder = painterResource(R.drawable.musicmeta_cover),
+                error = painterResource(R.drawable.musicmeta_cover),
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                AsyncImage(
-                    model = coverUrl.takeIf { it.isNotBlank() },
-                    contentDescription = "正在播放封面",
-                    placeholder = painterResource(R.drawable.musicmeta_cover),
-                    error = painterResource(R.drawable.musicmeta_cover),
-                    modifier = Modifier.size(43.dp).clip(RoundedCornerShape(9.dp)),
+                Text(
+                    song.title,
+                    color = Ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        song.title,
-                        color = Ink,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(song.artist, color = SubInk, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        formatNowPlayingTime(positionMs) + " / " + formatNowPlayingTime(durationMs),
-                        color = SubInk,
-                        fontSize = 10.sp,
-                    )
-                }
-                Box(
-                    modifier = Modifier.size(32.dp).clickable(enabled = !isLoading, onClick = onPrevious)
-                        .semantics { contentDescription = "上一首" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(R.drawable.lucide_skip_back), contentDescription = null, tint = Accent, modifier = Modifier.size(17.dp))
-                }
-                Box(
-                    modifier = Modifier.size(32.dp).clickable(enabled = !isLoading, onClick = onTogglePlayPause)
-                        .semantics { contentDescription = if (isPlaying) "暂停播放" else "继续播放" },
-                    contentAlignment = Alignment.Center,
-                ) { PlayGlyph(isPlaying = isPlaying, isLoading = isLoading) }
-                Box(
-                    modifier = Modifier.size(32.dp).clickable(enabled = !isLoading, onClick = onNext)
-                        .semantics { contentDescription = "下一首" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(R.drawable.lucide_skip_forward), contentDescription = null, tint = Accent, modifier = Modifier.size(17.dp))
-                }
-                Box(
-                    modifier = Modifier.size(32.dp).clickable(enabled = !isLoading, onClick = onCyclePlaybackMode)
-                        .semantics {
-                            contentDescription = when (playbackMode) {
-                                1 -> "乱序播放"
-                                2 -> "单曲循环"
-                                else -> "顺序播放"
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(
-                            when (playbackMode) {
-                                1 -> R.drawable.ic_playback_shuffle
-                                2 -> R.drawable.ic_playback_repeat_one
-                                else -> R.drawable.ic_playback_sequential
-                            },
-                        ),
-                        contentDescription = null,
-                        tint = Accent,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
+                Text(
+                    song.artist,
+                    color = SubInk,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    formatNowPlayingTime(positionMs) + " / " + formatNowPlayingTime(durationMs),
+                    color = SubInk,
+                    fontSize = 9.sp,
+                )
             }
-            Canvas(Modifier.fillMaxWidth().height(3.dp)) {
-                val fraction = if (durationMs > 0) {
-                    (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                } else 0f
-                drawLine(
-                    color = SoftAccent,
-                    start = androidx.compose.ui.geometry.Offset(0f, size.height / 2f),
-                    end = androidx.compose.ui.geometry.Offset(size.width, size.height / 2f),
-                    strokeWidth = size.height,
+            MiniPlayerIcon("上一首", !isLoading, onPrevious) {
+                Icon(
+                    painterResource(R.drawable.lucide_skip_back),
+                    contentDescription = null,
+                    tint = Accent,
+                    modifier = Modifier.size(18.dp),
                 )
-                if (fraction > 0f) {
-                    drawLine(
-                        color = Accent,
-                        start = androidx.compose.ui.geometry.Offset(0f, size.height / 2f),
-                        end = androidx.compose.ui.geometry.Offset(size.width * fraction, size.height / 2f),
-                        strokeWidth = size.height,
-                    )
-                }
+            }
+            MiniPlayerIcon(if (isPlaying) "暂停播放" else "继续播放", !isLoading, onTogglePlayPause) {
+                PlayGlyph(isPlaying = isPlaying, isLoading = isLoading)
+            }
+            MiniPlayerIcon("下一首", !isLoading, onNext) {
+                Icon(
+                    painterResource(R.drawable.lucide_skip_forward),
+                    contentDescription = null,
+                    tint = Accent,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            MiniPlayerIcon(playbackModeDescription(playbackMode), !isLoading, onCyclePlaybackMode) {
+                Icon(
+                    painterResource(playbackModeIcon(playbackMode)),
+                    contentDescription = null,
+                    tint = Accent,
+                    modifier = Modifier.size(17.dp),
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun MiniPlayerIcon(
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier.size(30.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
     }
 }
 
@@ -198,22 +189,24 @@ internal fun NowPlayingSheet(
     onStop: () -> Unit,
 ) {
     val positionMs = positionMsProvider()
-    val initialFraction = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-    var sliderFraction by remember(song.platform, song.id) { mutableFloatStateOf(initialFraction) }
-    var isScrubbing by remember(song.platform, song.id) { mutableStateOf(false) }
-    LaunchedEffect(positionMs, durationMs, isScrubbing) {
-        if (!isScrubbing) {
-            sliderFraction = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-        }
-    }
-    ModalBottomSheet(onDismissRequest = onDismissRequest) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        containerColor = PageBackground,
+        contentColor = Ink,
+        scrimColor = Color.Black.copy(alpha = 0.48f),
+        tonalElevation = 0.dp,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = SubInk) },
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AsyncImage(
@@ -221,41 +214,57 @@ internal fun NowPlayingSheet(
                     contentDescription = "当前歌曲封面",
                     placeholder = painterResource(R.drawable.musicmeta_cover),
                     error = painterResource(R.drawable.musicmeta_cover),
-                    modifier = Modifier.size(112.dp).clip(RoundedCornerShape(18.dp)),
+                    modifier = Modifier.size(88.dp).clip(RoundedCornerShape(13.dp)),
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("正在播放", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Text(song.title, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text(song.artist, color = SubInk, fontSize = 13.sp)
-                    Text("音源：$sourceLabel", color = SubInk, fontSize = 11.sp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text("正在播放", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        Text("·", color = SubInk, fontSize = 11.sp)
+                        Text(
+                            sourceLabel,
+                            color = SubInk,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        song.title,
+                        color = Ink,
+                        fontSize = 17.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        song.artist,
+                        color = SubInk,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Slider(
-                    value = sliderFraction,
-                    onValueChange = { fraction ->
-                        if (durationMs > 0) {
-                            isScrubbing = true
-                            sliderFraction = fraction
-                        }
-                    },
-                    onValueChangeFinished = {
-                        if (durationMs > 0) onSeek((sliderFraction * durationMs).toInt())
-                        isScrubbing = false
-                    },
-                    enabled = durationMs > 0 && !isLoading,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(formatNowPlayingTime(positionMs), color = SubInk, fontSize = 11.sp)
-                    Text(formatNowPlayingTime(durationMs), color = SubInk, fontSize = 11.sp)
-                }
+            NowPlayingProgressTrack(
+                positionMs = positionMs,
+                durationMs = durationMs,
+                enabled = !isLoading,
+                onSeek = onSeek,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(0.90f).align(Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(formatNowPlayingTime(positionMs), color = SubInk, fontSize = 10.sp)
+                Text(formatNowPlayingTime(durationMs), color = SubInk, fontSize = 10.sp)
             }
 
             Row(
@@ -263,71 +272,81 @@ internal fun NowPlayingSheet(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onPrevious, enabled = !isLoading) {
-                    Icon(painterResource(R.drawable.lucide_skip_back), contentDescription = "上一首", tint = Accent)
+                PlayerIconButton("上一首", enabled = !isLoading, onClick = onPrevious) {
+                    Icon(
+                        painterResource(R.drawable.lucide_skip_back),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(21.dp),
+                    )
                 }
-                Spacer(Modifier.size(12.dp))
-                Button(onClick = onTogglePlayPause, enabled = !isLoading) {
-                    PlayGlyph(isPlaying = isPlaying, isLoading = isLoading)
-                    Spacer(Modifier.size(7.dp))
-                    Text(if (isPlaying) "暂停" else "播放")
+                Spacer(Modifier.size(14.dp))
+                PlayerIconButton(
+                    if (isPlaying) "暂停播放" else "继续播放",
+                    enabled = !isLoading,
+                    onClick = onTogglePlayPause,
+                ) {
+                    Icon(
+                        painterResource(if (isPlaying) R.drawable.lucide_pause else R.drawable.lucide_play),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(25.dp),
+                    )
                 }
-                Spacer(Modifier.size(12.dp))
-                IconButton(onClick = onNext, enabled = !isLoading) {
-                    Icon(painterResource(R.drawable.lucide_skip_forward), contentDescription = "下一首", tint = Accent)
+                Spacer(Modifier.size(14.dp))
+                PlayerIconButton("下一首", enabled = !isLoading, onClick = onNext) {
+                    Icon(
+                        painterResource(R.drawable.lucide_skip_forward),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(21.dp),
+                    )
                 }
             }
 
+            // All secondary actions stay on one compact icon-only row.
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(onClick = onCyclePlaybackMode) {
+                PlayerIconButton(playbackModeDescription(playbackMode), onClick = onCyclePlaybackMode) {
                     Icon(
-                        painter = painterResource(
-                            when (playbackMode) {
-                                1 -> R.drawable.ic_playback_shuffle
-                                2 -> R.drawable.ic_playback_repeat_one
-                                else -> R.drawable.ic_playback_sequential
-                            },
-                        ),
+                        painterResource(playbackModeIcon(playbackMode)),
                         contentDescription = null,
                         tint = Accent,
-                        modifier = Modifier.size(17.dp),
-                    )
-                    Spacer(Modifier.size(7.dp))
-                    Text(
-                        when (playbackMode) {
-                            1 -> "乱序播放"
-                            2 -> "单曲循环"
-                            else -> "顺序播放"
-                        },
+                        modifier = Modifier.size(19.dp),
                     )
                 }
                 if (translatedLyrics.isNotBlank()) {
-                    OutlinedButton(onClick = onToggleTranslation) {
-                        Text(if (showTranslation) "显示原文" else "显示译文")
+                    PlayerIconButton(
+                        if (showTranslation) "显示原文" else "显示译文",
+                        onClick = onToggleTranslation,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.lucide_languages),
+                            contentDescription = null,
+                            tint = Accent,
+                            modifier = Modifier.size(19.dp),
+                        )
                     }
                 }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(onClick = onLocateTrack) {
-                    Text("定位到歌单 / 本地曲库")
+                PlayerIconButton("定位到歌单或本地曲库", onClick = onLocateTrack) {
+                    Icon(
+                        painterResource(R.drawable.lucide_list_music),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(19.dp),
+                    )
                 }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("歌词", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("歌词", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
                 Text(
                     when {
                         isLyricsLoading -> "正在获取"
@@ -336,11 +355,24 @@ internal fun NowPlayingSheet(
                         else -> "暂无"
                     },
                     color = SubInk,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                 )
+                PlayerIconButton("停止播放", onClick = onStop, size = 38.dp) {
+                    Icon(
+                        painterResource(R.drawable.lucide_square),
+                        contentDescription = null,
+                        tint = SubInk,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
             }
             if (isLyricsLoading && originalLyrics.isBlank() && translatedLyrics.isBlank()) {
-                Text("正在查找歌词…", modifier = Modifier.fillMaxWidth().padding(vertical = 30.dp), color = SubInk)
+                Text(
+                    "正在查找歌词…",
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                    color = SubInk,
+                    fontSize = 12.sp,
+                )
             } else {
                 LyricsTimeline(
                     originalLyrics = originalLyrics,
@@ -350,14 +382,125 @@ internal fun NowPlayingSheet(
                     onSeek = onSeek,
                 )
             }
-            OutlinedButton(
-                onClick = onStop,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
-            ) {
-                Text("停止播放")
+            Spacer(Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun PlayerIconButton(
+    description: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    size: androidx.compose.ui.unit.Dp = 44.dp,
+    content: @Composable () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(size).semantics { contentDescription = description },
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun NowPlayingProgressTrack(
+    positionMs: Int,
+    durationMs: Int,
+    enabled: Boolean,
+    onSeek: (Int) -> Unit,
+) {
+    var previewPositionMs by remember(durationMs) {
+        mutableIntStateOf(positionMs.coerceIn(0, durationMs.coerceAtLeast(0)))
+    }
+    var isScrubbing by remember(durationMs) { mutableStateOf(false) }
+    LaunchedEffect(positionMs, durationMs, isScrubbing) {
+        if (!isScrubbing) {
+            previewPositionMs = positionMs.coerceIn(0, durationMs.coerceAtLeast(0))
+        }
+    }
+    val visiblePosition = if (isScrubbing) previewPositionMs else positionMs
+    val fraction = if (durationMs > 0) {
+        (visiblePosition.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    Box(
+        modifier = Modifier.fillMaxWidth().height(22.dp)
+            .semantics { contentDescription = "播放进度，可点击或拖动定位" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(0.90f).height(22.dp)
+                .pointerInput(durationMs, enabled, onSeek) {
+                    if (enabled && durationMs > 0) {
+                        detectTapGestures { offset ->
+                            val target = (
+                                (offset.x / size.width.toFloat().coerceAtLeast(1f))
+                                    .coerceIn(0f, 1f) * durationMs
+                            ).toInt()
+                            previewPositionMs = target
+                            onSeek(target)
+                        }
+                    }
+                }
+                .pointerInput(durationMs, enabled, onSeek) {
+                    if (enabled && durationMs > 0) {
+                        fun positionAt(x: Float): Int =
+                            ((x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f) * durationMs).toInt()
+
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                isScrubbing = true
+                                previewPositionMs = positionAt(offset.x)
+                            },
+                            onDragEnd = {
+                                onSeek(previewPositionMs)
+                                isScrubbing = false
+                            },
+                            onDragCancel = { isScrubbing = false },
+                        ) { change, _ ->
+                            change.consume()
+                            isScrubbing = true
+                            previewPositionMs = positionAt(change.position.x)
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxWidth().height(3.dp)) {
+                val centerY = size.height / 2f
+                drawLine(
+                    color = SoftAccent,
+                    start = Offset(0f, centerY),
+                    end = Offset(size.width, centerY),
+                    strokeWidth = size.height,
+                    cap = StrokeCap.Round,
+                )
+                if (fraction > 0f) {
+                    drawLine(
+                        color = Accent,
+                        start = Offset(0f, centerY),
+                        end = Offset(size.width * fraction, centerY),
+                        strokeWidth = size.height,
+                        cap = StrokeCap.Round,
+                    )
+                }
             }
         }
     }
+}
+
+private fun playbackModeDescription(playbackMode: Int): String = when (playbackMode) {
+    1 -> "乱序播放"
+    2 -> "单曲循环"
+    else -> "顺序播放"
+}
+
+private fun playbackModeIcon(playbackMode: Int): Int = when (playbackMode) {
+    1 -> R.drawable.ic_playback_shuffle
+    2 -> R.drawable.ic_playback_repeat_one
+    else -> R.drawable.ic_playback_sequential
 }
 
 private fun formatNowPlayingTime(milliseconds: Int): String {

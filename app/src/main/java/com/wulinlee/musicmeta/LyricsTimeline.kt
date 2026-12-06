@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -185,7 +186,7 @@ internal fun LyricsTimeline(
         LazyColumn(
             state = listState,
             modifier = modifier.fillMaxWidth().heightIn(max = 330.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             itemsIndexed(rows, key = { index, row -> "$index-${row.timeMs}-${row.text}" }) { index, row ->
                 val selected = index == activeIndex
@@ -196,24 +197,27 @@ internal fun LyricsTimeline(
                     color = if (selected) SoftAccent else androidx.compose.ui.graphics.Color.Transparent,
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (row.timeMs >= 0) {
                             Text(
                                 formatLyricsTimelineTime(row.timeMs),
+                                modifier = Modifier.width(42.dp),
                                 color = if (selected) Accent else SubInk,
                                 fontSize = 10.sp,
+                                textAlign = TextAlign.End,
                             )
                         }
                         Text(
                             row.text,
                             color = if (selected) Accent else Ink,
-                            fontSize = if (selected) 15.sp else 13.sp,
+                            fontSize = if (selected) 14.sp else 13.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Start,
                         )
                     }
                 }
