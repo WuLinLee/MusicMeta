@@ -3026,8 +3026,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 if (filterText.isBlank()) {
                     val offset = (targetPage - 1) * pageSize
                     val needed = minOf(pageSize, maxOf(0, current.totalTrackCount - offset))
-                    val key = pageCacheKey(inputMode, current.id.toString(), pageSize, targetPage)
-                    val alreadyLoaded = offset + needed <= current.tracks.size || pageCache.containsKey(key)
+                    // A cache key alone does not prove that a full, contiguous batch exists.
+                    val alreadyLoaded = offset + needed <= knownTracks.size
                     if (!alreadyLoaded && needed > 0) {
                         val targetMode = inputMode
                         val batchOffset = offset
