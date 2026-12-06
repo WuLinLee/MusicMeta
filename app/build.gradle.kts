@@ -66,6 +66,8 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.8")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Execute GD Studio's currently published checksum script instead of guessing its hash.
+    implementation("org.mozilla:rhino:1.9.2")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("net.jthink:jaudiotagger:3.0.1")
     testImplementation("junit:junit:4.13.2")
