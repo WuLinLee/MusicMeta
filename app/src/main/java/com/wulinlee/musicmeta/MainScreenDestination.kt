@@ -14,7 +14,6 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Build
-import android.widget.Toast
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -396,10 +395,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 clipboard.setPrimaryClip(ClipData.newPlainText("MusicMeta error summary", report))
             }.onSuccess {
                 status = "已复制 ${errorReports.size} 类错误（共 ${totalOccurrences} 次）及 ${recentOperations.size} 条操作轨迹。"
-                Toast.makeText(context, "已复制错误摘要", Toast.LENGTH_SHORT).show()
             }.onFailure { error ->
                 status = "复制失败：" + (error.message ?: "请重试")
-                Toast.makeText(context, "复制失败", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -413,10 +410,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 clipboard.setPrimaryClip(ClipData.newPlainText("歌曲和艺人", textToCopy))
             }.onSuccess {
                 status = "已复制：" + textToCopy
-                Toast.makeText(context, "已复制歌曲和艺人", Toast.LENGTH_SHORT).show()
             }.onFailure { error ->
                 status = "复制失败：" + (error.message ?: "请重试")
-                Toast.makeText(context, "复制失败", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -712,14 +707,14 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         if (Settings.canDrawOverlays(context)) {
             floatingOverlayEnabled = true
             folderPreferences.edit().putBoolean("floating_overlay_enabled", true).apply()
-            Toast.makeText(context, "悬浮窗权限已开启；试听时会显示在其他应用上方。", Toast.LENGTH_LONG).show()
+            status = "悬浮窗权限已开启；试听时会显示在其他应用上方。"
         } else {
             if (floatingOverlayEnabled) {
                 floatingOverlayEnabled = false
                 folderPreferences.edit().putBoolean("floating_overlay_enabled", false).apply()
                 FloatingMiniPlayerService.stop(context)
             }
-            Toast.makeText(context, "未授予悬浮窗权限，播放器仍可在应用内使用。", Toast.LENGTH_LONG).show()
+            status = "未授予悬浮窗权限，播放器仍可在应用内使用。"
         }
     }
 
@@ -930,27 +925,30 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
 
                 is DownloadEvent.MetadataWarning -> captureError("获取封面或歌词", event.error)
                 is DownloadEvent.TaskQueued -> {
-                    status = if (event.isBatch) "已将《" + event.title + "》加入后台批量下载队列。" else "已将《" + event.title + "》加入后台下载队列；离开页面后仍会继续。"
-                    if (!event.isBatch) manualSourceSearchActive = false
+                    if (!event.isBatch) {
+                        status = "已将《" + event.title + "》加入后台下载队列；离开页面后仍会继续。"
+                        manualSourceSearchActive = false
+                    }
                 }
                 is DownloadEvent.TaskFinished -> {
                     when (event.stage) {
                         DownloadTaskStage.COMPLETED -> {
-                            status = "后台下载完成：" + event.title
-                            val location = event.savedLocation ?: "音乐目录"
-                            val prefix = if (event.isBatch) "批量下载完成" else "下载完成"
-                            snackbarHostState.showSnackbar(
-                                "$prefix：《${event.title}》已保存至$location。",
-                                duration = SnackbarDuration.Short,
-                            )
                             if (!event.isBatch) {
+                                val location = event.savedLocation ?: "音乐目录"
+                                status = "下载完成：《${event.title}》已保存至$location。"
                                 musicSearchViewModel.clearResults()
                                 selectedTrack = null
                             }
                         }
-                        DownloadTaskStage.CANCELLED -> status = "后台下载已取消：" + event.title
-                        else -> status = "后台下载失败：" + event.title + "（" +
-                            (event.errorCategory ?: DownloadTaskErrorCategory.UNKNOWN) + "）"
+                        DownloadTaskStage.CANCELLED -> {
+                            if (!event.isBatch) status = "后台下载已取消：" + event.title
+                        }
+                        else -> {
+                            if (!event.isBatch) {
+                                status = "后台下载失败：" + event.title + "（" +
+                                    (event.errorCategory ?: DownloadTaskErrorCategory.UNKNOWN) + "）"
+                            }
+                        }
                     }
                 }
                 is DownloadEvent.SourceResolved -> {
@@ -1685,13 +1683,13 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         floatingOverlayEnabled = false
                         folderPreferences.edit().putBoolean("floating_overlay_enabled", false).apply()
                         FloatingMiniPlayerService.stop(context)
-                        Toast.makeText(context, "已关闭悬浮窗，试听继续播放。", Toast.LENGTH_SHORT).show()
+                        status = "已关闭悬浮窗，试听继续播放。"
                     } else if (Settings.canDrawOverlays(context)) {
                         floatingOverlayEnabled = true
                         folderPreferences.edit().putBoolean("floating_overlay_enabled", true).apply()
-                        Toast.makeText(context, "已开启悬浮窗。", Toast.LENGTH_SHORT).show()
+                        status = "已开启悬浮窗。"
                     } else {
-                        Toast.makeText(context, "需要先授予显示在其他应用上层的权限。", Toast.LENGTH_SHORT).show()
+                        status = "需要先授予显示在其他应用上层的权限。"
                         overlayPermissionLauncher.launch(
                             Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
                         )
@@ -3801,7 +3799,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         MusicMetaPersistence.clearTemporaryCache(context)
                     }
                     status = "临时缓存已清理，释放约 " + (clearedBytes / 1024) + " KB。"
-                    Toast.makeText(context, "临时缓存已清理", Toast.LENGTH_SHORT).show()
                 }
             },
         )
