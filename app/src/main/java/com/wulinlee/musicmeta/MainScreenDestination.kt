@@ -3059,7 +3059,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     } else {
                         status = "已载入更多歌曲。"
                     }
-                }
                 } else {
                     status = "正在显示整份歌单的筛选结果。"
                 }
