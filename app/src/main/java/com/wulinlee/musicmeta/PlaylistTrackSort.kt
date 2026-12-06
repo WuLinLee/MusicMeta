@@ -38,8 +38,7 @@ internal fun sortPlaylistTracks(
                 .thenBy { it.index },
         ).map { it.value }
         PlaylistTrackSortMode.NEWEST_FIRST,
-        PlaylistTrackSortMode.OLDEST_FIRST,
-        -> indexed.sortedWith(Comparator { left, right ->
+        PlaylistTrackSortMode.OLDEST_FIRST -> indexed.sortedWith(Comparator { left, right ->
             val leftTime = left.value.playlistAddedAtMs
             val rightTime = right.value.playlistAddedAtMs
             val leftKnown = leftTime > 0L
