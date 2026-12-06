@@ -3372,8 +3372,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             LazyColumn(
                 state = playlistTabListState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 12.dp, top = 6.dp, end = 12.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 playlistInputSections(
                     inputMode = playlistTabInputMode,
@@ -3551,8 +3551,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 LazyColumn(
                     state = localListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(start = 12.dp, top = 6.dp, end = 12.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                                     localMusicContent(
                                         visibleTracks = filteredLocalMusicTracks,
