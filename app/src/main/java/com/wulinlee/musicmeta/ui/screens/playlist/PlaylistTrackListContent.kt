@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,11 +21,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wulinlee.musicmeta.MusicTrack
 import com.wulinlee.musicmeta.PublicPlaylist
+import com.wulinlee.musicmeta.R
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SoftAccent
@@ -44,6 +50,8 @@ internal fun LazyListScope.playlistTrackListContent(
     filteredCount: Int,
     visibleTracks: List<MusicTrack>,
     loadedTrackCount: Int = visibleTracks.size,
+    sortDescription: String,
+    onSortClick: () -> Unit,
     isLoadingPage: Boolean,
     loadMoreFailed: Boolean = false,
     onRetryLoadMore: () -> Unit = {},
@@ -102,14 +110,29 @@ internal fun LazyListScope.playlistTrackListContent(
                     color = SubInk,
                 )
             }
-            Surface(color = SoftAccent, shape = CircleShape) {
-                Text(
-                    playlist.totalTrackCount.toString(),
-                    color = Accent,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Surface(color = SoftAccent, shape = CircleShape) {
+                    Text(
+                        playlist.totalTrackCount.toString(),
+                        color = Accent,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                IconButton(
+                    onClick = onSortClick,
+                    modifier = Modifier.size(30.dp).semantics {
+                        contentDescription = "歌单歌曲排序：$sortDescription，点击切换"
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.lucide_arrow_up_down),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
