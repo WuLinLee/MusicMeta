@@ -72,7 +72,6 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
         "播放模式：",
         "本地音乐排序：",
         "歌单歌曲排序：",
-        "已将",
         "筛选完成",
         "补全完成",
         "已排入",
