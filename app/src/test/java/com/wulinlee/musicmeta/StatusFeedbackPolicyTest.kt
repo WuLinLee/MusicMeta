@@ -30,6 +30,18 @@ class StatusFeedbackPolicyTest {
     }
 
     @Test
+    fun sourceUnavailableAndSessionReadyStatesAreVisible() {
+        assertEquals(
+            IMPORTANT_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("GD Studio 暂无可用候选音源"),
+        )
+        assertEquals(
+            BRIEF_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("下载站会话 Cookie 已就绪，请重新搜索"),
+        )
+    }
+
+    @Test
     fun progressAndUnclassifiedChatterStaySilent() {
         assertNull(statusFeedbackDurationMillis("正在加载更多歌曲……"))
         assertNull(statusFeedbackDurationMillis("已确认歌曲，正在解析试听地址……"))
