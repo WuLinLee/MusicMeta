@@ -55,7 +55,7 @@ class GdStudioApiTest {
             assertTrue(diagnostic.contains("直连= HTTP 503"))
             assertTrue(diagnostic.contains("Otter代理= HTTP 503"))
             assertTrue(diagnostic.contains("操作=$operation"))
-            assertTrue(diagnostic.contains("音源=netease"))
+            assertTrue(diagnostic.contains("平台=netease"))
             assertFalse(diagnostic.contains("private search keyword"))
             assertFalse(diagnostic.contains("private-track-id"))
             assertFalse(diagnostic.contains("冷却"))
@@ -315,7 +315,7 @@ class GdStudioApiTest {
         assertTrue(message.contains("直连= HTTP 503"))
         assertTrue(message.contains("Otter代理= HTTP 502"))
         assertTrue(message.contains("操作=search"))
-        assertTrue(message.contains("音源=netease"))
+        assertTrue(message.contains("平台=netease"))
         assertTrue(message.contains("Otter代理= HTTP 502"))
         assertFalse(message.contains("private search keyword"))
 
@@ -543,7 +543,7 @@ class GdStudioApiTest {
         assertTrue(outer.cause === inner)
         assertTrue(summary.contains("HTTP 503"))
         assertTrue(summary.contains("操作=search"))
-        assertTrue(summary.contains("音源=netease"))
+        assertTrue(summary.contains("平台=netease"))
         assertFalse(summary.contains("请求主机="))
         assertFalse(summary.contains("private search keyword"))
     }
