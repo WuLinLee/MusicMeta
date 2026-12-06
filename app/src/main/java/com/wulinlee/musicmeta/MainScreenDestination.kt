@@ -2540,14 +2540,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             playlistTabKnownTracks.take(current.totalTrackCount)
         }
     }
-    val currentSelectionPageOffset = (currentPage - 1).coerceAtLeast(0) * pageSize
-    val visiblePlaylistSelectionTracks = remember(filteredKnownTracks, currentSelectionPageOffset, pageSize) {
-        filteredKnownTracks.drop(currentSelectionPageOffset).take(pageSize)
-    }
+    // Selection now covers the rows actually present in the continuous lists.
+    val visiblePlaylistSelectionTracks = filteredKnownTracks
     val visibleSourceSelectionSongs = flacResults
-    val visibleLocalSelectionTracks = remember(filteredLocalMusicTracks, currentSelectionPageOffset, pageSize) {
-        filteredLocalMusicTracks.drop(currentSelectionPageOffset).take(pageSize)
-    }
+    val visibleLocalSelectionTracks = filteredLocalMusicTracks
     val selectedPlaylistBatchTracks = remember(knownTracks, selectedPlaylistTrackIds) {
         knownTracks.filter { it.id in selectedPlaylistTrackIds }
     }
@@ -3018,7 +3014,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
 
-    val requestPage: (Int) -> Unit = { requestedPage ->
+    val requestPage: (Int, Boolean) -> Unit = { requestedPage, appendOnly ->
         focusManager.clearFocus()
         autoLoadFailedPage = null
         if (inputMode == "local") {
@@ -3027,9 +3023,11 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 val pageChanged = targetPage != currentPage
                 setCurrentPage(targetPage)
                 jumpPageInput = targetPage.toString()
-                selectedTrack = null
-                musicSearchViewModel.clearResults()
-                if (pageChanged) scope.launch { localListState.scrollToItem(0) }
+                if (!appendOnly) {
+                    selectedTrack = null
+                    musicSearchViewModel.clearResults()
+                    if (pageChanged) scope.launch { localListState.scrollToItem(0) }
+                }
                 status = "已切换到本地第 $targetPage 页。"
             }
         } else {
@@ -3040,9 +3038,11 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 val pageChanged = targetPage != currentPage
                 setCurrentPage(targetPage)
                 jumpPageInput = targetPage.toString()
-                if (pageChanged) scope.launch { listState.scrollToItem(6) }
-                selectedTrack = null
-                musicSearchViewModel.clearResults()
+                if (!appendOnly) {
+                    if (pageChanged) scope.launch { listState.scrollToItem(6) }
+                    selectedTrack = null
+                    musicSearchViewModel.clearResults()
+                }
     
                 if (filterText.isBlank()) {
                     val offset = (targetPage - 1) * pageSize
@@ -3117,7 +3117,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             val nextPage = (playlistTabVisibleTracks.size / pageSize) + 1
             if (nextPage > autoLoadRequestedPage) {
                 autoLoadRequestedPage = nextPage
-                requestPage(nextPage)
+                requestPage(nextPage, true)
             }
         }
     }
@@ -3176,7 +3176,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             selectedTrack = null
             musicSearchViewModel.clearResults()
             withFrameNanos { }
-            val itemIndex = 3 + targetIndex
+            val itemIndex = 1 + targetIndex
             runCatching { localListState.animateScrollToItem(itemIndex) }
             status = "已定位到本地歌曲：" + request.title
             activity.clearOverlayOpenRequest(request.requestId)
@@ -3237,7 +3237,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         val targetPageKey = pageCacheKey(targetMode, activePlaylist.id.toString(), pageSize, targetPage)
         val targetPageLoaded = targetOffset + targetCount <= activePlaylist.tracks.size || pageCache.containsKey(targetPageKey)
         if (!targetPageLoaded) {
-            requestPage(targetPage)
+            requestPage(targetPage, true)
             return@LaunchedEffect
         }
         setCurrentPage(targetPage)
@@ -3245,7 +3245,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         selectedTrack = null
         musicSearchViewModel.clearResults()
         withFrameNanos { }
-        runCatching { listState.animateScrollToItem(5 + (targetIndex % pageSize)) }
+        runCatching { listState.animateScrollToItem(5 + targetIndex) }
         status = "已定位到歌单歌曲：" + request.title
         activity.clearOverlayOpenRequest(request.requestId)
     }
@@ -3253,7 +3253,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     LaunchedEffect(pageSize, inputMode, playlist?.id) {
         val current = playlist
         if (current != null && filterText.isBlank() && !busy) {
-            requestPage(currentPage)
+            requestPage(currentPage, true)
         }
     }
 
@@ -3475,7 +3475,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         onRetryLoadMore = {
                             autoLoadFailedPage?.let { failedPage ->
                                 autoLoadRequestedPage = failedPage - 1
-                                requestPage(failedPage)
+                                requestPage(failedPage, true)
                             }
                         },
                         busy = busy,
