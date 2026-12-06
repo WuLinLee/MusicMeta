@@ -216,7 +216,7 @@ class GdStudioApiTest {
         assertTrue(message.contains("直连= HTTP 503"))
         assertTrue(message.contains("Otter代理= HTTP 502"))
         assertTrue(message.contains("操作=search"))
-        assertTrue(message.contains("音源=kuwo"))
+        assertTrue(message.contains("平台=kuwo"))
         assertFalse(message.contains("private search keyword"))
     }
 
