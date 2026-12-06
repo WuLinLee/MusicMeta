@@ -2994,77 +2994,58 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     val requestPage: (Int, Boolean) -> Unit = { requestedPage, appendOnly ->
         focusManager.clearFocus()
         autoLoadFailedPage = null
-        if (inputMode == "local") {
-            if (!busy) {
-                val targetPage = requestedPage.coerceIn(1, pageCount)
-                val pageChanged = targetPage != currentPage
-                setCurrentPage(targetPage)
-                jumpPageInput = targetPage.toString()
-                if (!appendOnly) {
-                    selectedTrack = null
-                    musicSearchViewModel.clearResults()
-                    if (pageChanged) scope.launch { localListState.scrollToItem(0) }
-                }
-                status = "已切换到本地第 $targetPage 页。"
+        val current = playlist
+        if (current != null && !busy) {
+            val targetPage = requestedPage.coerceIn(1, pageCount)
+            val pageChanged = targetPage != currentPage
+            setCurrentPage(targetPage)
+            jumpPageInput = targetPage.toString()
+            if (!appendOnly) {
+                if (pageChanged) scope.launch { listState.scrollToItem(6) }
+                selectedTrack = null
+                musicSearchViewModel.clearResults()
             }
-        } else {
-            val current = playlist
-            if (current != null && !busy) {
-                val maxPage = pageCount
-                val requestedTargetPage = requestedPage.coerceIn(1, maxPage)
-                val nextContiguousPage = (knownTracks.size / pageSize) + 1
-                val targetPage = if (appendOnly) minOf(requestedTargetPage, nextContiguousPage) else requestedTargetPage
-                val pageChanged = targetPage != currentPage
-                setCurrentPage(targetPage)
-                jumpPageInput = targetPage.toString()
-                if (!appendOnly) {
-                    if (pageChanged) scope.launch { listState.scrollToItem(6) }
-                    selectedTrack = null
-                    musicSearchViewModel.clearResults()
-                }
 
-                if (filterText.isBlank()) {
-                    val offset = (targetPage - 1) * pageSize
-                    val needed = minOf(pageSize, maxOf(0, current.totalTrackCount - offset))
-                    // A cache key alone does not prove that a full, contiguous batch exists.
-                    val alreadyLoaded = offset + needed <= knownTracks.size
-                    if (!alreadyLoaded && needed > 0) {
-                        val targetMode = inputMode
-                        val batchOffset = offset
-                        status = "正在加载更多歌曲……"
-                        scope.launch {
-                            try {
-                                playlistViewModel.loadBatch(
-                                    mode = targetMode,
-                                    playlistId = current.id,
-                                    offset = batchOffset,
-                                    limit = 100,
-                                ).await()
-                                val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
-                                if (inputMode == targetMode && activePlaylist?.id == current.id) {
-                                    status = "已载入更多歌曲。"
-                                }
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (error: Exception) {
-                                val detail = error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
-                                val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
-                                if (inputMode == targetMode && activePlaylist?.id == current.id) {
-                                    autoLoadFailedPage = targetPage
-                                    status = "加载更多歌曲失败：" + detail + "。可在列表底部重试。"
-                                    captureError("加载歌单曲目", error)
-                                }
+            if (filterText.isBlank()) {
+                val offset = (targetPage - 1) * pageSize
+                val needed = minOf(pageSize, maxOf(0, current.totalTrackCount - offset))
+                // A cache key alone does not prove that a full, contiguous batch exists.
+                val alreadyLoaded = offset + needed <= knownTracks.size
+                if (!alreadyLoaded && needed > 0) {
+                    val targetMode = inputMode
+                    val batchOffset = offset
+                    status = "正在加载更多歌曲……"
+                    scope.launch {
+                        try {
+                            playlistViewModel.loadBatch(
+                                mode = targetMode,
+                                playlistId = current.id,
+                                offset = batchOffset,
+                                limit = 100,
+                            ).await()
+                            val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
+                            if (inputMode == targetMode && activePlaylist?.id == current.id) {
+                                status = "已载入更多歌曲。"
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            val detail = error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
+                            val activePlaylist = if (targetMode == "liked") likedPlaylist else publicPlaylist
+                            if (inputMode == targetMode && activePlaylist?.id == current.id) {
+                                autoLoadFailedPage = targetPage
+                                status = "加载更多歌曲失败：" + detail + "。可在列表底部重试。"
+                                captureError("加载歌单曲目", error)
                             }
                         }
-                    } else {
-                        status = "已载入更多歌曲。"
                     }
                 } else {
-                    status = "正在显示整份歌单的筛选结果。"
+                    status = "已载入更多歌曲。"
                 }
             }
         }
     }
+
     LaunchedEffect(playlistTabInputMode, playlistTabPlaylist?.id, playlistTabKnownTracks.size) {
         autoLoadRequestedPage = (playlistTabKnownTracks.size / pageSize).coerceAtLeast(1)
     }
