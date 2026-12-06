@@ -1,0 +1,41 @@
+package com.wulinlee.musicmeta
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class StatusFeedbackPolicyTest {
+    @Test
+    fun actionableFailuresStayVisibleForOneSecond() {
+        assertEquals(
+            IMPORTANT_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("下载失败：网络暂时不可用"),
+        )
+        assertEquals(
+            IMPORTANT_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("未授予读取音频权限；请检查系统设置"),
+        )
+        assertEquals(
+            IMPORTANT_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("无法确认唯一匹配项，请手动选择"),
+        )
+    }
+
+    @Test
+    fun conciseActionConfirmationsStayVisibleForHalfASecond() {
+        assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("已复制歌曲和艺人"))
+        assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("播放模式：顺序播放"))
+        assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("本地音乐扫描完成，共 120 首"))
+        assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("已定位到歌单歌曲：测试歌曲"))
+    }
+
+    @Test
+    fun progressAndUnclassifiedChatterStaySilent() {
+        assertNull(statusFeedbackDurationMillis("正在加载更多歌曲……"))
+        assertNull(statusFeedbackDurationMillis("已确认歌曲，正在解析试听地址……"))
+        assertNull(statusFeedbackDurationMillis("当前任务还没完成，请稍候。"))
+        assertNull(statusFeedbackDurationMillis("已经是歌单最后一首。"))
+        assertNull(statusFeedbackDurationMillis(""))
+        assertNull(statusFeedbackDurationMillis("一个没有实际操作结果的状态文本"))
+    }
+}
