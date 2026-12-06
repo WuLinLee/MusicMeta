@@ -34,6 +34,15 @@ class StatusFeedbackPolicyTest {
         assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("已复制歌曲和艺人"))
         assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("播放模式：顺序播放"))
         assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("本地音乐扫描完成，共 120 首"))
+        assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("歌单歌曲排序：加入时间：新到旧"))
+        assertEquals(
+            BRIEF_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("已将《测试歌曲》排入下一首，当前歌曲结束后播放。"),
+        )
+        assertEquals(
+            BRIEF_STATUS_DURATION_MILLIS,
+            statusFeedbackDurationMillis("已将本地歌曲《测试歌曲》排入下一首，当前歌曲结束后播放。"),
+        )
         assertEquals(BRIEF_STATUS_DURATION_MILLIS, statusFeedbackDurationMillis("已定位到歌单歌曲：测试歌曲"))
     }
 
