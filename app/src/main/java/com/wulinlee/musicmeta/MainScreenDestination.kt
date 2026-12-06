@@ -3458,7 +3458,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                 playlistTabKnownTracks.isNotEmpty() &&
                                 playlistTabKnownTracks.none { it.playlistAddedAtMs > 0L }
                             ) {
-                                "当前歌单缓存没有加入时间，请重新同步歌单后使用日期排序。"
+                                "无法按加入时间排序：当前歌单缓存缺少加入时间，请重新同步歌单。"
                             } else {
                                 "歌单歌曲排序：" + nextMode.description
                             }
