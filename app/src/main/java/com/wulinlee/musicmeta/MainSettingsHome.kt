@@ -235,7 +235,6 @@ private fun BuiltInProviderCapabilities() {
             modifier = Modifier.fillMaxWidth().padding(11.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Text("内置音源能力", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
             Text(
                 "以下是应用内置适配器声明的能力，不代表每首歌曲或上游服务此刻都能提供对应内容。",
                 fontSize = 12.sp,
