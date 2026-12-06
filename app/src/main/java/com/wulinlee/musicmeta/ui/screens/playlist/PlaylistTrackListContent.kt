@@ -101,7 +101,10 @@ internal fun LazyListScope.playlistTrackListContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text("歌曲列表", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 Text(
                     if (isFilteringTracks) "正在搜索整份歌单 · 当前匹配 ${filteredCount} 首"
