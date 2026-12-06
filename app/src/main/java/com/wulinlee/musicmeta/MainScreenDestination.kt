@@ -3716,10 +3716,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 )
                 status = "正在定位当前播放歌曲：" + activeSong.title
             },
-            onStop = {
-                showNowPlayingSheet = false
-                stopPreview()
-            },
         )
     }
 
