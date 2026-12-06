@@ -1800,19 +1800,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     }
 
     val knownTracks = remember(playlist, pageCache, inputMode) {
-        playlist?.let { current ->
-            val prefix = "$inputMode:${current.id}:"
-            val cachedTracks = pageCache.entries
-                .filter { it.key.startsWith(prefix) }
-                .sortedBy { entry ->
-                    val parts = entry.key.split(":")
-                    val size = parts.getOrNull(2)?.toIntOrNull() ?: 100
-                    val page = parts.getOrNull(3)?.toIntOrNull() ?: 1
-                    (page - 1) * size
-                }
-                .flatMap { it.value }
-            (current.tracks + cachedTracks).distinctBy { it.id }
-        }.orEmpty()
+        continuousPlaylistTracks(inputMode, playlist, pageCache)
     }
     val normalizedPlaylistFilter = remember(filterText) { filterText.trim() }
     val filteredKnownTracks = remember(knownTracks, normalizedPlaylistFilter) {
@@ -1824,18 +1812,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
     val playlistTabKnownTracks = remember(playlistTabPlaylist, pageCache, playlistTabInputMode) {
-        val current = playlistTabPlaylist ?: return@remember emptyList()
-        val prefix = "$playlistTabInputMode:${current.id}:"
-        val cachedTracks = pageCache.entries
-            .filter { it.key.startsWith(prefix) }
-            .sortedBy { entry ->
-                val parts = entry.key.split(":")
-                val size = parts.getOrNull(2)?.toIntOrNull() ?: 100
-                val page = parts.getOrNull(3)?.toIntOrNull() ?: 1
-                (page - 1) * size
-            }
-            .flatMap { it.value }
-        (current.tracks + cachedTracks).distinctBy { it.id }
+        continuousPlaylistTracks(playlistTabInputMode, playlistTabPlaylist, pageCache)
     }
     val normalizedPlaylistTabFilter = remember(playlistTabFilterText) { playlistTabFilterText.trim() }
     val filteredPlaylistTabTracks = remember(playlistTabKnownTracks, normalizedPlaylistTabFilter) {
