@@ -16,6 +16,9 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
     if (value.startsWith("正在") || value.contains("请稍候") || value.contains("正在")) {
         return null
     }
+    if (value.startsWith("已切换到") && (value.contains("歌单") || value.contains("本地"))) {
+        return null
+    }
 
     val importantMarkers = listOf(
         "失败",
@@ -73,7 +76,6 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
         "已取消",
         "已开始",
         "已启动",
-        "已载入",
         "已就绪",
         "完成",
     )
