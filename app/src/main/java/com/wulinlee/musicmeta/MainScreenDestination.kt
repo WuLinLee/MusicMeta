@@ -86,6 +86,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -328,6 +329,15 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         "search" -> searchListState
         else -> publicListState
     }
+    val showBackToTop by remember(currentMainTab, playlistTabListState, localListState) {
+        derivedStateOf {
+            when (currentMainTab) {
+                MusicMetaMainTab.PLAYLIST -> playlistTabListState.firstVisibleItemIndex >= 5
+                MusicMetaMainTab.LOCAL -> localListState.firstVisibleItemIndex >= 4
+                else -> false
+            }
+        }
+    }
     val playlistTabCurrentPage = if (playlistTabInputMode == "liked") likedCurrentPage else publicCurrentPage
     val playlistTabInput = if (playlistTabInputMode == "liked") likedUserIdInput else publicPlaylistInput
     val playlistTabPlaylist = when (playlistTabInputMode) {
@@ -507,6 +517,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     }
     var localMusicSortMode by remember {
         mutableStateOf(LocalMusicSortMode.fromPreference(folderPreferences.getString("local_music_sort_mode", null)))
+    }
+    var playlistTrackSortMode by remember {
+        mutableStateOf(PlaylistTrackSortMode.fromPreference(folderPreferences.getString("playlist_track_sort_mode", null)))
     }
     var isRestoringCaches by remember { mutableStateOf(true) }
     var didCheckLocalArtworkMigration by remember { mutableStateOf(false) }
@@ -2507,13 +2520,15 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         playlistTabFilterText,
         playlistTabKnownTracks,
         filteredPlaylistTabTracks,
+        playlistTrackSortMode,
     ) {
         val current = playlistTabPlaylist ?: return@remember emptyList()
-        if (playlistTabFilterText.isNotBlank()) {
+        val baseTracks = if (playlistTabFilterText.isNotBlank()) {
             filteredPlaylistTabTracks
         } else {
             playlistTabKnownTracks.take(current.totalTrackCount)
         }
+        sortPlaylistTracks(baseTracks, playlistTrackSortMode)
     }
     // Selection now covers the rows actually present in the continuous lists.
     val visiblePlaylistSelectionTracks = filteredKnownTracks
@@ -3433,6 +3448,21 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         filteredCount = filteredPlaylistTabTracks.size,
                         visibleTracks = playlistTabVisibleTracks,
                         loadedTrackCount = playlistTabKnownTracks.size,
+                        sortDescription = playlistTrackSortMode.description,
+                        onSortClick = {
+                            val nextMode = playlistTrackSortMode.next()
+                            playlistTrackSortMode = nextMode
+                            folderPreferences.edit().putString("playlist_track_sort_mode", nextMode.name).apply()
+                            status = if (
+                                nextMode != PlaylistTrackSortMode.TITLE_A_TO_Z &&
+                                playlistTabKnownTracks.isNotEmpty() &&
+                                playlistTabKnownTracks.none { it.playlistAddedAtMs > 0L }
+                            ) {
+                                "当前歌单缓存没有加入时间，请重新同步歌单后使用日期排序。"
+                            } else {
+                                "歌单歌曲排序：" + nextMode.description
+                            }
+                        },
                         isLoadingPage = isLoadingPage,
                         loadMoreFailed = autoLoadFailedPage != null,
                         onRetryLoadMore = {
@@ -3603,6 +3633,35 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             },
         )
 
+        if (showBackToTop) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 12.dp)
+                    .size(42.dp)
+                    .semantics { contentDescription = "回到列表顶部" }
+                    .clickable {
+                        scope.launch {
+                            when (currentMainTab) {
+                                MusicMetaMainTab.PLAYLIST -> playlistTabListState.animateScrollToItem(0)
+                                MusicMetaMainTab.LOCAL -> localListState.animateScrollToItem(0)
+                            }
+                        }
+                    },
+                shape = CircleShape,
+                color = SurfaceColor,
+                shadowElevation = 3.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.lucide_arrow_up),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+            }
+        }
         }
     }
 
