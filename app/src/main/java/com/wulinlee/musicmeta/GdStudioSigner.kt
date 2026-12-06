@@ -21,11 +21,11 @@ internal object GdStudioSigner {
     private const val MAX_SCRIPT_BYTES = 2 * 1024 * 1024
     private val allowedHosts = setOf("music.gdstudio.org", GdStudioApiClient.PRIMARY_HOST)
     private val versionPattern = Regex(
-        """\\bversion\\s*[:=]\\s*["']?((?:20\\d{2}\\.\\d{1,2}\\.\\d{1,2}))""",
+        """\bversion\s*[:=]\s*["']?((?:20\d{2}\.\d{1,2}\.\d{1,2}))""",
         RegexOption.IGNORE_CASE,
     )
     private val scriptTagPattern = Regex(
-        """<script\\b[^>]*?\\bsrc\\s*=\\s*["']([^"']+)["'][^>]*>""",
+        """<script\b[^>]*?\bsrc\s*=\s*["']([^"']+)["'][^>]*>""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -237,7 +237,7 @@ internal object GdStudioSigner {
                 now + ASSET_LOAD_BUDGET_MILLIS,
                 "时间接口",
             ).trim()
-            if (!rawTime.matches(Regex("""\\d{10}"""))) {
+            if (!rawTime.matches(Regex("""\d{10}"""))) {
                 throw IOException("GD Studio 时间接口返回了无效的签名时间。")
             }
             val result = ServerTime(
