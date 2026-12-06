@@ -6,19 +6,12 @@ internal const val BRIEF_STATUS_DURATION_MILLIS = 500L
 /**
  * Returns a short, intentional feedback duration for messages worth surfacing.
  *
- * Progress chatter and routine internal state updates stay silent. Actionable failures
- * remain visible slightly longer than compact confirmations.
+ * Actionable failures take priority over incidental progress wording. Routine navigation
+ * and ongoing work stay silent so a long playlist does not produce a stream of notices.
  */
 internal fun statusFeedbackDurationMillis(message: String): Long? {
     val value = message.trim()
     if (value.isBlank()) return null
-
-    if (value.startsWith("正在") || value.contains("请稍候") || value.contains("正在")) {
-        return null
-    }
-    if (value.startsWith("已切换到") && (value.contains("歌单") || value.contains("本地"))) {
-        return null
-    }
 
     val importantMarkers = listOf(
         "失败",
@@ -39,6 +32,8 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
         "请先",
         "未修改",
         "未加入",
+        "未覆盖",
+        "尚未加载",
         "无效",
         "超时",
         "拒绝",
@@ -53,6 +48,10 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
         return IMPORTANT_STATUS_DURATION_MILLIS
     }
 
+    if (value.startsWith("已切换到") && (value.contains("歌单") || value.contains("本地"))) {
+        return null
+    }
+
     val briefMarkers = listOf(
         "已复制",
         "已切换",
@@ -63,6 +62,7 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
         "已设置",
         "已加入",
         "已将",
+        "已排入",
         "已定位",
         "已读取",
         "扫描完成",
@@ -74,12 +74,20 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
         "歌单歌曲排序：",
         "筛选完成",
         "补全完成",
-        "已排入",
         "已取消",
         "已开始",
         "已启动",
         "已就绪",
+        "立即开始播放",
+        "找到 ",
         "完成",
     )
-    return if (briefMarkers.any(value::contains)) BRIEF_STATUS_DURATION_MILLIS else null
+    if (briefMarkers.any(value::contains)) {
+        return BRIEF_STATUS_DURATION_MILLIS
+    }
+
+    if (value.startsWith("正在") || value.contains("请稍候") || value.contains("正在")) {
+        return null
+    }
+    return null
 }
