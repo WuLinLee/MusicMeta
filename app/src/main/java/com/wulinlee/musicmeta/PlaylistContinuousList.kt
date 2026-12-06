@@ -25,12 +25,18 @@ internal fun continuousPlaylistTracks(
     var expectedOffset = tracks.size
     for ((batchNumber, batchTracks) in cachedBatches) {
         val batchOffset = (batchNumber - 1) * 100
-        if (batchOffset < expectedOffset) continue
         if (batchOffset > expectedOffset) break
 
+        // The initial playlist response may be shorter than 100 tracks. In that case,
+        // append the uncached tail of batch 1 rather than skipping the whole batch.
+        val alreadyCoveredInBatch = (expectedOffset - batchOffset)
+            .coerceIn(0, batchTracks.size)
         val remaining = (playlist.totalTrackCount - tracks.size).coerceAtLeast(0)
-        tracks += batchTracks.take(remaining)
-        expectedOffset = tracks.size
+        val newTracks = batchTracks.drop(alreadyCoveredInBatch).take(remaining)
+        if (newTracks.isNotEmpty()) {
+            tracks += newTracks
+            expectedOffset = tracks.size
+        }
         if (expectedOffset >= playlist.totalTrackCount) break
     }
     return tracks.distinctBy { it.id }.take(playlist.totalTrackCount)
