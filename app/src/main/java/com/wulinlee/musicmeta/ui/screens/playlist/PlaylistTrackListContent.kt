@@ -42,7 +42,6 @@ internal fun LazyListScope.playlistTrackListContent(
     filterText: String,
     isFilteringTracks: Boolean,
     filteredCount: Int,
-    currentPage: Int,
     visibleTracks: List<MusicTrack>,
     loadedTrackCount: Int = visibleTracks.size,
     isLoadingPage: Boolean,
@@ -129,7 +128,7 @@ internal fun LazyListScope.playlistTrackListContent(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
                     Spacer(Modifier.size(9.dp))
-                    Text("正在加载第 $currentPage 页…", color = SubInk, fontSize = 12.sp)
+                    Text("正在加载歌单歌曲…", color = SubInk, fontSize = 12.sp)
                 }
             }
         }
@@ -143,7 +142,7 @@ internal fun LazyListScope.playlistTrackListContent(
                 Text(
                     when {
                         isFilteringTracks -> "正在搜索整份歌单，请稍候……"
-                        filterText.isBlank() -> "这一页暂时没有歌曲，点一下页码可重试。"
+                        filterText.isBlank() -> "这份歌单暂时没有可显示的歌曲。"
                         else -> "没有找到匹配歌曲。"
                     },
                     color = SubInk,
