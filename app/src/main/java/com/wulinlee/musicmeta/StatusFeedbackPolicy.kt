@@ -45,6 +45,9 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
         "尚未准备好",
         "未完成",
         "异常",
+        "需要先",
+        "下载完成",
+        "已保存到",
     )
     if (importantMarkers.any(value::contains)) {
         return IMPORTANT_STATUS_DURATION_MILLIS
@@ -69,8 +72,6 @@ internal fun statusFeedbackDurationMillis(message: String): Long? {
         "播放模式：",
         "本地音乐排序：",
         "筛选完成",
-        "下载完成",
-        "后台下载完成",
         "补全完成",
         "已排入",
         "已取消",
