@@ -10,8 +10,8 @@ android {
         applicationId = "com.wulinlee.musicmeta"
         minSdk = 29
         targetSdk = 35
-        versionCode = 79
-        versionName = "1.81"
+        versionCode = 80
+        versionName = "1.82"
     }
     buildTypes {
         debug {
@@ -19,6 +19,15 @@ android {
             versionNameSuffix = "-debug"
         }
         release { isMinifyEnabled = false }
+        // Release-like preview for real-device performance checks without replacing the
+        // installed formal app. It is deliberately non-debuggable but separately packaged.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -57,6 +66,8 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.8")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Execute GD Studio's currently published checksum script instead of guessing its hash.
+    implementation("org.mozilla:rhino:1.9.2")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("net.jthink:jaudiotagger:3.0.1")
     testImplementation("junit:junit:4.13.2")

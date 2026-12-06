@@ -2,7 +2,7 @@
 
 MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 Android 应用：读取可公开访问的网易云歌单，搜索并核对音源，下载音频，并尽可能补齐封面、歌词和音频标签。
 
-> **主线集成记录（2026-12-06）：** PR [#90](https://github.com/WuLinLee/MusicMeta/pull/90) 已以普通 Merge 合入 `main`（merge commit `d6af863df10972223db97ea58fcf3bed4ced2c71`），完整保留 PR #47–#90 的 482 个提交。Phase 1A、1B、1C、Phase 2、3、4，以及 Phase 5 / 6 和后续播放、通知、悬浮窗、列表体验修复均已进入主线；旧 PR #47–#89 已关闭并备注随 #90 集成。封面长按显隐控制区的阈值为 300ms。PR #90 精确 HEAD 的构建验证见 [Actions Run #47546874803](https://github.com/WuLinLee/MusicMeta/actions/runs/47546874803)。本次 v1.81 在 v1.80 主线基础上纳入 PR #93 的连续列表、歌单排序、设置弹窗与反馈优化；正式发行附件必须来自成功的 main 构建。  
+> **主线集成记录（2026-12-06）：** PR [#90](https://github.com/WuLinLee/MusicMeta/pull/90) 已以普通 Merge 合入 `main`（merge commit `d6af863df10972223db97ea58fcf3bed4ced2c71`），完整保留 PR #47–#90 的 482 个提交。Phase 1A、1B、1C、Phase 2、3、4，以及 Phase 5 / 6 和后续播放、通知、悬浮窗、列表体验修复均已进入主线；旧 PR #47–#89 已关闭并备注随 #90 集成。封面长按显隐控制区的阈值为 300ms。PR #90 精确 HEAD 的构建验证见 [Actions Run #47546874803](https://github.com/WuLinLee/MusicMeta/actions/runs/47546874803)。v1.81 是当前 main 正式基线。下一版 v1.82 候选改动仍在 PR #94 中，尚未合入 main、尚未发布；只有 main 正式构建和 Release 成功后，才会更新此处版本信息。  
 > **当前 main 源码版本：1.81** · `versionCode = 79`  
 > **最新正式发布：** [v1.81 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.81) · 从当前 main 集成源码构建；不再使用 Phase 1A 独立备份分支  
 > 应用 ID：`com.wulinlee.musicmeta` · 最低 Android：10（API 29）· `compileSdk/targetSdk = 35`  
@@ -12,7 +12,7 @@ MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 A
 - **上一正式版：** [MusicMeta-v1.80.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.80/MusicMeta-v1.80.apk)（主线集成版）
 - **v1.72 APK SHA-256：** `3e589f7073845e12f51fef5a213cd7f50fc274a3028048b570b8364ff23f1f27`
 - **v1.72 对应成功构建：** [GitHub Actions run 40865645405](https://github.com/WuLinLee/MusicMeta/actions/runs/40865645405)
-- **签名提醒：** v1.80 使用一次性临时签名密钥；v1.81 无法延续其签名，不能覆盖安装 v1.80。安装前先备份可导出数据，再卸载旧版；卸载可能清除本地私有数据。
+- **签名提醒：** 已核实 v1.80 和 v1.81 正式包均由各自构建的临时密钥签名；仓库未配置持久 Release 签名 Secrets。更新前先备份可导出数据，再按 Android 提示处理签名不一致；卸载可能清除应用私有数据。
 - **所有正式版本：** [GitHub Releases](https://github.com/WuLinLee/MusicMeta/releases)
 - **本版 Debug 包隔离说明：** `applicationIdSuffix = ".debug.phase1b"`，Debug 与正式版使用独立应用数据目录，不共享偏好设置或 WebView Cookie。
 - **技术栈：** Kotlin、Jetpack Compose、Material 3、Coroutines、OkHttp、Coil、jaudiotagger。
@@ -33,7 +33,7 @@ Phase 3 已建立 Provider 能力契约、GD Studio / hi.cn 内置适配器和�
 
 ### Phase 4 后台下载任务（已合入 main）
 
-Phase 4 的 PR #75–#78 已随 PR #90 合入 main，包含持久化下载任务、WorkManager 串行队列、恢复 / 重试、MediaStore / SAF 暂存发布与崩溃恢复。PR #79 继续完善 Media3 通知、封面和悬浮窗控制，也已进入 main。v1.80 是主线集成基线；v1.81 在此基础上纳入 PR #93 的列表、排序、弹窗与提示反馈改进，版本为 `1.81` / `versionCode = 79`。自动化测试通过不代表所有 Android 版本、SAF Provider 和厂商 ROM 场景均已完成现场验证。
+Phase 4 的 PR #75–#78 已随 PR #90 合入 main，包含持久化下载任务、WorkManager 串行队列、恢复 / 重试、MediaStore / SAF 暂存发布与崩溃恢复。PR #79 继续完善 Media3 通知、封面和悬浮窗控制，也已进入 main。v1.80 是主线集成基线；v1.81 纳入 PR #93 的列表、排序、弹窗与提示反馈改进；v1.82 继续精简应用内播放器、歌词与播放控件，版本为 `1.82` / `versionCode = 80`。自动化测试通过不代表所有 Android 版本、SAF Provider 和厂商 ROM 场景均已完成现场验证。
 
 | 步骤 | PR / 分支 | 代码验收 HEAD | Actions |
 |---|---|---|---|

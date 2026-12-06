@@ -21,57 +21,99 @@ import org.junit.Test
 
 class GdStudioApiTest {
     @Test
-    fun consecutivePublicGateway503sRetryDirectAndOtterForEveryOperationWithoutSignedFallback() {
+    fun publicGateway503FallsBackToCurrentSiteChecksumWithoutChangingProviderOrPlatform() {
         val attempted = mutableListOf<Pair<String, String>>()
+        var signedSource: String? = null
+        var signedKeyword: String? = null
+        var signedSignature: String? = null
+        val successBody = """{"code":0,"data":[{"id":"track-1"}]}"""
+        val checksumScript = """
+            function crc32(payload) {
+                var xhr = new XMLHttpRequest();
+                xhr.open("GET", "/time", false);
+                xhr.send();
+                return window.location.hostname === "music.gdstudio.org" &&
+                    mkPlayer.version === "2026.11.22" &&
+                    xhr.responseText === "1793255432" &&
+                    payload === "private%20search%20keyword" ? "A1B2C3D4" : "00000000";
+            }
+        """.trimIndent()
         val client = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val request = chain.request()
-                attempted += request.url.host to request.url.encodedPath
+                val host = request.url.host
+                val path = request.url.encodedPath
+                attempted += host to path
+                val codeAndBody = when {
+                    host == GdStudioApiClient.PUBLIC_API_HOST ||
+                        host == GdStudioApiClient.OTTER_PROXY_HOST ->
+                        503 to """{"msg":"upstream temporarily unavailable"}"""
+                    host == "music.gdstudio.org" && path == "/" ->
+                        200 to """<html><script src="/js/crc32.min.js?v=20261201"></script><script src="/js/player.js?v=20261201"></script></html>"""
+                    host == "music.gdstudio.org" && path == "/js/crc32.min.js" ->
+                        200 to checksumScript
+                    host == "music.gdstudio.org" && path == "/js/player.js" ->
+                        200 to """const mkPlayer = { version: "2026.11.22" };"""
+                    host == "music.gdstudio.org" && path == "/time" ->
+                        200 to "1793255432"
+                    host == "music.gdstudio.org" && path == "/api.php" -> {
+                        signedSource = request.url.queryParameter("source")
+                        signedKeyword = request.url.queryParameter("name")
+                        signedSignature = request.url.queryParameter("s")
+                        200 to successBody
+                    }
+                    else -> 404 to """{"msg":"unexpected test request"}"""
+                }
+                val mediaType = when (path) {
+                    "/", "/js/crc32.min.js", "/js/player.js", "/time" -> "text/plain".toMediaType()
+                    else -> "application/json".toMediaType()
+                }
                 Response.Builder()
                     .request(request)
                     .protocol(Protocol.HTTP_1_1)
-                    .code(503)
-                    .message("Service Unavailable")
-                    .body("""{"msg":"upstream temporarily unavailable"}""".toResponseBody("application/json".toMediaType()))
+                    .code(codeAndBody.first)
+                    .message(if (codeAndBody.first == 200) "OK" else "Test response")
+                    .body(codeAndBody.second.toResponseBody(mediaType))
                     .build()
             }
             .build()
-        val operations = listOf("search", "search", "url", "pic", "lyric")
-        operations.forEach { operation ->
-            val error = runCatching {
-                GdStudioApiClient.getText(
-                    client,
-                    linkedMapOf(
-                        "types" to operation,
-                        "source" to "netease",
-                        "name" to "private search keyword",
-                        "id" to "private-track-id",
-                    ),
-                    ttlMillis = 0L,
-                )
-            }.exceptionOrNull()
-            assertTrue("Expected a 503 IOException for $operation, got $error", error is IOException)
-            val diagnostic = error?.message.orEmpty()
-            assertTrue(diagnostic.contains("直连= HTTP 503"))
-            assertTrue(diagnostic.contains("Otter代理= HTTP 503"))
-            assertTrue(diagnostic.contains("操作=$operation"))
-            assertTrue(diagnostic.contains("平台=netease"))
-            assertFalse(diagnostic.contains("private search keyword"))
-            assertFalse(diagnostic.contains("private-track-id"))
-            assertFalse(diagnostic.contains("冷却"))
-        }
-        val expected = operations.flatMap {
+        val params = linkedMapOf(
+            "types" to "search",
+            "source" to "netease",
+            "name" to "private search keyword",
+            "count" to "20",
+            "pages" to "1",
+        )
+
+        assertEquals(successBody, GdStudioApiClient.getText(client, params, ttlMillis = 0L))
+
+        assertEquals(
             listOf(
                 GdStudioApiClient.PUBLIC_API_HOST to "/api.php",
                 GdStudioApiClient.OTTER_PROXY_HOST to "/music-api",
+            ),
+            attempted.take(2),
+        )
+        assertTrue(attempted.contains("music.gdstudio.org" to "/"))
+        assertTrue(attempted.contains("music.gdstudio.org" to "/js/crc32.min.js"))
+        assertTrue(attempted.contains("music.gdstudio.org" to "/js/player.js"))
+        assertTrue(attempted.contains("music.gdstudio.org" to "/time"))
+        assertTrue(attempted.contains("music.gdstudio.org" to "/api.php"))
+        assertFalse(attempted.any { it.first == GdStudioApiClient.PRIMARY_HOST })
+        assertEquals("netease", signedSource)
+        assertEquals("private search keyword", signedKeyword)
+        assertEquals("A1B2C3D4", signedSignature)
+        assertTrue(attempted.all {
+            it.first in setOf(
+                GdStudioApiClient.PUBLIC_API_HOST,
+                GdStudioApiClient.OTTER_PROXY_HOST,
+                "music.gdstudio.org",
             )
-        }
-        assertEquals(expected, attempted)
-        assertFalse(attempted.any { it.first in GdStudioApiClient.API_HOSTS })
+        })
     }
 
     @Test
-    fun search503ExplainsPlaylistSyncUsesSeparateNeteaseApiWithoutSuggestingAutomaticFallback() {
+    fun search503DiagnosticNotesSameProviderSignedFallbackAndSeparatePlaylistSync() {
         val message = GdStudioApiClient.formatPublicGatewayServerError(
             listOf(
                 GdStudioApiClient.PublicEndpointFailure("直连", IOException("HTTP 503")),
@@ -80,8 +122,11 @@ class GdStudioApiTest {
             linkedMapOf("types" to "search", "source" to "netease"),
         )
 
-        assertTrue(message.contains("GD Studio 搜索服务暂不可用"))
-        assertTrue(message.contains("手动切换 API"))
+        assertTrue(message.contains("GD Studio 公开接口失败"))
+        assertTrue(message.contains("操作=search"))
+        assertTrue(message.contains("平台=netease"))
+        assertTrue(message.contains("同一 GD Studio 的旧签名接口"))
+        assertFalse(message.contains("手动切换 API"))
         assertTrue(message.contains("歌单同步仍走网易云接口"))
     }
 
@@ -184,7 +229,7 @@ class GdStudioApiTest {
     }
 
     @Test
-    fun publicGatewayServerErrorsSkipKnownUnstableSignedFallbacks() {
+    fun httpFiveHundredResponsesAreRecognizedAsTemporaryServerErrors() {
         assertTrue(GdStudioApiClient.isTemporaryServerError(IOException("GD Studio API 请求失败：HTTP 503")))
         assertTrue(GdStudioApiClient.isTemporaryServerError(IOException("HTTP 502")))
         assertFalse(GdStudioApiClient.isTemporaryServerError(IOException("HTTP 401")))
@@ -340,7 +385,7 @@ class GdStudioApiTest {
     }
 
     @Test
-    fun searchRequestUsesMaintainedHostAndSignedGetQuery() {
+    fun signedGetUrlUsesTheOfficialSignatureWithoutChangingOriginalQueryParameters() {
         val params = linkedMapOf(
             "types" to "search",
             "source" to "netease",
@@ -350,47 +395,29 @@ class GdStudioApiTest {
         )
         val url = GdStudioApiClient.apiUrl(GdStudioApiClient.PRIMARY_HOST)
         val signedUrl = GdStudioApiClient.buildSignedUrl(
-            GdStudioApiClient.PRIMARY_HOST,
+            "music.gdstudio.org",
             params,
-            "1793255432",
+            "A1B2C3D4",
         )
 
         assertEquals("music.gdstudio.xyz", url.host)
         assertEquals("/api.php", url.encodedPath)
         assertEquals("https", signedUrl.scheme)
-        assertEquals("music.gdstudio.xyz", signedUrl.host)
+        assertEquals("music.gdstudio.org", signedUrl.host)
         assertEquals("/api.php", signedUrl.encodedPath)
         assertEquals("search", signedUrl.queryParameter("types"))
         assertEquals("netease", signedUrl.queryParameter("source"))
         assertEquals("涙が ほお&x", signedUrl.queryParameter("name"))
-        assertEquals("6C9665E1", signedUrl.queryParameter("s"))
-        assertTrue(signedUrl.queryParameter("s").orEmpty().matches(Regex("[A-F0-9]{8}")))
+        assertEquals("A1B2C3D4", signedUrl.queryParameter("s"))
     }
 
     @Test
-    fun mirrorHostSignatureUsesTheConfiguredMirrorHost() {
-        val params = linkedMapOf(
-            "types" to "search",
-            "source" to "netease",
-            "name" to "涙が ほお&x",
-            "count" to "20",
-            "pages" to "1",
-        )
-        val primary = GdStudioApiClient.buildSignedUrl(
-            GdStudioApiClient.PRIMARY_HOST,
-            params,
-            "1793255432",
-        )
-        val mirror = GdStudioApiClient.buildSignedUrl(
-            "music.gdstudio.org",
-            params,
-            "1793255432",
-        )
-
-        assertEquals("6C9665E1", primary.queryParameter("s"))
-        assertEquals("music.gdstudio.org", mirror.host)
-        assertEquals("30C076B6", mirror.queryParameter("s"))
-        assertNotEquals(primary.queryParameter("s"), mirror.queryParameter("s"))
+    fun signedGetUrlRejectsMalformedSignatureInsteadOfSendingIt() {
+        val params = linkedMapOf("types" to "search", "source" to "netease", "name" to "test")
+        val error = runCatching {
+            GdStudioApiClient.buildSignedUrl("music.gdstudio.org", params, "not-a-signature")
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
     }
 
     @Test
@@ -425,13 +452,66 @@ class GdStudioApiTest {
     }
 
     @Test
-    fun signaturesChangeWhenSearchPayloadChanges() {
-        fun signed(keyword: String): String? = GdStudioApiClient.buildSignedUrl(
-            GdStudioApiClient.PRIMARY_HOST,
-            linkedMapOf("types" to "search", "source" to "netease", "name" to keyword, "count" to "20", "pages" to "1"),
-            "1793255432",
-        ).queryParameter("s")
-        assertNotEquals(signed("涙がほおを流れても"), signed("あさきゆめみし"))
+    fun differentSearchPayloadsProduceDifferentEncodedSignerInputs() {
+        assertNotEquals(
+            GdStudioApiClient.encodeURIComponent("涙がほおを流れても"),
+            GdStudioApiClient.encodeURIComponent("あさきゆめみし"),
+        )
+    }
+
+    @Test
+    fun officialChecksumScriptRunsWithTheRequestedHostVersionAndServerTime() {
+        val script = """
+            function crc32(payload) {
+                var xhr = new XMLHttpRequest();
+                xhr.open("GET", "/time", false);
+                xhr.send();
+                return payload === "%E4%B8%AD%E6%96%87" &&
+                    window.location.hostname === "music.gdstudio.org" &&
+                    mkPlayer.version === "2026.11.30" &&
+                    xhr.status === 200 &&
+                    xhr.responseText === "1796111504" &&
+                    typeof fetch === "undefined" &&
+                    typeof WebSocket === "undefined" ? "B7EC3762" : "00000000";
+            }
+        """.trimIndent()
+
+        assertEquals(
+            "B7EC3762",
+            GdStudioSigner.runOfficialScript(
+                checksumScript = script,
+                host = "music.gdstudio.org",
+                version = "2026.11.30",
+                serverSeconds = 1796111504L,
+                encodedPayload = "%E4%B8%AD%E6%96%87",
+            ),
+        )
+    }
+
+    @Test
+    fun officialPageScriptDiscoveryKeepsCacheBustQueryAndRejectsThirdPartyHosts() {
+        val pageUrl = okhttp3.HttpUrl.Builder()
+            .scheme("https")
+            .host("music.gdstudio.org")
+            .build()
+        val html = """
+            <script src="/js/player.js?v=20261201"></script>
+            <script src="https://cdn.example.invalid/js/crc32.min.js?v=1"></script>
+            <script src="/js/crc32.min.js?v=20261201&amp;lang=zh"></script>
+        """.trimIndent()
+
+        val scriptUrl = GdStudioSigner.findSiteScriptUrl(html, pageUrl, "/js/crc32.min.js")
+        assertEquals("music.gdstudio.org", scriptUrl?.host)
+        assertEquals("/js/crc32.min.js", scriptUrl?.encodedPath)
+        assertEquals("v=20261201&lang=zh", scriptUrl?.encodedQuery)
+        assertEquals(
+            null,
+            GdStudioSigner.findSiteScriptUrl(
+                """<script src="https://cdn.example.invalid/js/player.js"></script>""",
+                pageUrl,
+                "/js/player.js",
+            ),
+        )
     }
 
     @Test
@@ -472,9 +552,7 @@ class GdStudioApiTest {
     }
 
     @Test
-    fun versionNormalizationMatchesTheWebsiteSignatureProtocol() {
-        assertEquals("2026.11.22", GdStudioApiClient.API_VERSION)
-        assertEquals("20260925", GdStudioApiClient.normalizeVersion("2026.09.25"))
+    fun playerVersionIsReadFromTheCurrentlyFetchedSiteScript() {
         assertEquals(
             "2026.10.29",
             GdStudioApiClient.parseVersionFromPlayerScript(

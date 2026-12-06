@@ -147,14 +147,37 @@ class MusicSourceConfigTest {
     }
 
     @Test
-    fun hiCnOpensSessionPageOnlyForChallengeOrAuthenticationRejection() {
+    fun hiCnOpensSessionPageOnlyForExplicitInteractiveChallenges() {
         assertTrue(shouldOpenFlacSessionPage("HTTP 468"))
-        assertTrue(shouldOpenFlacSessionPage("下载站请求失败：HTTP 401"))
-        assertTrue(shouldOpenFlacSessionPage("下载站请求失败：HTTP 403"))
         assertTrue(shouldOpenFlacSessionPage("SafeLine access challenge"))
+        assertFalse(shouldOpenFlacSessionPage("下载站请求失败：HTTP 401"))
+        assertFalse(shouldOpenFlacSessionPage("下载站请求失败：HTTP 403"))
         assertFalse(shouldOpenFlacSessionPage("下载站请求失败：HTTP 503"))
+        assertFalse(shouldOpenFlacSessionPage("SocketTimeoutException: timeout"))
         assertFalse(shouldOpenFlacSessionPage("HTTP 2xx，API code=-1：服务器没有提供明确的拦截原因"))
         assertFalse(shouldOpenFlacSessionPage(formatFlacSiteHtmlResponseError("<html>normal home page</html>")))
+    }
+
+    @Test
+    fun gdStudioAuthenticationErrorsNeverOpenTheHiCnSessionPage() {
+        assertFalse(
+            shouldOpenFlacSessionPage(
+                "GD Studio signed API request failed: HTTP 401",
+                MusicSourceConfig.BACKEND_GD_STUDIO,
+            ),
+        )
+        assertFalse(
+            shouldOpenFlacSessionPage(
+                "SafeLine challenge HTTP 468",
+                MusicSourceConfig.BACKEND_GD_STUDIO,
+            ),
+        )
+        assertFalse(
+            shouldOpenFlacSessionPage(
+                "下载站请求失败：HTTP 401",
+                MusicSourceConfig.BACKEND_FLAC_SITE,
+            ),
+        )
     }
 
     @Test

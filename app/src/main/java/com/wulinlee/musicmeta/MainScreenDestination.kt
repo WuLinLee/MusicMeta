@@ -494,7 +494,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var manualSearchQuery by remember { mutableStateOf("") }
     var manualSourceSearchActive by remember { mutableStateOf(false) }
     var verificationOpen by remember { mutableStateOf(false) }
-    var verificationCookieStatus by remember { mutableStateOf("等待下载站页面加载…") }
+    var verificationCookieStatus by remember { mutableStateOf("下载站页面尚未加载。") }
     var verificationCookiePollRequest by remember { mutableStateOf(0) }
     var verificationPageLoaded by remember { mutableStateOf(false) }
     val openDownloadSiteSessionPage: () -> Unit = {
@@ -972,7 +972,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
                     status = "解析下载地址失败：" + detail
                     captureError("解析下载地址", event.error)
-                    if (shouldOpenFlacSessionPage(detail)) openDownloadSiteSessionPage()
+                    if (shouldOpenFlacSessionPage(detail, sourceProvider)) openDownloadSiteSessionPage()
                 }
                 is DownloadEvent.Failed -> {
                     val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "未知错误"
@@ -1068,7 +1068,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         val detail = error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
                         status = "搜索失败：" + detail
                         captureError("搜索音源", error)
-                        if (shouldOpenFlacSessionPage(detail)) {
+                        if (shouldOpenFlacSessionPage(detail, sourceProvider)) {
                             openDownloadSiteSessionPage()
                         }
                     }
@@ -1264,7 +1264,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     val detail = error.message?.takeIf { it.isNotBlank() } ?: "音源服务暂不可用"
                     status = "搜索失败：" + detail
                     captureError("直接搜索音源", error)
-                    if (shouldOpenFlacSessionPage(detail)) {
+                    if (shouldOpenFlacSessionPage(detail, sourceProvider)) {
                         openDownloadSiteSessionPage()
                     }
                 }
@@ -3867,20 +3867,14 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     if (verificationOpen) {
         LaunchedEffect(verificationOpen, verificationCookiePollRequest, verificationPageLoaded) {
             if (!verificationOpen || !verificationPageLoaded) return@LaunchedEffect
-            verificationCookieStatus = "网页已打开，正在等待网站自动写入会话 Cookie…"
-            repeat(40) {
-                delay(500)
-                val cookie = readFlacSiteCookieHeader()
-                if (hasRequiredFlacSiteCookies(cookie)) {
-                    verificationCookieStatus = flacSiteCookieStatus(cookie)
-                    verificationOpen = false
-                    status = "下载站会话 Cookie 已就绪，请重新搜索。"
-                    return@LaunchedEffect
-                }
-            }
-            if (verificationOpen) {
+            val cookie = readFlacSiteCookieHeader()
+            if (hasRequiredFlacSiteCookies(cookie)) {
+                verificationCookieStatus = flacSiteCookieStatus(cookie)
+                verificationOpen = false
+                status = "下载站会话 Cookie 已就绪；请重新搜索。"
+            } else {
                 verificationCookieStatus =
-                    "网页已正常打开，但没有生成会话 Cookie。没有出现验证码不代表漏做操作；可关闭页面，接口仍会先尝试直接请求。"
+                    "当前没有可用的下载站 Cookie。无需等待或完成 Cookie 获取；应用会直接请求接口，是否可用由接口响应决定。"
             }
         }
         DownloadSiteSessionDialog(

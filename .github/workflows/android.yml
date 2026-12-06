@@ -70,8 +70,8 @@ jobs:
           fi
           echo "MUSICMETA_VERSION=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "MUSICMETA_APK=MusicMeta-v$VERSION_NAME.apk" >> "$GITHUB_ENV"
-      - name: Run tests and build debug + release APKs
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+      - name: Run tests and build debug + release-like preview + release APKs
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assemblePreview :app:assembleRelease
       - name: Align and sign APK
         env:
           MUSICMETA_KEYSTORE_BASE64: ${{ secrets.MUSICMETA_KEYSTORE_BASE64 }}
@@ -127,6 +127,19 @@ jobs:
           test -s "$DEBUG_APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -q "package: name='com.wulinlee.musicmeta.debug.phase1b'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$DEBUG_APK"
+      - name: Check release-like preview APK
+        run: |
+          PREVIEW_APK="app/build/outputs/apk/preview/app-preview.apk"
+          test -s "$PREVIEW_APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$PREVIEW_APK" | grep -q "package: name='com.wulinlee.musicmeta.preview'"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$PREVIEW_APK"
+      - name: Upload release-like preview APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MusicMeta-v${{ env.MUSICMETA_VERSION }}-preview
+          path: app/build/outputs/apk/preview/app-preview.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload side-by-side debug APK artifact
         uses: actions/upload-artifact@v4
         with:
