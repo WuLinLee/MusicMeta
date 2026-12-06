@@ -172,7 +172,7 @@ class MusicSourceConfigTest {
                 MusicSourceConfig.BACKEND_GD_STUDIO,
             ),
         )
-        assertTrue(
+        assertFalse(
             shouldOpenFlacSessionPage(
                 "下载站请求失败：HTTP 401",
                 MusicSourceConfig.BACKEND_FLAC_SITE,
