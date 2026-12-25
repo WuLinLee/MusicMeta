@@ -2,6 +2,7 @@ package com.wulinlee.musicmeta
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,6 +30,16 @@ class MusicSourceConfigTest {
         assertFalse(key == flacSiteDownloadUrlCacheKey(song, "mp3", "320"))
         assertFalse(
             key == flacSiteDownloadUrlCacheKey(song.copy(sign = "sig-b"), "flac", "2000"),
+        )
+        assertFalse(
+            key == flacSiteDownloadUrlCacheKey(song.copy(upstreamPlatform = "myhkw"), "flac", "2000"),
+        )
+        assertFalse(
+            key == flacSiteDownloadUrlCacheKey(
+                song.copy(upstreamMediaId = "myhkw:wy:other"),
+                "flac",
+                "2000",
+            ),
         )
         assertEquals(50 * 60 * 1000L, FlacSiteDownloadUrlCache.TTL_MILLIS)
         FlacSiteDownloadUrlCache.put(key, "https://cdn.example/test.flac")
@@ -466,8 +477,12 @@ class MusicSourceConfigTest {
     fun flacAdapterOnlyOffersImplementedPlatforms() {
         val ids = MusicSourceConfig.platformsFor(MusicSourceConfig.BACKEND_FLAC_SITE).map { it.id }
         assertEquals(listOf("netease", "kuwo"), ids)
-        assertEquals("wyy", MusicSourceConfig.toFlacSitePlatform("netease"))
+        assertEquals("myhkw", MusicSourceConfig.toFlacSitePlatform("netease"))
         assertEquals("kuwo", MusicSourceConfig.toFlacSitePlatform("kuwo"))
+        assertEquals("wy", MusicSourceConfig.toFlacSiteSearchType("netease"))
+        assertNull(MusicSourceConfig.toFlacSiteSearchType("kuwo"))
+        assertEquals("wyy", MusicSourceConfig.toFlacSiteResultPlatform("netease"))
+        assertEquals("kuwo", MusicSourceConfig.toFlacSiteResultPlatform("kuwo"))
     }
 
     @Test

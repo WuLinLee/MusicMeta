@@ -78,12 +78,12 @@ GD Studio 不使用 hi.cn 的 WebView Cookie；契约描述为 `ProviderSessionP
 
 稳定 Provider ID 使用现有 backend 值 `flac`，上游主页为 `https://flac.music.hi.cn/`。当前规范平台来自 `MusicSourceConfig.flacSitePlatforms`：
 
-| 规范平台 ID | hi.cn 请求值 | 显示名称 |
-|---|---|---|
-| `netease` | `wyy` | 网易云 |
-| `kuwo` | `kuwo` | 酷我 |
+| 规范平台 ID | 搜索请求 `platform` | 搜索请求 `type` | 候选内部平台 | 显示名称 |
+|---|---|---|---|---|
+| `netease` | `myhkw` | `wy` | `wyy`（兼容别名） | 网易云 |
+| `kuwo` | `kuwo` | 无 | `kuwo` | 酷我 |
 
-`netease` → `wyy` 是 hi.cn 请求参数映射；不能把 `wyy` 暴露成第二个音源，也不能把 hi.cn 的 `kuwo` 发送给 GD Studio 以外的默认平台。新注册表只接收规范平台 ID；旧别名仍由原 `MusicSourceConfig` 边界规范化。
+`myhkw` / `type=wy` 是 hi.cn 上游协议字段，不是新的内部音源；候选内部仍保留 `wyy` 兼容别名，规范平台仍是 `netease`。不能把 `myhkw` 或 `wyy` 暴露成第二个音源，也不能把 hi.cn 的 `kuwo` 发送给 GD Studio 以外的默认平台。新注册表只接收规范平台 ID；旧别名仍由原 `MusicSourceConfig` 边界规范化。下载地址与歌词请求必须使用搜索返回的 `media_id`（旧酷我回退数字 ID）；缺少新版 `media_id` 时提示重新搜索，不发送数字 ID。
 
 必须保留：
 
@@ -92,7 +92,7 @@ GD Studio 不使用 hi.cn 的 WebView Cookie；契约描述为 `ProviderSessionP
 - HTTP 468 独立识别为 SafeLine 挑战；HTTP 401 / 403 作为认证拒绝；503 等 5xx 保留原有单次短暂重试。
 - API 业务码和 HTTP 状态码分开识别；SafeLine 页面与普通 HTML 页面分开识别。
 - URL 解析可在同一平台内刷新候选并最多尝试 3 个匹配候选；候选标题需规范化精确匹配，歌手需兼容匹配。不得跨平台，也不得切换到 GD Studio。
-- 下载 URL 缓存键包含平台、歌曲 ID、格式、码率、时间与 sign；不能改变键或 TTL。
+- 下载 URL 缓存键包含平台、歌曲 ID、上游平台（`upstreamPlatform`）、上游媒体 ID（`upstreamMediaId`）、格式、码率、时间与 sign；TTL 仍为 50 分钟。
 - `RecentOperationTrace` / `ErrorReportSummary` 的脱敏与错误摘要格式须保持稳定。
 
 hi.cn 会话声明为 `ProviderSessionPolicy.OPTIONAL_WEBVIEW_COOKIE`，不是强制登录。
@@ -103,11 +103,11 @@ hi.cn 会话声明为 `ProviderSessionPolicy.OPTIONAL_WEBVIEW_COOKIE`，不是�
 
 | 用户可见质量 | GD Studio | hi.cn |
 |---|---|---|
-| FLAC | `br=999` | `format=flac, bitrate=2000` |
+| FLAC | `br=999` | `format=flac, bitrate=2000`（当前仅旧酷我可用；新版 myhkw 网易云返回“仅支持 MP3 音频”） |
 | MP3 320 | `br=320` | `format=mp3, bitrate=320` |
 | MP3 128 | `br=128` | `format=mp3, bitrate=128` |
 
-新契约的 `ProviderAudioQuality` 表达用户可选质量；上游参数映射不放进全局 UI 或注册表。解析结果是否真的提供该质量仍以所选 Provider 的实际响应为准，不做自动降级或跨源补偿。
+新契约的 `ProviderAudioQuality` 表达用户可选质量；上游参数映射不放进全局 UI 或注册表。解析结果是否真的提供该质量仍以所选 Provider 的实际响应为准，不做自动降级或跨源补偿。hi.cn 仍声明 FLAC 能力，因为酷我旧协议仍支持；新版 `myhkw` 网易云请求 FLAC 时必须明确报错，不能静默改为 MP3。
 
 ## 3. 设置、缓存、诊断与用户数据不变量
 

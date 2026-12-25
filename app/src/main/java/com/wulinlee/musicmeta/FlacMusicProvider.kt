@@ -34,13 +34,219 @@ data class FlacSiteSong(
     val lyricId: String = id,
     val urlId: String = id,
     val durationMs: Long = 0L,
+    val upstreamPlatform: String = "",
+    val upstreamMediaId: String = "",
 )
 
 internal fun gdStudioUrlLookupId(song: FlacSiteSong): String =
     song.urlId.takeIf { it.isNotBlank() } ?: song.id
 
 internal fun flacSiteDownloadUrlCacheKey(song: FlacSiteSong, format: String, bitrate: String): String =
-    listOf(song.platform, song.id, format.lowercase(), bitrate, song.time, song.sign).joinToString("|")
+    listOf(
+        song.platform,
+        song.id,
+        song.upstreamPlatform,
+        song.upstreamMediaId,
+        format.lowercase(),
+        bitrate,
+        song.time,
+        song.sign,
+    ).joinToString("|")
+
+/** hi.cn search result field used by the upgraded request signature in place of a numeric song id. */
+internal fun flacSiteMediaId(song: JSONObject): String =
+    listOf("media_id", "mediaId")
+        .map { song.optString(it).trim() }
+        .firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        .orEmpty()
+
+/** Normalize the platform returned by search to the value getUrl/getLyric must send back. */
+internal fun hiCnUpstreamPlatform(responsePlatform: String?, requestPlatform: String): String {
+    fun normalizeMyhkw(value: String): String =
+        value.trim().lowercase().let { if (it.startsWith("myhkw:")) "myhkw" else it }
+
+    val response = normalizeMyhkw(responsePlatform.orEmpty())
+    val requested = normalizeMyhkw(requestPlatform)
+    return if (response == "myhkw") "myhkw" else requested
+}
+
+/**
+ * Resolve the exact hi.cn (platform, songid) pair for getUrl/getLyric.
+ * The upgraded myhkw adapter requires media_id; legacy Kuwo keeps using its numeric id.
+ */
+internal fun hiCnRequestPlatformAndId(song: FlacSiteSong): Pair<String, String> {
+    val upstreamPlatform = song.upstreamPlatform.trim().ifBlank {
+        when (song.platform.trim().lowercase()) {
+            "wyy", "netease" -> "myhkw"
+            else -> song.platform.trim().lowercase()
+        }
+    }
+    val upstreamSongId = if (upstreamPlatform == "myhkw") {
+        song.upstreamMediaId.trim().ifBlank {
+            throw IOException("缺少新版 hi.cn media_id；请重新搜索该歌曲后再试。")
+        }
+    } else {
+        song.upstreamMediaId.trim().ifBlank { song.id }
+    }
+    return upstreamPlatform to upstreamSongId
+}
+
+internal fun hiCnSearchFormBody(
+    keyword: String,
+    requestPlatform: String,
+    searchType: String?,
+): FormBody = FormBody.Builder()
+    .add("platform", requestPlatform)
+    .apply {
+        if (searchType != null) add("type", searchType)
+    }
+    .add("keyword", keyword.trim())
+    .add("page", "1")
+    .add("size", "20")
+    .build()
+
+internal fun hiCnUrlFormBody(
+    requestPlatform: String,
+    requestSongId: String,
+    format: String,
+    bitrate: String,
+    time: String,
+    sign: String,
+): FormBody = FormBody.Builder()
+    .add("platform", requestPlatform)
+    .add("songid", requestSongId)
+    .add("format", format)
+    .add("bitrate", bitrate)
+    .add("time", time)
+    .add("sign", sign)
+    .build()
+
+internal fun hiCnLyricFormBody(
+    requestPlatform: String,
+    requestSongId: String,
+    time: String,
+    sign: String,
+): FormBody = FormBody.Builder()
+    .add("platform", requestPlatform)
+    .add("songid", requestSongId)
+    .add("time", time)
+    .add("sign", sign)
+    .build()
+
+internal fun sameRestoredSourcePlatform(left: String, right: String): Boolean {
+    fun canonical(value: String): String = when (value.trim().lowercase()) {
+        "wyy", "netease", "myhkw" -> "netease"
+        else -> value.trim().lowercase()
+    }
+    return canonical(left) == canonical(right)
+}
+
+/** Pick the fresh hi.cn candidate that still represents the service-restored track. */
+internal fun selectRestoredSourceCandidate(
+    restored: FlacSiteSong,
+    candidates: List<FlacSiteSong>,
+): FlacSiteSong? {
+    val restoredId = restored.id.trim()
+    if (restoredId.isBlank()) return null
+    return candidates.firstOrNull { candidate ->
+        candidate.id.trim() == restoredId &&
+            sameRestoredSourcePlatform(candidate.platform, restored.platform)
+    }
+}
+
+/**
+ * Parse one hi.cn search row. `platform` is the internal marker stored on the candidate
+ * (NetEase keeps the legacy `wyy` alias); `requestUpstreamPlatform` is the platform value
+ * the search request used, and the response `platform` / `media_id` are retained in memory
+ * for the upgraded getUrl/getLyric protocol.
+ */
+internal fun parseHiCnSong(
+    song: JSONObject?,
+    platform: String,
+    requestUpstreamPlatform: String,
+): FlacSiteSong? {
+    if (song == null) return null
+    val mediaId = flacSiteMediaId(song)
+    val id = flacSiteSongId(song).ifBlank { mediaId }
+    val title = song.optString("name").ifBlank { song.optString("title") }
+    if (id.isBlank() || title.isBlank()) return null
+    val artistValue = song.opt("artist")
+    val artist = when (artistValue) {
+        is JSONArray -> (0 until artistValue.length()).mapNotNull { i ->
+            when (val a = artistValue.opt(i)) {
+                is JSONObject -> a.optString("name").ifBlank { null }
+                is String -> a.trim().ifBlank { null }
+                else -> null
+            }
+        }.joinToString(" / ")
+        is JSONObject -> artistValue.optString("name")
+        is String -> artistValue
+        else -> song.optString("artists")
+            .ifBlank { song.optString("singer") }
+            .ifBlank { song.optString("artistName") }
+    }
+    return FlacSiteSong(
+        id = id,
+        platform = platform,
+        title = title,
+        artist = artist.ifBlank { "未知歌手" },
+        album = song.optString("album_name")
+            .ifBlank { song.optString("album") }
+            .ifBlank { song.optString("albumName") },
+        sign = song.optString("sign"),
+        time = song.optString("time"),
+        coverUrl = normalizeCoverUrl(
+            listOf(
+                song.optString("pic_url"),
+                song.optString("coverUrl"),
+                song.optString("cover"),
+                song.optString("pic"),
+                song.optString("picurl"),
+                song.optString("album_img"),
+            ).firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty()
+        ),
+        coverId = listOf(song.optString("pic_id"), song.optString("picId"), song.optString("picture_id"))
+            .firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty(),
+        lyricId = song.optString("lyric_id").ifBlank { song.optString("lyricId") }.ifBlank { id },
+        urlId = song.optString("url_id").ifBlank { id },
+        durationMs = parseFlacSongDurationMs(song),
+        upstreamPlatform = hiCnUpstreamPlatform(song.optString("platform"), requestUpstreamPlatform),
+        upstreamMediaId = mediaId,
+    )
+}
+
+internal fun parseFlacSongDurationMs(song: JSONObject): Long {
+    val raw = listOf("dt", "duration_ms", "duration", "length")
+        .asSequence()
+        .mapNotNull { key ->
+            song.optString(key).trim().takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        }
+        .mapNotNull { value ->
+            value.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { number ->
+                if (number < 10_000.0) (number * 1_000.0).toLong() else number.toLong()
+            } ?: run {
+                val parts = value.split(':').mapNotNull { it.toLongOrNull() }
+                when (parts.size) {
+                    2 -> (parts[0] * 60L + parts[1]) * 1_000L
+                    3 -> (parts[0] * 3_600L + parts[1] * 60L + parts[2]) * 1_000L
+                    else -> null
+                }
+            }
+        }
+        .firstOrNull()
+    return raw?.takeIf { it > 0L } ?: 0L
+}
+
+internal fun normalizeCoverUrl(raw: String?): String {
+    val value = raw?.trim().orEmpty()
+    return when {
+        value.isBlank() || value.equals("null", ignoreCase = true) -> ""
+        value.startsWith("//") -> "https:$value"
+        value.startsWith("http://", ignoreCase = true) -> "https://" + value.substringAfter("://")
+        value.startsWith("https://", ignoreCase = true) -> value
+        else -> ""
+    }
+}
 
 /** The hi.cn contract defines `id` as the track identifier; use legacy aliases only if absent. */
 internal fun flacSiteSongId(song: JSONObject): String =
@@ -219,6 +425,13 @@ internal fun formatFlacSiteApiError(
     }
     // Preserve available server details while redacting request URLs and credentials.
     val safeDetail = sanitizeFlacSiteApiDetail(detail)
+    if (code == -1 && safeDetail.contains("仅支持", ignoreCase = true) &&
+        safeDetail.contains("MP3", ignoreCase = true)
+    ) {
+        return withContext(
+            "当前 hi.cn 新版 myhkw 上游仅支持 MP3 音频，无法提供 FLAC；应用不会自动降级，请改选 MP3，或手动切换到仍支持 FLAC 的音源。",
+        )
+    }
     // Prefer the precise per-track error over the generic "-1" wrapper. Otherwise users are
     // incorrectly sent to the verification WebView for songs the endpoint simply cannot resolve.
     if (code == -1 && (
@@ -495,16 +708,17 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
         }
         val traceStartedAt = RecentOperationTrace.start()
         try {
+        val (requestPlatform, requestSongId) = hiCnRequestPlatformAndId(song)
         val request = baseRequest(apiUrl("getUrl"), prepareHiCnCookie(cookie, userAgent), userAgent)
             .post(
-                FormBody.Builder()
-                    .add("platform", song.platform)
-                    .add("songid", song.id)
-                    .add("format", normalizedFormat)
-                    .add("bitrate", actualBitrate)
-                    .add("time", song.time)
-                    .add("sign", song.sign)
-                    .build()
+                hiCnUrlFormBody(
+                    requestPlatform = requestPlatform,
+                    requestSongId = requestSongId,
+                    format = normalizedFormat,
+                    bitrate = actualBitrate,
+                    time = song.time,
+                    sign = song.sign,
+                ),
             )
             .build()
         val body = executeBody(request).trim()
@@ -520,11 +734,12 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
                 checkApiCode(
                     root,
                     "下载地址解析",
-                    "平台=${song.platform}，会话Cookie=${flacSiteSessionCookieState(cookie)}",
+                    "平台=$requestPlatform，会话Cookie=${flacSiteSessionCookieState(cookie)}",
                 )
             } catch (error: IOException) {
                 throw IOException(
-                    "hi.cn getUrl 请求诊断：platform=${song.platform}, songid=${song.id}, " +
+                    "hi.cn getUrl 请求诊断：platform=$requestPlatform, " +
+                        "songidKind=${if (requestPlatform == "myhkw") "media_id" else "legacy_id"}, " +
                         "format=$normalizedFormat, bitrate=$actualBitrate, " +
                         "hasTime=${song.time.isNotBlank()}, hasSign=${song.sign.isNotBlank()}；" +
                         error.message.orEmpty(),
@@ -629,7 +844,10 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
                 }
 
                 val retryCandidates = refreshedCandidates
-                    .distinctBy { listOf(it.id, it.time, it.sign).joinToString("|") }
+                    .distinctBy {
+                        listOf(it.id, it.upstreamPlatform, it.upstreamMediaId, it.time, it.sign)
+                            .joinToString("|")
+                    }
                     .sortedBy { candidate ->
                         when {
                             candidate.id == song.id &&
@@ -680,7 +898,7 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
 
         val source = when {
             song.platform.startsWith("gd:") -> song.platform.removePrefix("gd:").ifBlank { "netease" }
-            song.platform == "wyy" -> "netease"
+            song.platform == "wyy" || song.platform == "netease" -> "netease"
             else -> song.platform
         }
         // Do not query GD Studio with a secondary-site-only catalog (e.g. Kuwo).
@@ -733,14 +951,15 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
             )
         } else {
             val traceStartedAt = RecentOperationTrace.start()
+            val (requestPlatform, requestSongId) = hiCnRequestPlatformAndId(song)
             val request = baseRequest(apiUrl("getLyric"), prepareHiCnCookie(cookie, userAgent), userAgent)
                 .post(
-                    FormBody.Builder()
-                        .add("platform", song.platform)
-                        .add("songid", song.id)
-                        .add("time", song.time)
-                        .add("sign", song.sign)
-                        .build()
+                    hiCnLyricFormBody(
+                        requestPlatform = requestPlatform,
+                        requestSongId = requestSongId,
+                        time = song.time,
+                        sign = song.sign,
+                    ),
                 )
                 .build()
             try {
@@ -767,6 +986,7 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
             // GD Studio documents an optional tlyric field, so use it as a translation fallback.
             val source = when (song.platform.lowercase()) {
                 "wyy" -> "netease"
+                "netease" -> "netease"
                 "kuwo" -> "kuwo"
                 else -> song.platform.lowercase()
             }
@@ -829,17 +1049,13 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
         cookie: String?,
         userAgent: String,
     ): List<FlacSiteSong> {
-        val sitePlatform = MusicSourceConfig.toFlacSitePlatform(normalizedPlatform)
+        val requestPlatform = MusicSourceConfig.toFlacSitePlatform(normalizedPlatform)
+        val searchType = MusicSourceConfig.toFlacSiteSearchType(normalizedPlatform)
+        val resultPlatform = MusicSourceConfig.toFlacSiteResultPlatform(normalizedPlatform)
         val requestCookie = prepareHiCnCookie(cookie, userAgent)
+        val form = hiCnSearchFormBody(keyword, requestPlatform, searchType)
         val request = baseRequest(apiUrl("search"), requestCookie, userAgent)
-            .post(
-                FormBody.Builder()
-                    .add("platform", sitePlatform)
-                    .add("keyword", keyword.trim())
-                    .add("page", "1")
-                    .add("size", "20")
-                    .build()
-            )
+            .post(form)
             .build()
         val body = executeJson(request).trim()
         val list = if (body.startsWith("[")) {
@@ -849,7 +1065,7 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
             checkApiCode(
                 root,
                 "搜索",
-                "平台=$sitePlatform，会话Cookie=${flacSiteSessionCookieState(requestCookie)}",
+                "平台=$requestPlatform，会话Cookie=${flacSiteSessionCookieState(requestCookie)}",
             )
             val data = root.optJSONObject("data")
             data?.optJSONArray("list")
@@ -859,7 +1075,7 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
                 ?: JSONArray()
         }
         return (0 until list.length()).mapNotNull { index ->
-            parseSong(list.optJSONObject(index), sitePlatform)
+            parseHiCnSong(list.optJSONObject(index), resultPlatform, requestPlatform)
         }
     }
 
@@ -991,87 +1207,6 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
             .header("User-Agent", userAgent.ifBlank { fallbackUserAgent })
         flacSiteCookieHeaderForRequest(cookie)?.let { builder.header("Cookie", it) }
         return builder
-    }
-
-    private fun parseSong(song: JSONObject?, platform: String): FlacSiteSong? {
-        if (song == null) return null
-        val id = flacSiteSongId(song)
-        val title = song.optString("name").ifBlank { song.optString("title") }
-        if (id.isBlank() || title.isBlank()) return null
-        val artistValue = song.opt("artist")
-        val artist = when (artistValue) {
-            is JSONArray -> (0 until artistValue.length()).mapNotNull { i ->
-                when (val a = artistValue.opt(i)) {
-                    is JSONObject -> a.optString("name").ifBlank { null }
-                    is String -> a.trim().ifBlank { null }
-                    else -> null
-                }
-            }.joinToString(" / ")
-            is JSONObject -> artistValue.optString("name")
-            is String -> artistValue
-            else -> song.optString("artists")
-                .ifBlank { song.optString("singer") }
-                .ifBlank { song.optString("artistName") }
-        }
-        return FlacSiteSong(
-            id = id,
-            platform = platform,
-            title = title,
-            artist = artist.ifBlank { "未知歌手" },
-            album = song.optString("album_name")
-                .ifBlank { song.optString("album") }
-                .ifBlank { song.optString("albumName") },
-            sign = song.optString("sign"),
-            time = song.optString("time"),
-            coverUrl = normalizeCoverUrl(
-                listOf(
-                    song.optString("pic_url"),
-                    song.optString("coverUrl"),
-                    song.optString("cover"),
-                    song.optString("pic"),
-                    song.optString("picurl"),
-                    song.optString("album_img"),
-                ).firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty()
-            ),
-            coverId = listOf(song.optString("pic_id"), song.optString("picId"), song.optString("picture_id"))
-                .firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty(),
-            lyricId = song.optString("lyric_id").ifBlank { song.optString("lyricId") }.ifBlank { id },
-            urlId = song.optString("url_id").ifBlank { id },
-            durationMs = parseFlacSongDurationMs(song),
-        )
-    }
-
-    private fun parseFlacSongDurationMs(song: JSONObject): Long {
-        val raw = listOf("dt", "duration_ms", "duration", "length")
-            .asSequence()
-            .mapNotNull { key ->
-                song.optString(key).trim().takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-            }
-            .mapNotNull { value ->
-                value.toDoubleOrNull()?.takeIf { it > 0.0 }?.let { number ->
-                    if (number < 10_000.0) (number * 1_000.0).toLong() else number.toLong()
-                } ?: run {
-                    val parts = value.split(':').mapNotNull { it.toLongOrNull() }
-                    when (parts.size) {
-                        2 -> (parts[0] * 60L + parts[1]) * 1_000L
-                        3 -> (parts[0] * 3_600L + parts[1] * 60L + parts[2]) * 1_000L
-                        else -> null
-                    }
-                }
-            }
-            .firstOrNull()
-        return raw?.takeIf { it > 0L } ?: 0L
-    }
-
-    private fun normalizeCoverUrl(raw: String?): String {
-        val value = raw?.trim().orEmpty()
-        return when {
-            value.isBlank() || value.equals("null", ignoreCase = true) -> ""
-            value.startsWith("//") -> "https:$value"
-            value.startsWith("http://", ignoreCase = true) -> "https://" + value.substringAfter("://")
-            value.startsWith("https://", ignoreCase = true) -> value
-            else -> ""
-        }
     }
 
     private fun normalizeMatch(value: String): String =

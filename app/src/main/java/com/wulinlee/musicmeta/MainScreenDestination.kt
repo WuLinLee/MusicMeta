@@ -1600,7 +1600,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     }
                     playbackScope.launch {
                         val lyrics = withContext(Dispatchers.IO) {
-                            val nativeNetEaseId = if (song.platform == "wyy") {
+                            val nativeNetEaseId = if (song.platform == "wyy" || song.platform == "netease") {
                                 song.id.toLongOrNull()?.takeIf { it > 0L } ?: 0L
                             } else 0L
                             if (song.platform == "local") {
@@ -2207,7 +2207,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     try {
                         val cookie = if (pendingNext.platform == "local") null else readFlacSiteCookieHeader()
                         val lyrics = withContext(Dispatchers.IO) {
-                            val nativeNetEaseId = if (pendingNext.platform == "wyy") {
+                            val nativeNetEaseId = if (pendingNext.platform == "wyy" || pendingNext.platform == "netease") {
                                 pendingNext.id.toLongOrNull()?.takeIf { it > 0L } ?: 0L
                             } else 0L
                             if (pendingNext.platform == "local") {
@@ -2257,7 +2257,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         artist = snapshot.artist,
                         album = snapshot.album,
                         sign = "",
-                        time = snapshot.durationMs.toString(),
+                        time = "",
                         coverUrl = snapshot.coverUrl,
                         durationMs = snapshot.durationMs.toLong(),
                     )
@@ -2281,19 +2281,65 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         "已恢复《${snapshot.title}》的播放位置。"
                     }
                     playbackScope.launch {
+                        var expectedKey = sourceSongKey(restoredSong)
                         try {
                             val cookie = if (restoredSong.platform == "local") null else readFlacSiteCookieHeader()
+                            val isHiCnSong = restoredSong.platform != "local" &&
+                                !restoredSong.platform.startsWith("gd:")
+                            val refreshedSong = if (isHiCnSong) {
+                                withContext(Dispatchers.IO) {
+                                    val keywords = gdStudioSearchKeywords(
+                                        listOf(restoredSong.title, restoredSong.artist)
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" "),
+                                        restoredSong.title,
+                                    )
+                                    var matched: FlacSiteSong? = null
+                                    for (keyword in keywords) {
+                                        val candidates = try {
+                                            flacProvider.search(
+                                                keyword = keyword,
+                                                platform = MusicSourceConfig.normalizePlatform(restoredSong.platform),
+                                                cookie = cookie,
+                                                userAgent = fallbackUserAgent,
+                                                backend = MusicSourceConfig.BACKEND_FLAC_SITE,
+                                                forceRefresh = true,
+                                                allowSecondaryKeyword = false,
+                                            )
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            emptyList()
+                                        }
+                                        matched = selectRestoredSourceCandidate(restoredSong, candidates)
+                                        if (matched != null) break
+                                    }
+                                    matched
+                                }
+                            } else {
+                                null
+                            }
+                            if (previewPlaybackGeneration != restoreGeneration ||
+                                previewSong?.let(sourceSongKey) != sourceSongKey(restoredSong)
+                            ) return@launch
+                            if (isHiCnSong && refreshedSong == null) {
+                                isPreviewLyricsLoading = false
+                                return@launch
+                            }
+                            val activeSong = refreshedSong ?: restoredSong
+                            expectedKey = sourceSongKey(activeSong)
+                            if (activeSong != restoredSong) previewSong = activeSong
                             val lyrics = withContext(Dispatchers.IO) {
-                                val nativeNetEaseId = if (restoredSong.platform == "wyy") {
-                                    restoredSong.id.toLongOrNull()?.takeIf { it > 0L } ?: 0L
+                                val nativeNetEaseId = if (activeSong.platform == "wyy" || activeSong.platform == "netease") {
+                                    activeSong.id.toLongOrNull()?.takeIf { it > 0L } ?: 0L
                                 } else 0L
-                                if (restoredSong.platform == "local") {
+                                if (activeSong.platform == "local") {
                                     runCatching {
-                                        LocalMusicScanner.readEmbeddedLyricsPair(context, Uri.parse(restoredSong.id))
+                                        LocalMusicScanner.readEmbeddedLyricsPair(context, Uri.parse(activeSong.id))
                                     }.getOrDefault(PreviewLyrics())
                                 } else {
                                     playbackLyricsRepository.resolveStreamLyrics(
-                                        song = restoredSong,
+                                        song = activeSong,
                                         nativeNetEaseId = nativeNetEaseId,
                                         cookie = cookie,
                                         userAgent = fallbackUserAgent,
@@ -2302,7 +2348,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             }
                             if (
                                 previewPlaybackGeneration == restoreGeneration &&
-                                previewSong?.let(sourceSongKey) == sourceSongKey(restoredSong)
+                                previewSong?.let(sourceSongKey) == expectedKey
                             ) {
                                 previewLyrics = lyrics.original.trim()
                                 previewTranslatedLyrics = lyrics.translated.trim()
@@ -2311,7 +2357,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: Exception) {
-                            if (previewSong?.let(sourceSongKey) == sourceSongKey(restoredSong)) {
+                            if (previewSong?.let(sourceSongKey) == expectedKey) {
                                 isPreviewLyricsLoading = false
                                 captureError("恢复当前歌曲歌词", error)
                             }
@@ -4179,7 +4225,9 @@ private fun previewSourceLabel(song: FlacSiteSong): String = when {
 
 private fun metadataTrackForSource(song: FlacSiteSong): MusicTrack {
     // Only a native NetEase ID is safe to pass to NetEase-specific metadata APIs.
-    val neteaseId = if (song.platform == "wyy") song.id.toLongOrNull()?.takeIf { it > 0L } ?: 0L else 0L
+    val neteaseId = if (song.platform == "wyy" || song.platform == "netease") {
+        song.id.toLongOrNull()?.takeIf { it > 0L } ?: 0L
+    } else 0L
     return MusicTrack(
         id = neteaseId,
         title = song.title,

@@ -1,5 +1,7 @@
 # Phase 3 收尾记录 — 音源 Provider 插件化
 
+> 历史阶段记录：本文保留 Phase 3 当时的验收上下文；hi.cn 协议之后已升级，当前实现以 README 与 `phase-3-provider-architecture.md` 为准。
+
 ## 当前结论
 
 Phase 3 的目标是让内置音源通过清晰的 Kotlin 能力契约与精确注册表接入，并为未来远程源规则建立安全边界；本阶段不要求启用任何远程 Provider。
@@ -51,7 +53,7 @@ PR #72 的 Artifacts：
 
 ### Behavior invariants
 
-- GD Studio 平台为 NetEase、Kuwo、JOOX、Bilibili；hi.cn 为 NetEase、Kuwo。hi.cn 请求 NetEase 时仍使用 wyy 映射。
+- GD Studio 平台为 NetEase、Kuwo、JOOX、Bilibili；hi.cn 为 NetEase、Kuwo。hi.cn 请求 NetEase 当前使用 `myhkw + type=wy`，通过 `media_id/time/sign` 解析地址与歌词；候选内部保留 `wyy` 兼容别名。当前新版 `myhkw` 仅支持 MP3，旧酷我仍支持 FLAC，不自动降级。
 - GD Studio 不接收 WebView Cookie；hi.cn Cookie 仍可选。
 - GD Studio direct → Otter 同服务路径、429 / API business error stop、公共 5xx 限制和签名参数继续交给旧网络核心。
 - hi.cn SafeLine 468 与 HTTP 401 / 403 分开分类，5xx 单次重试、同平台最多三个匹配候选规则继续保留。
@@ -76,7 +78,7 @@ PR #72 的 Artifacts：
 应至少验证：
 1. 用户选择的 backend、平台、质量分别保存，重启应用后不互相覆盖。
 2. GD Studio 四个平台搜索 / 试听 / 下载 / 封面 / 歌词路径及 Cookie 隔离。
-3. hi.cn 网易云 wyy 映射、Kuwo、无 Cookie、可选 Cookie、468、401/403、5xx 单次重试和同平台最多三候选。
+3. hi.cn 网易云 `myhkw + type=wy`（内部 `wyy` 兼容别名）与 `media_id/time/sign`、Kuwo、无 Cookie、可选 Cookie、468、401/403、5xx 单次重试和同平台最多三候选；新版 `myhkw` 选 FLAC 明确报错，酷我 FLAC 继续可用。
 4. URL / 搜索缓存、候选标记、错误摘要与最近操作轨迹脱敏。
 5. 歌词、封面补全及独立 PublicPlaylistProvider 行为。
 6. 设置页显示能力与描述符一致，且不更改用户选择。

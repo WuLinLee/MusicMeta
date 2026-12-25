@@ -20,7 +20,7 @@ MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 A
 ### 当前实现边界
 
 - **歌单：** 使用网易云公开只读接口读取歌单元数据、曲目 ID 和分批歌曲详情；不承诺私密歌单或必须登录授权的内容可用。
-- **音源：** 用户明确选择 GD Studio 或 flac.music.hi.cn。GD Studio 当前配置网易云、酷我、JOOX、Bilibili；hi.cn 适配器当前只实现网易云和酷我。GD Studio 的 `.xyz/.org` 主机切换仍属于同一服务，不代表跨服务自动切换。
+- **音源：** 用户明确选择 GD Studio 或 flac.music.hi.cn。GD Studio 当前配置网易云、酷我、JOOX、Bilibili；hi.cn 适配器当前只实现网易云和酷我。GD Studio 的 `.xyz/.org` 主机切换仍属于同一服务，不代表跨服务自动切换。hi.cn 对网易云使用 `platform=myhkw&type=wy` 搜索，并通过响应中的 `media_id/time/sign` 解析地址和歌词；内部平台仍归一为 `netease`（hi.cn 候选保留兼容别名 `wyy`）。当前新版 `myhkw` 上游只支持 MP3，选择 FLAC 会明确报错且不会自动降级；酷我旧接口仍支持 FLAC。
 - **下载：** 先解析下载地址，再检查 HTTP 响应和音频内容，之后可选写入标签、封面和歌词，并保存到 MediaStore 或用户授权的 SAF 目录。
 - **播放器（Phase 2 已合入 main）：** `MusicMetaPlaybackService` 独占一个 Media3 ExoPlayer 和 MediaSession；`PlayerConnection` 通过 MediaController 将唯一播放状态与时间轴提供给 MiniPlayer、NowPlayingSheet 和悬浮窗。在线 / 本地 URI 使用相应 Media3 DataSource，沿用同域 Cookie、User-Agent、Referer 安全策略；队列随机候选继续由 `PlaybackQueuePolicy` 决定，ExoPlayer 内建 Shuffle 不作为策略来源。旧 `PreviewPlayer` / Android `MediaPlayer` 及 `MediaSessionCompat` 服务已从主线清理。Phase 2 的 PR #66–#70 已随 PR #90 合入 main；v1.80 正式 Release 已包含 Phase 2 主线集成。
 - **自动化验收：** 当前 CI 执行 JVM 单元测试、Release 构建、APK 对齐、签名和包信息检查；CI 成功不等于第三方音源和 Android 真机交互已完成端到端验收。
@@ -55,7 +55,8 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 ### v1.62–v1.63 音源 API 历史记录（非当前版本说明）
 
 - GD Studio 搜索、试听地址、封面和歌词请求统一采用维护中的客户端协议：先读取对应主机的服务端时间，再按当前 API 版本生成签名，并向 `music.gdstudio.xyz` 请求；该主机不可用或返回接口错误时再尝试 `music.gdstudio.org`。备用主机仍属于 GD Studio，不会悄悄切换到另一家 API。
-- 搜索结果解析同时保留曲目 `id` 与音频解析用的 `url_id`；hi.cn 兼容多种公开返回结构及 `rid` 字段，减少服务端响应格式变化造成的空结果或无效下载 ID。
+- 搜索结果解析同时保留曲目 `id` 与音频解析用的 `url_id`；hi.cn 兼容多种公开返回结构及 `rid` 字段，并读取新版 `myhkw` 的 `media_id`、响应 `platform`、`time` 与 `sign`，减少服务端响应格式变化造成的空结果或无效下载 ID。
+- hi.cn 网易云搜索请求 `platform=myhkw&type=wy`，酷我继续请求 `platform=kuwo`；解析后的内部平台仍为 `wyy` / `kuwo`。下载地址与歌词请求使用 `media_id`（旧酷我回退数字 ID）；缺少新版 `media_id` 时提示重新搜索，不发送数字 ID。新版 `myhkw` 返回“仅支持 MP3 音频”时明确提示无法提供 FLAC、不会自动降级；酷我 FLAC 继续可用。
 - hi.cn 返回 `Song not found / invalid response` 时优先作为当前候选无效处理，不再一概误报为网页验证；可重新搜索一次并仅在曲名精确、歌手兼容且新签名/时间等元数据确实更新时重试。
 - GD Studio 主机切换时保留两个主机各自的 API 错误链（包括 suppressed exceptions），因此备用主机网络故障不会吞掉首个主机明确返回的“source 不支持”信息；只有收到明确平台拒绝时才尝试其他已配置的稳定平台。
 - 使用需要授权或验证的站点时，应用只提示用户手动在网页完成验证，不绕过网站的访问控制。
@@ -83,7 +84,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 
 - **歌单导入：** 读取网易云公开歌单；可尝试通过用户 ID 定位“我喜欢的音乐”。私密、受限或要求登录授权的歌单不保证可访问。
 - **连续列表、排序与筛选：** 歌单向下滚动时自动追加后续曲目；可按加入时间新到旧、旧到新或歌曲名 A–Z 排序。旧缓存缺少加入时间时可重新同步刷新；上游仍未提供时间的曲目会保留在日期排序结果末尾。本地曲库采用虚拟滚动列表。歌单和本地列表向下滚动后都会出现小型回到顶部按钮，不再提供每页数量或手动跳页控件。
-- **直接搜歌与音源候选：** 可按歌名 / 歌手搜索候选音源。GD Studio 当前配置网易云、酷我、JOOX、Bilibili；flac.music.hi.cn 当前适配网易云、酷我。应用按用户选择的后端和平台工作，不应静默跨服务切换；GD Studio 的 `.xyz/.org` 镜像切换仍属于 GD Studio。候选可能存在同名翻唱、现场版、重制版或不同母带，下载前应核对曲名、歌手、专辑和版本。
+- **直接搜歌与音源候选：** 可按歌名 / 歌手搜索候选音源。GD Studio 当前配置网易云、酷我、JOOX、Bilibili；flac.music.hi.cn 当前适配网易云、酷我。应用按用户选择的后端和平台工作，不应静默跨服务切换；GD Studio 的 `.xyz/.org` 镜像切换仍属于 GD Studio。hi.cn 网易云使用 `myhkw + type=wy` 新协议且当前仅提供 MP3，酷我仍可提供 FLAC，不会静默降级。候选可能存在同名翻唱、现场版、重制版或不同母带，下载前应核对曲名、歌手、专辑和版本。
 - **快速查找并播放：** 每首歌曲“找音源”按钮旁边的纯图标按钮会搜索并尝试播放第一个匹配结果。
 - **本地曲库：** 扫描常见音乐目录（包括 `Download/-07-MusicMeta` 和 `Music`），也可以选择有权访问的本地音乐文件夹；点击歌曲可开始试听。
 - **歌曲信息与文件整理：** 在来源可提供的范围内补充封面、原文歌词、翻译、罗马音或逐字歌词；可写入音频标签并按设置另存 LRC 文件。
@@ -243,7 +244,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 
 ## 悬浮迷你播放器
 
-### 当前行为（main 源码版本 v1.81）
+### 当前行为（main 源码版本 v1.83）
 
 封面、上下侧键和歌词卡片仍分开管理；系统悬浮窗的窗口位置更新会保留歌词面板的真实高度，不再把它意外压回 64dp。默认歌词面板恢复紧凑的 70dp 高度，正文可用高度约 48dp，正常字号下长句自动折为最多两行，底部 18dp 进度区域独立保留。用户主动增大歌词字号时，面板才按两行所需高度自适应增长。无悬浮窗权限的应用内备用播放器使用相同高度规则，歌词面板顶部与封面顶部对齐，播放模式 / 时间 / 播放按钮跟随封面移动，不再叠到进度线上。原有 1.587 宽度比例、4dp 侧键间距、半透明暗底、薄荷绿文字和轻微阴影保持不变。
 
@@ -270,7 +271,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 - 如果本地歌词格式无法可靠识别原文与译文，应用保留原始歌词文本而不擅自丢弃内容；没有可用时间轴的译文无法同步时，回退显示其第一行。
 - 收起歌词栏后，歌词卡片窗口会被移除；封面仍可拖动，上下侧键仍可点击，卡片原本覆盖的透明区域会让出给后方应用。
 
-播放进度仍由 MainActivity 提供唯一时间轴，悬浮服务不另行递增进度。试听播放器对象仍由 Activity 持有，但通过 `PreviewPlayer` 接口调用 Android adapter；这不是独立的持久后台播放架构。**CI 成功不代表已经完成真实设备端到端验收**，尤其应在设备上核验展开歌词栏双向拖动、透明背景和进度轨道、上一首/下一首是否保持原歌单、长按 5 秒彻底关闭以及画圈定位。
+播放进度由 `MusicMetaPlaybackService` 中唯一的 ExoPlayer / MediaSession 时间轴提供，`PlayerConnection` 将同一快照交给应用内播放器和悬浮窗；悬浮服务不另行递增进度，也不持有第二个播放器。**CI 成功不代表已经完成真实设备端到端验收**，尤其应在设备上核验展开歌词栏双向拖动、透明背景和进度轨道、上一首/下一首是否保持原歌单、长按 5 秒彻底关闭以及画圈定位。
 
 
 ## 技术架构与源码地图
@@ -291,9 +292,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `LocalMusicViewModel.kt` | 本地曲库快照、扫描状态和扫描结果事件；系统权限与 SAF 目录选择仍由 Activity 处理 |
 | `MusicSearchViewModel.kt` | 候选列表、搜索 loading、请求取消和过期结果隔离 |
 | `DownloadViewModel.kt` | 下载状态、音源 URL 解析、HTTP(S) URL 校验和下载结果一次性事件 |
-| `DownloadCoordinator.kt` / `AndroidDownloadWorkflowDataSource.kt` | 协调下载各阶段，并将 Android Context、IO、MediaStore / SAF 操作放入适配层 |
-| `DownloadCoordinator.kt` | 下载阶段编排；组合现有下载、元数据、标签、歌词、文件夹解析与媒体发布组件 |
-| `PreviewPlayer.kt` | `PreviewPlayer` 接口、Factory 和 `MediaPlayer` Android adapter；不拥有播放队列或服务生命周期 |
+| `DownloadCoordinator.kt` | 下载阶段编排；组合现有下载、元数据、标签、歌词、文件夹解析与媒体发布组件，Android Context / IO / MediaStore / SAF 操作由同文件内的 `AndroidDownloadWorkflowDataSource` 适配 |
 | `GdStudioApiClient.kt` | GD Studio 服务端时间、签名版本、请求签名、主机切换和错误处理 |
 | `MusicSourceConfig.kt` | 音源服务 / 平台配置、请求缓存和歌单 100 首批次缓存键 |
 | `MetadataProvider.kt` | 歌词、封面补全与第三方响应解析 |
@@ -345,11 +344,11 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 - Kotlin Coroutines、OkHttp 4.12.0、Coil 2.7.0、jaudiotagger 3.0.1。
 - JUnit 4 与 Kotlin Coroutines Test；JVM 测试覆盖 Repository 参数转发、ViewModel 状态 / 取消 / 事件、下载策略、音源配置与签名、歌词、悬浮窗布局、本地排序和播放队列。当前没有覆盖真实 `MediaPlayer` 输出、SAF / MediaStore 端到端下载的 Android instrumentation / 真机测试。
 
-项目目前没有集成 Room 或 DI 框架。当前 main 使用 Media3 1.9.4 的 MediaSessionService / ExoPlayer / MediaController；服务是唯一 Player 与播放时间轴所有者，应用 UI 和三窗口悬浮层只消费 Controller 快照并发送控制指令。旧 MediaPlayer / MediaSessionCompat 文件及依赖已移除。Phase 2 已随 PR #90 合入 main；但现存 v1.73 正式 Release 仍是来自 Phase 1A 备份分支的旧发布资产，并不等同于本次集成代码的正式版本。
+项目目前没有集成 Room 或 DI 框架。当前 main 使用 Media3 1.9.4 的 MediaSessionService / ExoPlayer / MediaController；服务是唯一 Player 与播放时间轴所有者，应用 UI 和三窗口悬浮层只消费 Controller 快照并发送控制指令。旧 MediaPlayer / MediaSessionCompat 文件及依赖已移除。Phase 2 已随 PR #90 合入 main，并包含在 v1.80 及之后的主线正式版中；当前正式版为 v1.83，历史 v1.73 备份 Release 不再代表当前主线源码。
 
 ## 数据源与使用边界
 
-项目从第三方服务获取可访问的歌单、候选音源、歌词和封面。歌单元数据与曲目详情由网易云公开只读接口提供；音源服务由用户在 GD Studio API 与 flac.music.hi.cn 之间明确选择。当前 GD Studio 配置网易云、酷我、JOOX、Bilibili；hi.cn 适配器只实现网易云与酷我。GD Studio 的主机故障切换（music.gdstudio.xyz / music.gdstudio.org）仍属于 GD Studio 服务内部；候选失效时的有限重搜也只在当前选定服务内进行，不应静默跨服务切换。GD Studio 搜索、试听地址、封面和歌词请求使用各自的缓存；服务端仍可能限流并返回 HTTP 429 / 403。LRCLIB 和 iTunes Search 用于部分歌词 / 封面补全。接口、域名和访问策略可能改变，实际使用以当前 Provider 实现和服务条款为准。
+项目从第三方服务获取可访问的歌单、候选音源、歌词和封面。歌单元数据与曲目详情由网易云公开只读接口提供；音源服务由用户在 GD Studio API 与 flac.music.hi.cn 之间明确选择。当前 GD Studio 配置网易云、酷我、JOOX、Bilibili；hi.cn 适配器只实现网易云与酷我。hi.cn 网易云使用 `myhkw + type=wy` 新协议与 `media_id`，当前仅支持 MP3；酷我旧协议仍支持 FLAC，失败时不自动降级或切换音源。GD Studio 的主机故障切换（music.gdstudio.xyz / music.gdstudio.org）仍属于 GD Studio 服务内部；候选失效时的有限重搜也只在当前选定服务内进行，不应静默跨服务切换。GD Studio 搜索、试听地址、封面和歌词请求使用各自的缓存；服务端仍可能限流并返回 HTTP 429 / 403。LRCLIB 和 iTunes Search 用于部分歌词 / 封面补全。接口、域名和访问策略可能改变，实际使用以当前 Provider 实现和服务条款为准。
 
 - 不承诺私密歌单、受限资源或需要登录授权的内容可用。
 - 不保证第三方音源长期可访问，也不保证每首歌曲都能找到完全匹配的录音版本。
@@ -403,9 +402,9 @@ CI 会另外执行 APK 对齐、签名、签名证书验证和包名检查。构
 
 ## 版本与签名
 
-- 当前 main 源码版本名：`1.81`
-- 当前 main 源码版本号：`versionCode = 79`
-- 当前 main 源码及正式 Release：`v1.81`，发行资产以对应 GitHub Release 为准。版本元数据以 `app/build.gradle.kts` 为准。
+- 当前 main 源码版本名：`1.83`
+- 当前 main 源码版本号：`versionCode = 81`
+- 当前 main 源码及正式 Release：`v1.83`，发行资产以对应 GitHub Release 为准。版本元数据以 `app/build.gradle.kts` 为准。
 - Gradle 版本元数据位于 `app/build.gradle.kts`；用户可见变更记录位于 `RELEASE_NOTES.md`。
 
 GitHub Actions 工作流会设置 JDK 17 和 Gradle 8.9，检查资源后运行 JVM 单元测试、构建 Release、对 APK 执行 zipalign / 签名 / 校验，再上传 APK 并创建 Release。常规 `main` push 会创建预览发布；提交信息以 `release:` 开头时走正式发布逻辑。已有同名 Release 默认不会覆盖，只有明确的 `release: refresh v...` 提交才允许刷新现有版本。

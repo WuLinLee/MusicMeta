@@ -43,7 +43,7 @@
 
 | 状态 | 测试项 | 操作步骤 | 预期结果 | 实测结果 |
 |---|---|---|---|---|
-| ☐ 待验收 | 网易云映射 | 选择 hi.cn / 网易云并搜索 | UI / Registry 使用 netease，hi.cn 请求参数映射为 wyy | 未验证 |
+| ☐ 待验收 | 网易云映射 | 选择 hi.cn / 网易云并搜索 | UI / Registry 使用 netease，hi.cn 搜索请求使用 `platform=myhkw&type=wy`，候选内部平台保留 `wyy` 兼容别名并携带 `media_id/time/sign` | 未验证 |
 | ☐ 待验收 | 酷我搜索 | 选择 hi.cn / 酷我并搜索 | hi.cn 请求使用 kuwo，不得发送给 GD Studio | 未验证 |
 | ☐ 待验收 | Cookie 可选 | 清空 WebView Cookie 后尝试一次正常搜索 | 不因为 Cookie 缺失就预先阻止 AJAX；由真实 HTTP / API 响应决定 | 未验证 |
 | ☐ 待验收 | 首页 warm-up | 在 WebView 有会话时打开站点，再搜索 | warm-up best-effort；正确合并 Set-Cookie，空值 Cookie 仍被保留 | 未验证 |
@@ -53,7 +53,7 @@
 | ☐ 待验收 | 业务 API 错误 | 用可控 HTTP 2xx + 非成功 API code 测试 | 与 HTTP 错误和 SafeLine 挑战分开报告 | 未验证 |
 | ☐ 待验收 | 同平台候选刷新 | 选取有失效直链的测试候选并重新解析 | 只在同一平台刷新，曲名规范化精确匹配、歌手兼容匹配，最多尝试 3 个候选 | 未验证 |
 | ☐ 待验收 | 不跨平台 / Provider | 在平台不支持或候选来源标记不匹配时解析 | 显式失败，不改成另一平台或另一服务 | 未验证 |
-| ☐ 待验收 | URL 缓存失效 | 使用测试候选请求同一地址并触发失效 | 缓存键继续包含平台、歌曲 ID、格式、码率、time、sign；只失效该条目 | 未验证 |
+| ☐ 待验收 | URL 缓存失效 | 使用测试候选请求同一地址并触发失效 | 缓存键包含平台、歌曲 ID、`upstreamPlatform`、`upstreamMediaId`、格式、码率、time、sign；只失效该条目，TTL 仍为 50 分钟 | 未验证 |
 
 ## 5. 封面、歌词与歌单边界
 
@@ -62,7 +62,7 @@
 | ☐ 待验收 | hi.cn 候选自带封面 | 播放封面 URL 有效的 hi.cn 候选 | 使用候选封面，不额外查询音频地址 | 未验证 |
 | ☐ 待验收 | hi.cn 缺失封面 | 选择没有封面 URL / coverId 的 hi.cn 候选 | 保留历史封面补全语义；只补封面，不切换试听 / 下载源 | 未验证 |
 | ☐ 待验收 | GD 歌词 | 播放或下载 GD Studio 候选 | 继续使用 GD Studio lyricId / 原有歌词缓存 | 未验证 |
-| ☐ 待验收 | hi.cn 歌词 | 播放或下载 hi.cn 候选 | 继续使用 hi.cn 候选的 songid/time/sign；可用时按旧逻辑补齐翻译 | 未验证 |
+| ☐ 待验收 | hi.cn 歌词 | 播放或下载 hi.cn 候选 | 新版 myhkw 使用 `platform=myhkw&songid=<media_id>&time&sign`，旧酷我使用 `platform=kuwo&songid=<数字 ID>&time&sign`；可用时按旧逻辑补齐翻译 | 未验证 |
 | ☐ 待验收 | 独立歌单 Provider | 导入公开歌单及红心歌单并翻页 | PublicPlaylistProvider 仍独立工作；曲目 ID 顺序、重复项、分页和缺失详情回退不变 | 未验证 |
 | ☐ 待验收 | 歌词来源优先级 | 对照在线预览和下载歌词 | NetEase / 所选来源 / LRCLIB 与 Metadata 各自原优先级保持，不误变成音频 Provider | 未验证 |
 

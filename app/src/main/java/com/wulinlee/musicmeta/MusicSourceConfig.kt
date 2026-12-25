@@ -55,7 +55,21 @@ internal object MusicSourceConfig {
         (gdStudioPlatforms + flacSitePlatforms)
             .firstOrNull { it.id == normalizePlatform(value) }?.label ?: value
 
+    /** hi.cn search form `platform`: the upgraded NetEase adapter uses myhkw; Kuwo keeps its legacy value. */
     fun toFlacSitePlatform(value: String): String = when (normalizePlatform(value)) {
+        "netease" -> "myhkw"
+        "kuwo" -> "kuwo"
+        else -> throw IOException("flac.music.hi.cn 当前适配器只支持网易云和酷我；请切换到 GD Studio 使用其他平台。")
+    }
+
+    /** hi.cn search form `type`, required only by the myhkw adapter. */
+    fun toFlacSiteSearchType(value: String): String? = when (normalizePlatform(value)) {
+        "netease" -> "wy"
+        else -> null
+    }
+
+    /** Internal platform marker kept on hi.cn candidates; NetEase retains the legacy `wyy` alias. */
+    fun toFlacSiteResultPlatform(value: String): String = when (normalizePlatform(value)) {
         "netease" -> "wyy"
         "kuwo" -> "kuwo"
         else -> throw IOException("flac.music.hi.cn 当前适配器只支持网易云和酷我；请切换到 GD Studio 使用其他平台。")
