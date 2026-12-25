@@ -7,9 +7,9 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
-import javax.net.ssl.Handshake
 import okhttp3.Call
 import okhttp3.EventListener
+import okhttp3.Handshake
 import okhttp3.Protocol
 import okhttp3.Request
 
