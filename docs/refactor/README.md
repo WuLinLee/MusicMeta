@@ -1,6 +1,6 @@
 # MusicMeta 渐进式重构路线
 
-> **当前集成状态（2026-12-06）：** PR [#90](https://github.com/WuLinLee/MusicMeta/pull/90) 已以普通 Merge 合入 `main`，merge commit 为 `d6af863df10972223db97ea58fcf3bed4ced2c71`。PR #47–#90 的 482 个提交完整进入主线：Phase 1A / 1B / 1C、Phase 2 Media3、Phase 3 Provider、Phase 4 下载任务，以及后续 Phase 5 / 6 与播放、通知、悬浮窗和列表体验修复。封面长按显隐控制阈值为 300ms。下文以具体日期记录的旧状态均为历史快照，不能再作为当前 PR / 分支状态使用。
+> **历史状态说明（2026-12-26）：** 本目录保存 Phase 0–4 的设计、PR 和验收快照，当前产品状态以仓库 [README](../../README.md) 与 [版本记录](../../RELEASE_NOTES.md) 为准。PR [#90](https://github.com/WuLinLee/MusicMeta/pull/90) 已将 Phase 1A / 1B / 1C、Phase 2 Media3、Phase 3 Provider、Phase 4 下载任务及相关体验修复合入 `main`；当前正式版为 v1.86。下文出现的“PR 未合并”“main 仍为 1.72”“分支仍开放”等表述均只描述当时快照，不代表当前 GitHub 或源码状态；真实分支与 PR 状态以 GitHub 为准。
 
 > 本文件定义后续重构的顺序、边界和验收方式。它是计划，不代表尚未实施的阶段已经完成。
 >
