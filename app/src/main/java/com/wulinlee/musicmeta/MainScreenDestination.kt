@@ -192,6 +192,9 @@ private data class PendingPreviewTrace(
 @Composable
 internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, playlistViewModel: PlaylistViewModel, musicSearchViewModel: MusicSearchViewModel, downloadViewModel: DownloadViewModel, appState: MusicMetaAppState, playerConnection: PlayerConnection, playbackScope: kotlinx.coroutines.CoroutineScope, tabNavController: NavHostController) {
     val context = LocalContext.current
+    LaunchedEffect(context) {
+        DiagnosticLog.configure(context)
+    }
     val currentTabEntry by tabNavController.currentBackStackEntryAsState()
     val currentMainTab = currentTabEntry?.destination?.route ?: appState.initialMainTabRoute
     val localMusicUiState by localMusicViewModel.state.collectAsState()
@@ -409,6 +412,11 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 status = "复制失败：" + (error.message ?: "请重试")
             }
         }
+    }
+    val clearDiagnostics: () -> Unit = {
+        RecentOperationTrace.clear()
+        errorReports = emptyList()
+        status = "已清空错误摘要与最近操作轨迹。"
     }
     val copySongAndArtist: (String, String) -> Unit = { title, artist ->
         val textToCopy = listOf(title.trim(), artist.trim())
@@ -3673,6 +3681,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             onOpenGuide = { showInteractionHelp = true },
                             onOpenDownloadSite = openDownloadSiteSessionPage,
                             onCopyDiagnostics = copyErrorReport,
+                            onClearDiagnostics = clearDiagnostics,
                         )
                     }
                 }

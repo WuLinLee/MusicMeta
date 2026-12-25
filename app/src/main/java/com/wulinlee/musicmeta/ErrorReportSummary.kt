@@ -34,10 +34,12 @@ internal data class RecentOperationEvent(
     val route: String,
     val result: String,
     val elapsedMillis: Long,
+    val attempt: Int = 1,
+    val networkPhases: List<NetworkPhaseTiming> = emptyList(),
 )
 
 internal object RecentOperationTrace {
-    const val MAX_EVENTS = 12
+    const val MAX_EVENTS = 24
     private val lock = Any()
     private val events = ArrayDeque<RecentOperationEvent>()
 
@@ -51,6 +53,8 @@ internal object RecentOperationTrace {
         route: String,
         result: String,
         sourceType: String = "网络请求",
+        attempt: Int = 1,
+        networkPhases: List<NetworkPhaseTiming> = emptyList(),
     ) {
         val elapsed = ((System.nanoTime() - startedAtNanos) / 1_000_000L).coerceAtLeast(0L)
         val event = RecentOperationEvent(
@@ -62,18 +66,23 @@ internal object RecentOperationTrace {
             route = sanitizeRoute(route),
             result = sanitizeOperationResult(result),
             elapsedMillis = elapsed,
+            attempt = attempt.coerceIn(1, 9),
+            networkPhases = sanitizeNetworkPhases(networkPhases),
         )
         synchronized(lock) {
             events.addLast(event)
             while (events.size > MAX_EVENTS) events.removeFirst()
         }
+        DiagnosticLog.write(event)
     }
 
     fun snapshot(): List<RecentOperationEvent> = synchronized(lock) { events.toList() }
 
-    internal fun clearForTests() {
+    fun clear() {
         synchronized(lock) { events.clear() }
     }
+
+    internal fun clearForTests() = clear()
 
     private fun sanitizeService(value: String): String = when (value.trim().lowercase(Locale.ROOT)) {
         "gd studio", "gdstudio", "gd" -> "GD Studio"
@@ -147,6 +156,17 @@ internal object RecentOperationTrace {
             else -> "结果未知"
         }
     }
+
+    private fun sanitizeNetworkPhases(values: List<NetworkPhaseTiming>): List<NetworkPhaseTiming> {
+        val allowed = setOf("DNS", "TCP", "TLS", "首包", "响应体", "总计")
+        val totals = linkedMapOf<String, Long>()
+        values.take(8).forEach { timing ->
+            if (timing.label !in allowed) return@forEach
+            totals[timing.label] = (totals[timing.label] ?: 0L) +
+                timing.durationMillis.coerceIn(0L, 10 * 60 * 1000L)
+        }
+        return totals.map { (label, duration) -> NetworkPhaseTiming(label, duration) }
+    }
 }
 
 /** Classify a JSON API payload without retaining its body or business message. */
@@ -183,16 +203,25 @@ internal fun safeOperationFailureResult(error: Throwable): String {
 internal fun formatRecentOperationTrace(
     events: List<RecentOperationEvent> = RecentOperationTrace.snapshot(),
 ): String = buildString {
-    appendLine("最近操作轨迹（最多 12 条，已脱敏）")
+    appendLine("最近操作轨迹（最多 ${RecentOperationTrace.MAX_EVENTS} 条，已脱敏）")
     if (events.isEmpty()) {
         append("（暂无操作记录）")
     } else {
         events.takeLast(RecentOperationTrace.MAX_EVENTS).forEach { event ->
-            appendLine(
-                "${event.time} | ${event.service}/${event.platform} | ${event.sourceType} | " +
-                    "${event.operation} | ${event.route} | ${event.result} | ${event.elapsedMillis}ms",
-            )
+            appendLine(formatRecentOperationEvent(event))
         }
+    }
+}
+
+internal fun formatRecentOperationEvent(event: RecentOperationEvent): String = buildString {
+    append("${event.time} | ${event.service}/${event.platform} | ${event.sourceType} | ")
+    append("${event.operation} | ${event.route} | ${event.result} | ${event.elapsedMillis}ms")
+    if (event.attempt > 1) append(" | 重试#${event.attempt}")
+    if (event.networkPhases.isNotEmpty()) {
+        append(" | ")
+        append(event.networkPhases.joinToString(" · ") { phase ->
+            "${phase.label}=${phase.durationMillis}ms"
+        })
     }
 }
 

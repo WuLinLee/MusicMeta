@@ -150,9 +150,9 @@ class ErrorReportSummaryTest {
 
 
     @Test
-    fun recentOperationTraceKeepsLastTwelveEventsInChronologicalOrderWithTimeAndDuration() {
+    fun recentOperationTraceKeepsLastTwentyFourEventsInChronologicalOrderWithTimeAndDuration() {
         RecentOperationTrace.clearForTests()
-        repeat(15) { index ->
+        repeat(30) { index ->
             RecentOperationTrace.record(
                 startedAtNanos = System.nanoTime() - index * 1_000_000L,
                 service = "GD Studio",
@@ -164,9 +164,9 @@ class ErrorReportSummaryTest {
         }
 
         val events = RecentOperationTrace.snapshot()
-        assertEquals(12, events.size)
-        assertEquals("HTTP 203", events.first().result)
-        assertEquals("HTTP 214", events.last().result)
+        assertEquals(24, events.size)
+        assertEquals("HTTP 206", events.first().result)
+        assertEquals("HTTP 229", events.last().result)
         assertTrue(events.all { Regex("""^\d{2}:\d{2}:\d{2}$""").matches(it.time) })
         assertTrue(events.all { it.elapsedMillis >= 0L })
 
@@ -177,9 +177,59 @@ class ErrorReportSummaryTest {
             androidVersion = "14",
             recentOperations = events,
         )
-        assertTrue(report.contains("最近操作轨迹（最多 12 条，已脱敏）"))
-        assertTrue(report.indexOf("HTTP 203") < report.indexOf("HTTP 214"))
+        assertTrue(report.contains("最近操作轨迹（最多 24 条，已脱敏）"))
+        assertTrue(report.indexOf("HTTP 206") < report.indexOf("HTTP 229"))
         RecentOperationTrace.clearForTests()
+    }
+
+    @Test
+    fun networkPhaseCollectorKeepsOnlyFixedTimingsAndTotal() {
+        var now = 0L
+        val collector = NetworkPhaseCollector { now }
+        collector.callStarted()
+        now += 1_000_000L
+        collector.beginPhase("DNS")
+        now += 5_000_000L
+        collector.endPhase("DNS")
+        collector.beginPhase("TCP")
+        now += 7_000_000L
+        collector.endPhase("TCP")
+        collector.callFinished()
+
+        assertEquals(
+            listOf(
+                NetworkPhaseTiming("DNS", 5L),
+                NetworkPhaseTiming("TCP", 7L),
+                NetworkPhaseTiming("总计", 13L),
+            ),
+            collector.snapshot(),
+        )
+    }
+
+    @Test
+    fun recentOperationEventFormatsRetryAndRejectsUnknownPhaseLabels() {
+        RecentOperationTrace.clearForTests()
+        RecentOperationTrace.record(
+            startedAtNanos = System.nanoTime(),
+            service = "GD Studio",
+            platform = "netease",
+            operation = "url",
+            route = "直连",
+            result = "HTTP 503",
+            attempt = 2,
+            networkPhases = listOf(
+                NetworkPhaseTiming("DNS", 12L),
+                NetworkPhaseTiming("private-song-title", 99L),
+            ),
+        )
+
+        val line = formatRecentOperationEvent(RecentOperationTrace.snapshot().single())
+        assertTrue(line.contains("重试#2"))
+        assertTrue(line.contains("DNS=12ms"))
+        assertFalse(line.contains("private-song-title"))
+
+        RecentOperationTrace.clear()
+        assertTrue(RecentOperationTrace.snapshot().isEmpty())
     }
 
     @Test

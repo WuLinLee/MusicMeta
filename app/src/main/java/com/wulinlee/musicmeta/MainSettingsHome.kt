@@ -50,9 +50,12 @@ internal fun MainSettingsHome(
     onOpenGuide: () -> Unit,
     onOpenDownloadSite: () -> Unit,
     onCopyDiagnostics: () -> Unit,
+    onClearDiagnostics: () -> Unit,
 ) {
     var showPermissionDialog by remember { mutableStateOf(false) }
     var showProviderCapabilitiesDialog by remember { mutableStateOf(false) }
+    var showDiagnosticsDialog by remember { mutableStateOf(false) }
+    var diagnosticSnapshot by remember { mutableStateOf(emptyList<RecentOperationEvent>()) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("设置与维护", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Text("管理音源、下载、存储与应用维护。原有偏好设置保持不变。", fontSize = 13.sp, color = SubInk)
@@ -103,7 +106,7 @@ internal fun MainSettingsHome(
                     fontSize = 12.sp,
                 )
                 Text(
-                    "问题提示会临时显示在屏幕底部；复制的诊断记录仍保留完整操作轨迹。",
+                    "记录请求路线、网络阶段和耗时；不保存歌曲、地址、请求头或响应内容。",
                     color = SubInk,
                     fontSize = 11.sp,
                 )
@@ -113,6 +116,46 @@ internal fun MainSettingsHome(
             title = "复制错误摘要与最近操作轨迹",
             description = "用于排查问题；不会清空诊断记录",
             onClick = onCopyDiagnostics,
+        )
+        SettingsAction(
+            title = "查看最近诊断时间线",
+            description = "查看网络阶段、重试和缓存记录；debug 与 preview 同时写入 \$MusicMetaDiag",
+            onClick = {
+                diagnosticSnapshot = RecentOperationTrace.snapshot()
+                showDiagnosticsDialog = true
+            },
+        )
+    }
+    if (showDiagnosticsDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiagnosticsDialog = false },
+            title = { Text("最近诊断时间线", fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        formatRecentOperationTrace(diagnosticSnapshot),
+                        fontSize = 11.sp,
+                        color = Ink,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDiagnosticsDialog = false }) { Text("关闭") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        RecentOperationTrace.clear()
+                        diagnosticSnapshot = emptyList()
+                        onClearDiagnostics()
+                    },
+                ) {
+                    Text("清空")
+                }
+            },
+            containerColor = SurfaceColor,
         )
     }
     if (showProviderCapabilitiesDialog) {

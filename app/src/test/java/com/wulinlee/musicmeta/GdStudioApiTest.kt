@@ -22,6 +22,7 @@ import org.junit.Test
 class GdStudioApiTest {
     @Test
     fun publicGateway503FallsBackToCurrentSiteChecksumWithoutChangingProviderOrPlatform() {
+        RecentOperationTrace.clearForTests()
         val attempted = mutableListOf<Pair<String, String>>()
         var signedSource: String? = null
         var signedKeyword: String? = null
@@ -90,9 +91,10 @@ class GdStudioApiTest {
         assertEquals(
             listOf(
                 GdStudioApiClient.PUBLIC_API_HOST to "/api.php",
+                GdStudioApiClient.PUBLIC_API_HOST to "/api.php",
                 GdStudioApiClient.OTTER_PROXY_HOST to "/music-api",
             ),
-            attempted.take(2),
+            attempted.take(3),
         )
         assertTrue(attempted.contains("music.gdstudio.org" to "/"))
         assertTrue(attempted.contains("music.gdstudio.org" to "/js/crc32.min.js"))
@@ -110,6 +112,80 @@ class GdStudioApiTest {
                 "music.gdstudio.org",
             )
         })
+        assertEquals(
+            listOf(1, 2),
+            RecentOperationTrace.snapshot()
+                .filter { it.route == "直连" && it.result == "HTTP 503" }
+                .take(2)
+                .map { it.attempt },
+        )
+        RecentOperationTrace.clearForTests()
+    }
+
+    @Test
+    fun publicGatewayRetriesOneImmediate503AndStopsAfterSuccess() {
+        RecentOperationTrace.clearForTests()
+        val attemptedHosts = mutableListOf<String>()
+        var attempts = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                attempts++
+                attemptedHosts += chain.request().url.host
+                val code = if (attempts == 1) 503 else 200
+                val body = if (code == 200) {
+                    """{"code":0,"data":[]}"""
+                } else {
+                    """{"detail":"upstream unavailable"}"""
+                }
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message(if (code == 200) "OK" else "Service Unavailable")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val body = GdStudioApiClient.getText(
+            client,
+            linkedMapOf(
+                "types" to "search",
+                "source" to "netease",
+                "name" to "private keyword",
+            ),
+        )
+
+        assertEquals("""{"code":0,"data":[]}""", body)
+        assertEquals(2, attempts)
+        assertEquals(
+            listOf(
+                GdStudioApiClient.PUBLIC_API_HOST,
+                GdStudioApiClient.PUBLIC_API_HOST,
+            ),
+            attemptedHosts,
+        )
+        assertEquals(
+            listOf(1, 2),
+            RecentOperationTrace.snapshot().map { it.attempt },
+        )
+        assertFalse(formatRecentOperationTrace().contains("private keyword"))
+        RecentOperationTrace.clearForTests()
+    }
+
+    @Test
+    fun publicGatewayRetryPolicyAcceptsOnlyImmediateTransientServerStatuses() {
+        assertEquals(35L, GdStudioApiClient.PUBLIC_API_CALL_TIMEOUT_SECONDS)
+        assertTrue(GdStudioApiClient.shouldRetryPublicGateway(IOException("HTTP 502")))
+        assertTrue(GdStudioApiClient.shouldRetryPublicGateway(IOException("HTTP 503")))
+        assertTrue(GdStudioApiClient.shouldRetryPublicGateway(IOException("HTTP 521")))
+        assertFalse(GdStudioApiClient.shouldRetryPublicGateway(IOException("HTTP 429")))
+        assertFalse(GdStudioApiClient.shouldRetryPublicGateway(IOException("HTTP 400")))
+        assertFalse(
+            GdStudioApiClient.shouldRetryPublicGateway(
+                SocketTimeoutException("read timed out"),
+            ),
+        )
     }
 
     @Test

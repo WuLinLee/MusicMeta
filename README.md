@@ -25,6 +25,13 @@ MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 A
 - **播放器（Phase 2 已合入 main）：** `MusicMetaPlaybackService` 独占一个 Media3 ExoPlayer 和 MediaSession；`PlayerConnection` 通过 MediaController 将唯一播放状态与时间轴提供给 MiniPlayer、NowPlayingSheet 和悬浮窗。在线 / 本地 URI 使用相应 Media3 DataSource，沿用同域 Cookie、User-Agent、Referer 安全策略；队列随机候选继续由 `PlaybackQueuePolicy` 决定，ExoPlayer 内建 Shuffle 不作为策略来源。旧 `PreviewPlayer` / Android `MediaPlayer` 及 `MediaSessionCompat` 服务已从主线清理。Phase 2 的 PR #66–#70 已随 PR #90 合入 main；v1.80 正式 Release 已包含 Phase 2 主线集成。
 - **自动化验收：** 当前 CI 执行 JVM 单元测试、Release 构建、APK 对齐、签名和包信息检查；CI 成功不等于第三方音源和 Android 真机交互已完成端到端验收。
 
+### GD Studio 请求策略与无线诊断
+
+- GD Studio 公开入口仍以官方文档公布的 `https://music-api.gdstudio.xyz/api.php` 为准，不切换到未公开或需要网页会话的接口。公开请求等待时间按实测慢响应调整为 35 秒。
+- 公开入口对立即返回的 HTTP 502、503、521 最多等待短暂抖动后重试一次；HTTP 400、429 和请求超时不盲目重试。Otter 代理与旧签名站点仍只作为同一 GD Studio 服务内的备用路线，失败后不会静默切换到 hi.cn。
+- 设置页的“查看最近诊断时间线”可查看最近 24 条安全操作记录、重试序号、缓存命中及 DNS、TCP、TLS、首包、响应体和总计耗时；可复制错误摘要或清空内存记录。
+- Debug 与 Preview 构建输出标签为 `MusicMetaDiag` 的 Logcat 记录，Release 不启用额外日志。时间线不保存 URL、搜索词、曲目 ID、请求头、Cookie、响应体、真实播放地址或签名参数。
+
 
 
 ### Phase 3 Provider 架构（已合入 main）

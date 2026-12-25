@@ -8,6 +8,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ThreadLocalRandom
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 import okhttp3.HttpUrl
@@ -31,11 +32,15 @@ internal object GdStudioApiClient {
     internal val API_HOSTS = listOf("music.gdstudio.org", PRIMARY_HOST)
     internal const val DEFAULT_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
+    internal const val PUBLIC_API_CALL_TIMEOUT_SECONDS = 35L
+    private const val OTTER_PROXY_CALL_TIMEOUT_SECONDS = 12L
+    private const val LEGACY_CALL_TIMEOUT_SECONDS = 10L
 
     private data class PublicApiEndpoint(
         val label: String,
         val url: HttpUrl,
         val referer: String,
+        val timeoutSeconds: Long,
     )
 
     internal data class PublicEndpointFailure(
@@ -61,11 +66,13 @@ internal object GdStudioApiClient {
                 label = "直连",
                 url = buildPublicApiUrl(params),
                 referer = "https://music.gdstudio.xyz/",
+                timeoutSeconds = PUBLIC_API_CALL_TIMEOUT_SECONDS,
             ),
             PublicApiEndpoint(
                 label = "Otter代理",
                 url = buildOtterProxyApiUrl(params),
                 referer = "https://otter-music.pages.dev/",
+                timeoutSeconds = OTTER_PROXY_CALL_TIMEOUT_SECONDS,
             ),
         )
 
@@ -74,31 +81,57 @@ internal object GdStudioApiClient {
             val requestForTrace = Request.Builder().url(endpoint.url).get().build()
             val wasCached = ttlMillis > 0L && GdStudioApiSupport.isGetResponseCached(requestForTrace)
             val route = if (wasCached) "缓存" else endpoint.label
-            val startedAtNanos = RecentOperationTrace.start()
-            try {
-                val body = executePublicRequest(client, endpoint, ttlMillis)
-                RecentOperationTrace.record(
-                    startedAtNanos, "GD Studio", params["source"].orEmpty(),
-                    params["types"].orEmpty(), route, describeGatewayBodyResult(body),
-                )
-                return body
-            } catch (error: IOException) {
-                if (isRequestCancellation(error)) throw error
-                RecentOperationTrace.record(
-                    startedAtNanos, "GD Studio", params["source"].orEmpty(),
-                    params["types"].orEmpty(), route, describeGatewayTraceFailure(error),
-                )
-                endpointErrors += PublicEndpointFailure(endpoint.label, error)
-                if (!shouldTryOtterProxy(error)) {
-                    if (endpointErrors.size == 1) throw error
-                    val failure = IOException(
-                        formatPublicGatewayServerError(endpointErrors, params),
-                        error,
+            val maximumAttempts = if (endpoint.label == "直连" && !wasCached) 2 else 1
+            var finalError: IOException? = null
+            for (attempt in 1..maximumAttempts) {
+                val startedAtNanos = RecentOperationTrace.start()
+                val phaseProbe = NetworkPhaseProbe()
+                try {
+                    val body = executePublicRequest(client, endpoint, ttlMillis, phaseProbe)
+                    RecentOperationTrace.record(
+                        startedAtNanos,
+                        "GD Studio",
+                        params["source"].orEmpty(),
+                        params["types"].orEmpty(),
+                        route,
+                        describeGatewayBodyResult(body),
+                        attempt = attempt,
+                        networkPhases = phaseProbe.snapshot(),
                     )
-                    endpointErrors.filterNot { it.error === error }
-                        .forEach { failure.addSuppressed(it.error) }
-                    throw failure
+                    return body
+                } catch (error: IOException) {
+                    if (isRequestCancellation(error)) throw error
+                    RecentOperationTrace.record(
+                        startedAtNanos,
+                        "GD Studio",
+                        params["source"].orEmpty(),
+                        params["types"].orEmpty(),
+                        route,
+                        describeGatewayTraceFailure(error),
+                        attempt = attempt,
+                        networkPhases = phaseProbe.snapshot(),
+                    )
+                    finalError = error
+                    if (attempt < maximumAttempts && shouldRetryPublicGateway(error)) {
+                        if (!waitBeforePublicRetry()) {
+                            throw InterruptedIOException("Canceled while waiting to retry")
+                        }
+                        continue
+                    }
+                    break
                 }
+            }
+            val error = checkNotNull(finalError)
+            endpointErrors += PublicEndpointFailure(endpoint.label, error)
+            if (!shouldTryOtterProxy(error)) {
+                if (endpointErrors.size == 1) throw error
+                val failure = IOException(
+                    formatPublicGatewayServerError(endpointErrors, params),
+                    error,
+                )
+                endpointErrors.filterNot { it.error === error }
+                    .forEach { failure.addSuppressed(it.error) }
+                throw failure
             }
         }
 
@@ -106,6 +139,9 @@ internal object GdStudioApiClient {
         // They are an alternate route to the same selected provider, not a provider switch.
 
         val errors = mutableListOf<IOException>()
+        val legacyClient = client.newBuilder()
+            .callTimeout(LEGACY_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
         for (host in API_HOSTS) {
             val startedAtNanos = RecentOperationTrace.start()
             var route = "旧签名镜像"
@@ -114,7 +150,7 @@ internal object GdStudioApiClient {
                 val payload = params[payloadKey]?.takeIf { it.isNotBlank() }
                     ?: throw IOException("GD Studio 签名参数为空。")
                 val encodedPayload = encodeURIComponent(payload)
-                val signature = GdStudioSigner.sign(client, host, encodedPayload)
+                val signature = GdStudioSigner.sign(legacyClient, host, encodedPayload)
                 val signedUrl = buildSignedUrl(host, params, signature.value)
                 if (ttlMillis > 0L &&
                     GdStudioApiSupport.isGetResponseCached(Request.Builder().url(signedUrl).get().build())
@@ -122,7 +158,7 @@ internal object GdStudioApiClient {
                     route = "缓存"
                 }
                 try {
-                    val body = executeSignedRequest(client, host, params, ttlMillis, signature)
+                    val body = executeSignedRequest(legacyClient, host, params, ttlMillis, signature)
                     RecentOperationTrace.record(
                         startedAtNanos, "GD Studio", params["source"].orEmpty(),
                         params["types"].orEmpty(), route, describeGatewayBodyResult(body),
@@ -136,7 +172,7 @@ internal object GdStudioApiClient {
                     // without changing the displayed player.js version.
                     GdStudioSigner.invalidate(host)
                     val refreshed = GdStudioSigner.sign(
-                        client,
+                        legacyClient,
                         host,
                         encodedPayload,
                         forceRefresh = true,
@@ -158,7 +194,7 @@ internal object GdStudioApiClient {
                     }
 
                     try {
-                        val body = executeSignedRequest(client, host, params, ttlMillis, refreshed)
+                        val body = executeSignedRequest(legacyClient, host, params, ttlMillis, refreshed)
                         RecentOperationTrace.record(
                             startedAtNanos, "GD Studio", params["source"].orEmpty(),
                             params["types"].orEmpty(), route, describeGatewayBodyResult(body),
@@ -210,10 +246,31 @@ internal object GdStudioApiClient {
             Thread.currentThread().isInterrupted
     }
 
+    internal fun shouldRetryPublicGateway(error: IOException): Boolean {
+        if (isRequestCancellation(error) || isRateLimitError(error)) return false
+        val causes = generateSequence(error as Throwable?) { it.cause }.take(12).toList()
+        if (causes.any { it is SocketTimeoutException }) return false
+        val message = causes.mapNotNull { it.message }.joinToString(" ")
+        val status = Regex("""(?i)\bHTTP\s+(\d{3})\b""")
+            .find(message)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toIntOrNull()
+        return status != null && status in setOf(502, 503, 521)
+    }
+
     internal fun shouldTryOtterProxy(error: IOException): Boolean =
         !isRequestCancellation(error) &&
             !isRateLimitError(error) &&
             !error.message.orEmpty().contains("GD Studio 公开 API 返回错误", ignoreCase = true)
+
+    private fun waitBeforePublicRetry(): Boolean = try {
+        Thread.sleep(ThreadLocalRandom.current().nextLong(150L, 351L))
+        true
+    } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+        false
+    }
 
     /** Remove all cached route variants of one exact GD Studio audio URL lookup. */
     internal fun clearDownloadUrlCache(source: String, id: String, bitrate: String) {
@@ -268,6 +325,7 @@ internal object GdStudioApiClient {
         client: OkHttpClient,
         endpoint: PublicApiEndpoint,
         ttlMillis: Long,
+        phaseProbe: NetworkPhaseProbe,
     ): String {
         val request = Request.Builder()
             .url(endpoint.url)
@@ -277,7 +335,8 @@ internal object GdStudioApiClient {
             .get()
             .build()
         val gatewayClient = client.newBuilder()
-            .callTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(endpoint.timeoutSeconds, TimeUnit.SECONDS)
+            .eventListener(phaseProbe)
             .build()
         val body = GdStudioApiSupport.getText(gatewayClient, request, ttlMillis).trim()
         // A successful HTTP response means the upstream is responding again, even when
