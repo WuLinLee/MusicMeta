@@ -231,7 +231,6 @@ internal class MusicMetaQueueAwarePlayer(
     private val exoPlayer: ExoPlayer,
     private val queueCoordinator: Media3PlaybackQueueCoordinator,
     private val onQueueNavigationRequested: (direction: Int, automaticAdvance: Boolean) -> Unit,
-    private val canRequestAppNavigation: () -> Boolean = { true },
     private val onNavigationStateChanged: () -> Unit = {},
 ) : ForwardingSimpleBasePlayer(exoPlayer) {
     override fun getState(): SimpleBasePlayer.State {

@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import com.wulinlee.musicmeta.MusicSourceConfig
-import com.wulinlee.musicmeta.R
 import com.wulinlee.musicmeta.floatingLyricsFontSizeFromSlider
 import com.wulinlee.musicmeta.floatingLyricsFontSliderPosition
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent

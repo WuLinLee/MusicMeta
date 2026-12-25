@@ -6,7 +6,6 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
-import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import androidx.media3.common.AudioAttributes
@@ -202,7 +201,6 @@ class MusicMetaPlaybackService : MediaSessionService() {
             onQueueNavigationRequested = { direction, automatic ->
                 requestAppNavigation(direction, automatic)
             },
-            canRequestAppNavigation = { true },
             onNavigationStateChanged = { updateConnectedControllerCommands() },
         )
         queueAwarePlayer = mediaSessionPlayer

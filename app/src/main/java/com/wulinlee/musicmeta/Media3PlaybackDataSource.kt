@@ -26,7 +26,6 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.URI
 import java.net.ConnectException
-import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
@@ -377,6 +376,3 @@ internal fun shouldRetryMedia3OnlineStream(
         null -> failure.kind == Media3PlaybackFailureKind.NETWORK
         else -> failure.httpStatus in 500..599
     }
-
-internal fun isRetryablePreviewHttpStatus(statusCode: Int): Boolean =
-    statusCode in 500..599

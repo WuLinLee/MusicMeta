@@ -138,10 +138,6 @@ object LocalMusicScanner {
         }
     }
 
-    /** Reads local embedded lyrics without network access. Existing callers receive the original track. */
-    suspend fun readEmbeddedLyrics(context: Context, uri: Uri): String =
-        readEmbeddedLyricsPair(context, uri).original
-
     /**
      * Reads every embedded LYRICS field, then splits MusicMeta's same-timestamp original/translation
      * format when a file stores both languages in a single LRC field.

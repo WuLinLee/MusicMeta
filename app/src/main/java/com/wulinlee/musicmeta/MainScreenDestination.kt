@@ -1,8 +1,6 @@
 package com.wulinlee.musicmeta
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.BroadcastReceiver
-import android.content.IntentFilter
 import android.content.ClipboardManager
 import android.content.ClipData
 import android.content.Intent
@@ -12,25 +10,14 @@ import android.provider.MediaStore
 import android.provider.DocumentsContract
 import android.app.Activity
 import android.content.pm.PackageManager
-import android.os.Bundle
 import android.os.Build
 import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.activity.ComponentActivity
-import androidx.lifecycle.ViewModelProvider
-import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
 import androidx.core.content.ContextCompat
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -42,7 +29,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -52,38 +38,22 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -101,29 +71,17 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.wulinlee.musicmeta.ui.theme.MusicMetaTheme
-import com.wulinlee.musicmeta.ui.navigation.MusicMetaNavigation
 import com.wulinlee.musicmeta.ui.navigation.MainTabNavigationHost
 import com.wulinlee.musicmeta.ui.navigation.MusicMetaMainTab
 import com.wulinlee.musicmeta.ui.screens.local.localMusicContent
@@ -138,20 +96,13 @@ import com.wulinlee.musicmeta.ui.components.DownloadSiteSessionDialog
 import com.wulinlee.musicmeta.ui.components.InteractionHelpDialog
 import com.wulinlee.musicmeta.ui.screens.playlist.playlistTrackListContent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Accent
-import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Hairline
-import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.Ink
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.PageBackground
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SoftAccent
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SubInk
 import com.wulinlee.musicmeta.ui.theme.MusicMetaPalette.SurfaceColor
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.documentfile.provider.DocumentFile
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -160,13 +111,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.io.IOException
-import kotlin.math.pow
-import kotlin.math.ln
-import kotlin.math.roundToInt
-import kotlin.math.ceil
 
 private const val FLAC_SITE_HOME = "https://flac.music.hi.cn/"
 private const val LOCAL_PREVIEW_LOAD_TIMEOUT_MS = 15_000L
@@ -215,7 +161,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     val isDownloading = downloadUiState.isDownloading
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    var jumpFieldFocused by remember { mutableStateOf(false) }
     val folderPreferences = remember { context.getSharedPreferences("music_meta_settings", Context.MODE_PRIVATE) }
     remember(folderPreferences) {
         if (folderPreferences.getInt("download_defaults_version", 0) < 4) {
@@ -341,7 +286,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             }
         }
     }
-    val playlistTabCurrentPage = if (playlistTabInputMode == "liked") likedCurrentPage else publicCurrentPage
     val playlistTabInput = if (playlistTabInputMode == "liked") likedUserIdInput else publicPlaylistInput
     val playlistTabPlaylist = when (playlistTabInputMode) {
         "liked" -> likedPlaylist
@@ -1408,9 +1352,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             publicPlaylistId = publicPlaylist?.id,
             fallbackMode = inputMode,
         )
-        val recentPlaylistPosition = if (recentPlaylist != null && recentPlaylistTrack != null) {
-            findPlaylistTrackPosition(recentPlaylistTrack.id, recentPlaylist, pageCache, recentPlaylistMode)
-        } else null
         val artworkSong = if (song.platform == "local") song else {
             preferPlaylistTrackCover(song, recentPlaylistTrack?.coverUrl)
         }
@@ -1814,10 +1755,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
     }
 
-    val pageCacheKey: (String, String, Int, Int) -> String = { mode, id, size, page ->
-        playlistBatchCacheKey(mode, id, size, page)
-    }
-
     val knownTracks = remember(playlist, pageCache, inputMode) {
         continuousPlaylistTracks(inputMode, playlist, pageCache)
     }
@@ -2158,9 +2095,6 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 }
             }
         }
-    }
-    val navigatePreview: (Int) -> Unit = { direction ->
-        navigatePreviewAction(direction, false)
     }
     SideEffect {
         previewNavigationHandler = navigatePreviewAction
@@ -4171,65 +4105,10 @@ internal fun PlayGlyph(isPlaying: Boolean, isLoading: Boolean) {
 }
 
 @Composable
-private fun ErrorGlyph(enabled: Boolean) {
-    Icon(
-        painter = painterResource(R.drawable.lucide_circle_alert),
-        contentDescription = null,
-        tint = if (enabled) Accent else SubInk,
-        modifier = Modifier.size(22.dp),
-    )
-}
-
-
-@Composable
-internal fun EnterGlyph() {
-    Icon(painterResource(R.drawable.lucide_log_in), null, tint = Accent, modifier = Modifier.size(20.dp))
-}
-
-@Composable
-internal fun PageArrowGlyph(pointsLeft: Boolean, tint: Color) {
-    Icon(
-        painterResource(if (pointsLeft) R.drawable.lucide_chevron_left else R.drawable.lucide_chevron_right),
-        null,
-        tint = tint,
-        modifier = Modifier.size(22.dp),
-    )
-}
-
-@Composable
-internal fun FloatingWindowGlyph(enabled: Boolean) {
-    Icon(painterResource(R.drawable.lucide_picture_in_picture_2), null,
-        tint = if (enabled) Accent else SubInk, modifier = Modifier.size(22.dp))
-}
-
-@Composable
-internal fun SettingsGlyph() {
-    Icon(painterResource(R.drawable.lucide_settings), null, tint = Accent, modifier = Modifier.size(22.dp))
-}
-
-@Composable
-internal fun WebpageGlyph() {
-    Icon(painterResource(R.drawable.lucide_globe), null, tint = Accent, modifier = Modifier.size(22.dp))
-}
-
-@Composable
 internal fun CopyGlyph(enabled: Boolean = true) {
     Icon(painterResource(R.drawable.lucide_copy), null,
         tint = if (enabled) Accent else SubInk, modifier = Modifier.size(19.dp))
 }
-
-@Composable
-internal fun ErrorReportGlyph(enabled: Boolean = true) {
-    Icon(painterResource(R.drawable.lucide_circle_alert), null,
-        tint = if (enabled) Accent else SubInk, modifier = Modifier.size(19.dp))
-}
-
-@Composable
-internal fun HomeGlyph() {
-    Icon(painterResource(R.drawable.lucide_house), null, tint = Accent, modifier = Modifier.size(23.dp))
-}
-
-
 
 private fun previewSourceLabel(song: FlacSiteSong): String = when {
     song.platform == "local" -> "本地文件"

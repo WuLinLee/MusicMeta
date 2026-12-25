@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.Intent
 import android.graphics.PixelFormat
-import android.os.Build
 import android.os.IBinder
 import android.os.Handler
 import android.os.Looper
@@ -15,13 +14,11 @@ import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -43,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,7 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -61,13 +56,10 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -315,26 +307,6 @@ internal object FloatingOverlayPlacement {
     } else {
         coverX
     }
-
-    fun lyricsWindowWidthPx(
-        lyricsWidthPx: Int,
-        gapPx: Int,
-        sideControlsWidthPx: Int,
-        expandedBounds: Boolean,
-    ): Int {
-        val controlsWidth = sideControlsWidthPx.coerceAtLeast(0)
-        return if (expandedBounds) {
-            (lyricsWidthPx.coerceAtLeast(0) + gapPx.coerceAtLeast(0) + controlsWidth).coerceAtLeast(controlsWidth)
-        } else {
-            controlsWidth
-        }
-    }
-
-    fun lyricsWindowHeightPx(
-        expandedBounds: Boolean,
-        expandedHeightPx: Int,
-        collapsedHeightPx: Int,
-    ): Int = (if (expandedBounds) expandedHeightPx else collapsedHeightPx).coerceAtLeast(0)
 
     fun collapsedControlsWindowX(
         coverX: Int,
@@ -1442,16 +1414,6 @@ private fun OverlaySideTrackControls(
         // but there is no longer a separate hide/show hit target.
         Spacer(Modifier.height(24.dp))
     }
-}
-
-@Composable
-private fun OverlaySkipGlyph(previous: Boolean) {
-    Icon(
-        painter = painterResource(if (previous) R.drawable.lucide_skip_back else R.drawable.lucide_skip_forward),
-        contentDescription = null,
-        tint = Color(0xFF9FF0C9),
-        modifier = Modifier.size(17.dp),
-    )
 }
 
 @Composable
