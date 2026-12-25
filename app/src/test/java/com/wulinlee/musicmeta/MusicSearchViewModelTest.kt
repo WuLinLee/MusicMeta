@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -214,7 +215,10 @@ class MusicSearchViewModelTest {
 
             assertTrue(thrown is IOException)
             assertEquals(failure.message, thrown?.message)
+            assertEquals(failure.message, viewModel.state.value.errorMessage)
             assertFalse(viewModel.state.value.isSearching)
+            viewModel.clearResults()
+            assertNull(viewModel.state.value.errorMessage)
         } finally {
             Dispatchers.resetMain()
         }

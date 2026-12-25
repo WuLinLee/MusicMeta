@@ -659,16 +659,21 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
             searchGdStudioCandidates(keyword, fallbackKeyword, source, allowSecondaryKeyword)
         } else {
             val traceStartedAt = RecentOperationTrace.start()
+            val phaseProbe = NetworkPhaseProbe()
             try {
-                val candidates = searchFlacSite(keyword, source, cookie, userAgent)
+                val candidates = searchFlacSite(keyword, source, cookie, userAgent, phaseProbe)
                 if (candidates.isEmpty()) throw IOException("flac.music.hi.cn 没有搜索到歌曲。")
-                RecentOperationTrace.record(traceStartedAt, "hi.cn", source, "search", "直连", "HTTP 200")
+                RecentOperationTrace.record(
+                    traceStartedAt, "hi.cn", source, "search", "直连", "HTTP 200",
+                    networkPhases = phaseProbe.snapshot(),
+                )
                 candidates
             } catch (error: Exception) {
                 if (error !is CancellationException) {
                     RecentOperationTrace.record(
                         traceStartedAt, "hi.cn", source, "search", "直连",
                         safeOperationFailureResult(error),
+                        networkPhases = phaseProbe.snapshot(),
                     )
                 }
                 throw error
@@ -707,6 +712,7 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
             return@withContext it
         }
         val traceStartedAt = RecentOperationTrace.start()
+        val phaseProbe = NetworkPhaseProbe()
         try {
         val (requestPlatform, requestSongId) = hiCnRequestPlatformAndId(song)
         val request = baseRequest(apiUrl("getUrl"), prepareHiCnCookie(cookie, userAgent), userAgent)
@@ -721,7 +727,7 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
                 ),
             )
             .build()
-        val body = executeBody(request).trim()
+        val body = executeBody(request, phaseProbe).trim()
         val direct = if (body.startsWith("http://") || body.startsWith("https://")) {
             body
         } else {
@@ -754,13 +760,17 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
             throw IOException("下载站没有返回有效的 HTTP/HTTPS 音频地址。")
         }
         FlacSiteDownloadUrlCache.put(cacheKey, direct)
-        RecentOperationTrace.record(traceStartedAt, "hi.cn", song.platform, "url", "直连", "HTTP 200")
+        RecentOperationTrace.record(
+            traceStartedAt, "hi.cn", song.platform, "url", "直连", "HTTP 200",
+            networkPhases = phaseProbe.snapshot(),
+        )
         direct
         } catch (error: Exception) {
             if (error !is CancellationException) {
                 RecentOperationTrace.record(
                     traceStartedAt, "hi.cn", song.platform, "url", "直连",
                     safeOperationFailureResult(error),
+                    networkPhases = phaseProbe.snapshot(),
                 )
             }
             throw error
@@ -951,6 +961,7 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
             )
         } else {
             val traceStartedAt = RecentOperationTrace.start()
+            val phaseProbe = NetworkPhaseProbe()
             val (requestPlatform, requestSongId) = hiCnRequestPlatformAndId(song)
             val request = baseRequest(apiUrl("getLyric"), prepareHiCnCookie(cookie, userAgent), userAgent)
                 .post(
@@ -963,10 +974,11 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
                 )
                 .build()
             try {
-                executeBody(request).trim().also { body ->
+                executeBody(request, phaseProbe).trim().also { body ->
                     RecentOperationTrace.record(
                         traceStartedAt, "hi.cn", song.platform, "lyric", "直连",
                         safeOperationBodyResult(body),
+                        networkPhases = phaseProbe.snapshot(),
                     )
                 }
             } catch (error: Exception) {
@@ -974,6 +986,7 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
                 RecentOperationTrace.record(
                     traceStartedAt, "hi.cn", song.platform, "lyric", "直连",
                     safeOperationFailureResult(error),
+                    networkPhases = phaseProbe.snapshot(),
                 )
                 ""
             }
@@ -1048,6 +1061,7 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
         normalizedPlatform: String,
         cookie: String?,
         userAgent: String,
+        phaseProbe: NetworkPhaseProbe? = null,
     ): List<FlacSiteSong> {
         val requestPlatform = MusicSourceConfig.toFlacSitePlatform(normalizedPlatform)
         val searchType = MusicSourceConfig.toFlacSiteSearchType(normalizedPlatform)
@@ -1057,7 +1071,7 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
         val request = baseRequest(apiUrl("search"), requestCookie, userAgent)
             .post(form)
             .build()
-        val body = executeJson(request).trim()
+        val body = executeJson(request, phaseProbe).trim()
         val list = if (body.startsWith("[")) {
             JSONArray(body)
         } else {
@@ -1231,17 +1245,20 @@ internal class LegacyFlacMusicProviderEngine : LegacyMusicProviderOperations {
         throw IOException(message)
     }
 
-    private fun executeJson(request: Request): String {
-        val body = executeBody(request)
+    private fun executeJson(request: Request, phaseProbe: NetworkPhaseProbe? = null): String {
+        val body = executeBody(request, phaseProbe)
         if (isFlacSiteHtmlDocument(body)) {
             throw IOException(formatFlacSiteHtmlResponseError(body))
         }
         return body
     }
 
-    private fun executeBody(request: Request): String {
+    private fun executeBody(request: Request, phaseProbe: NetworkPhaseProbe? = null): String {
+        val requestClient = phaseProbe?.let {
+            client.newBuilder().eventListener(it).build()
+        } ?: client
         for (attempt in 0..1) {
-            val response = client.newCall(request).execute()
+            val response = requestClient.newCall(request).execute()
             try {
                 if (response.code == 468) {
                     throw IOException("下载站访问验证未通过（HTTP 468）。请在下方网页中完成验证后重试。")

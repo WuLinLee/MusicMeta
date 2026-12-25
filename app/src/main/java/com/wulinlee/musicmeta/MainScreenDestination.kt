@@ -3459,6 +3459,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             title = manualSearchQuery,
                             isSearching = isSearchingFlac,
                             results = flacResults,
+                            searchError = musicSearchUiState.errorMessage,
                             platform = flacPlatform,
                             backend = sourceProvider,
                             quality = selectedQuality,
@@ -3958,6 +3959,7 @@ private fun ManualSourceSearchPanel(
     title: String,
     isSearching: Boolean,
     results: List<FlacSiteSong>,
+    searchError: String?,
     platform: String,
     backend: String,
     quality: String,
@@ -4046,7 +4048,10 @@ private fun ManualSourceSearchPanel(
                         label = { Text("FLAC", fontSize = 10.sp) },
                     )
                 }
-                if (results.isEmpty()) {
+                val failure = searchError?.takeIf { it.isNotBlank() }
+                if (results.isEmpty() && failure != null) {
+                    Text("搜索失败：$failure", color = SubInk, fontSize = 12.sp)
+                } else if (results.isEmpty()) {
                     Text("没有找到匹配音源，切换平台或修改关键词再试。", color = SubInk, fontSize = 12.sp)
                 } else {
                     Column(

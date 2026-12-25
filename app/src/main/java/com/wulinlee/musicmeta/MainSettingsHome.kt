@@ -119,7 +119,7 @@ internal fun MainSettingsHome(
         )
         SettingsAction(
             title = "查看最近诊断时间线",
-            description = "查看网络阶段、重试和缓存记录；debug 与 preview 同时写入 \$MusicMetaDiag",
+            description = "查看网络阶段、重试和缓存记录；debug 与 preview 同时写入 MusicMetaDiag",
             onClick = {
                 diagnosticSnapshot = RecentOperationTrace.snapshot()
                 showDiagnosticsDialog = true

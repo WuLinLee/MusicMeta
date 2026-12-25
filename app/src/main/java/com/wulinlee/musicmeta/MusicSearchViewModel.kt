@@ -26,6 +26,7 @@ internal data class MusicSearchRequest(
 internal data class MusicSearchUiState(
     val results: List<FlacSiteSong> = emptyList(),
     val isSearching: Boolean = false,
+    val errorMessage: String? = null,
 )
 
 internal class MusicSearchViewModel(
@@ -45,7 +46,7 @@ internal class MusicSearchViewModel(
     fun search(request: MusicSearchRequest): Deferred<List<FlacSiteSong>> {
         activeSearch?.cancel()
         val generation = ++requestGeneration
-        _state.update { it.copy(isSearching = true) }
+        _state.update { it.copy(isSearching = true, errorMessage = null) }
 
         val operation = viewModelScope.async(start = CoroutineStart.LAZY) {
             try {
@@ -65,6 +66,16 @@ internal class MusicSearchViewModel(
                 results
             } catch (error: CancellationException) {
                 throw error
+            } catch (error: Exception) {
+                if (generation == requestGeneration) {
+                    _state.update {
+                        it.copy(
+                            errorMessage = error.message?.takeIf(String::isNotBlank)
+                                ?: "音源服务暂不可用",
+                        )
+                    }
+                }
+                throw error
             } finally {
                 if (generation == requestGeneration) {
                     _state.update { it.copy(isSearching = false) }
@@ -82,7 +93,9 @@ internal class MusicSearchViewModel(
         requestGeneration += 1L
         activeSearch?.cancel()
         activeSearch = null
-        _state.update { it.copy(results = emptyList(), isSearching = false) }
+        _state.update {
+            it.copy(results = emptyList(), isSearching = false, errorMessage = null)
+        }
     }
 
     override fun onCleared() {

@@ -31,6 +31,8 @@ internal class NetworkPhaseCollector(
         synchronized(lock) {
             callStartedAtNanos = clockNanos()
             callEndedAtNanos = null
+            activeStarts.clear()
+            completedNanos.clear()
         }
     }
 
@@ -50,8 +52,18 @@ internal class NetworkPhaseCollector(
 
     fun callFinished() {
         synchronized(lock) {
-            callEndedAtNanos = clockNanos()
+            val endedAtNanos = clockNanos()
+            finishActivePhasesLocked(endedAtNanos)
+            callEndedAtNanos = endedAtNanos
         }
+    }
+
+    private fun finishActivePhasesLocked(endedAtNanos: Long) {
+        activeStarts.forEach { (label, startedAtNanos) ->
+            val duration = (endedAtNanos - startedAtNanos).coerceAtLeast(0L)
+            completedNanos[label] = (completedNanos[label] ?: 0L) + duration
+        }
+        activeStarts.clear()
     }
 
     fun snapshot(): List<NetworkPhaseTiming> = synchronized(lock) {
@@ -96,6 +108,16 @@ internal class NetworkPhaseProbe : EventListener() {
         inetSocketAddress: InetSocketAddress,
         proxy: Proxy,
         protocol: Protocol?,
+    ) {
+        collector.endPhase("TCP")
+    }
+
+    override fun connectFailed(
+        call: Call,
+        inetSocketAddress: InetSocketAddress,
+        proxy: Proxy,
+        protocol: Protocol?,
+        ioe: IOException,
     ) {
         collector.endPhase("TCP")
     }

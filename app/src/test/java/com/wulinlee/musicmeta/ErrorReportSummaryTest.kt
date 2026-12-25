@@ -207,6 +207,40 @@ class ErrorReportSummaryTest {
     }
 
     @Test
+    fun networkPhaseCollectorFinalizesInterruptedPhaseAndResetsReusedProbe() {
+        var now = 0L
+        val collector = NetworkPhaseCollector { now }
+        collector.callStarted()
+        now += 3_000_000L
+        collector.beginPhase("首包")
+        now += 10_000_000L
+        collector.callFinished()
+
+        assertEquals(
+            listOf(
+                NetworkPhaseTiming("首包", 10L),
+                NetworkPhaseTiming("总计", 13L),
+            ),
+            collector.snapshot(),
+        )
+
+        collector.callStarted()
+        now += 2_000_000L
+        collector.beginPhase("DNS")
+        now += 4_000_000L
+        collector.endPhase("DNS")
+        collector.callFinished()
+
+        assertEquals(
+            listOf(
+                NetworkPhaseTiming("DNS", 4L),
+                NetworkPhaseTiming("总计", 6L),
+            ),
+            collector.snapshot(),
+        )
+    }
+
+    @Test
     fun recentOperationEventFormatsRetryAndRejectsUnknownPhaseLabels() {
         RecentOperationTrace.clearForTests()
         RecentOperationTrace.record(
