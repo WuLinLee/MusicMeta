@@ -463,9 +463,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var playbackMode by appState.playbackMode
     var showNowPlayingSheet by appState.showNowPlayingSheet
     val cyclePlaybackMode: () -> Unit = {
-        playbackMode = (playbackMode + 1) % 3
-        folderPreferences.edit().putInt("playback_mode", playbackMode).apply()
-        status = "播放模式：" + listOf("顺序播放", "乱序播放", "单曲循环")[playbackMode]
+        val nextMode = (playerConnection.snapshot.value.playbackMode + 1) % 3
+        playerConnection.setPlaybackMode(nextMode)
+        status = "播放模式：" + listOf("顺序播放", "乱序播放", "单曲循环")[nextMode]
     }
     var localMusicSortMode by remember {
         mutableStateOf(LocalMusicSortMode.fromPreference(folderPreferences.getString("local_music_sort_mode", null)))
@@ -1352,6 +1352,31 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             publicPlaylistId = publicPlaylist?.id,
             fallbackMode = inputMode,
         )
+        val navigationCandidates = when {
+            flacResults.any { sourceSongKey(it) == songKey } -> flacResults.toList()
+            previewQueue.any { sourceSongKey(it) == songKey } -> previewQueue
+            else -> listOf(song)
+        }
+        val playbackNavigationContext = if (song.platform == "local") {
+            null
+        } else {
+            recentPlaylist?.takeIf { recentPlaylistTrack != null }?.let { playlistContext ->
+                playbackNavigationContextForPlaylist(
+                    backend = sourceProvider,
+                    platform = flacPlatform,
+                    playlist = playlistContext,
+                    playlistMode = recentPlaylistMode,
+                    currentTrack = recentPlaylistTrack!!,
+                    currentSongKey = songKey,
+                    pageCache = pageCache,
+                )
+            } ?: playbackNavigationContextForSources(
+                backend = sourceProvider,
+                platform = flacPlatform,
+                songs = navigationCandidates,
+                currentSongKey = songKey,
+            )
+        }
         val artworkSong = if (song.platform == "local") song else {
             preferPlaylistTrackCover(song, recentPlaylistTrack?.coverUrl)
         }
@@ -1382,11 +1407,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             previewSong = song
             previewCurrentTrack = recentPlaylistTrack
             previewCurrentPlaylistId = recentPlaylist?.id ?: recentPlaylistId
-            previewQueue = when {
-                flacResults.any { sourceSongKey(it) == songKey } -> flacResults.toList()
-                previewQueue.any { sourceSongKey(it) == songKey } -> previewQueue
-                else -> listOf(song)
-            }
+            previewQueue = navigationCandidates
             previewCoverUrl = artworkSong.coverUrl
             previewLyrics = ""
             previewTranslatedLyrics = ""
@@ -1494,7 +1515,11 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     } else null
                     val queueItems = localQueuePlan?.items ?: listOf(playbackItem)
                     val startIndex = localQueuePlan?.startIndex ?: 0
-                    playerConnection.playQueueAndAwait(queueItems, startIndex)
+                    playerConnection.playQueueAndAwait(
+                        items = queueItems,
+                        startIndex = startIndex,
+                        navigationContext = playbackNavigationContext,
+                    )
                     if (pendingPreviewRequestMediaId == songKey &&
                         playerConnection.snapshot.value.mediaId == songKey
                     ) {
@@ -2098,11 +2123,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     }
     SideEffect {
         previewNavigationHandler = navigatePreviewAction
-        playerConnection.setNavigationHandler { direction, automaticAdvance ->
-            previewNavigationHandler?.invoke(direction, automaticAdvance)
-        }
     }
-
     LaunchedEffect(playerConnection) {
         playerConnection.snapshot.collect { snapshot ->
             val currentId = snapshot.mediaId

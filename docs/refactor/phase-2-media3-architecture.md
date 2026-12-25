@@ -276,3 +276,14 @@ PR #69 基于 PR #68 的精确 CI 成功 HEAD `7174fe950a413265c44203f25be693548
 - 更新 README 源码地图、依赖说明和播放器架构，明确 PR #66–#70 是尚未合并的重构分支；正式 main / v1.72 并不会因本 PR 自动变化。
 - 新增 `docs/refactor/phase-2-device-regression-checklist.md`，逐项列出在线 FLAC / MP3、请求头与重定向、403 / 404 / 503、同 Provider 一次重试、本地 SAF、音频焦点、锁屏 / 蓝牙、旋转 / 进程重连、唯一通知、三窗口手势 / Seek / 5 秒关闭和下载 / 用户数据回归。清单全部标记“待验收 / 未验证”，需真实 Android 设备逐项填写。
 - PR #70 的 CI 必须对最终 HEAD 独立通过 JVM 单元测试、Debug / Release、APK 签名 / 包信息和 Artifact 上传。CI 不代表真机验收；Phase 2 的设备回归仍未完成时，不得宣称完整验收或发布正式版。
+
+## 13. 播放会话所有权收口：服务直接导航
+
+第 10、11 节记录了初始迁移阶段“Service 队列没有目标时再请求根级 UI 导航”的过渡实现。该路径已经由当前实现取代，不能再把 Activity / Compose 当作切歌的必要参与者。
+
+- `MusicMetaPlaybackService` 现在是顺序、乱序、单曲循环和在线队列上下文的运行期所有者。首次点播通过 `PLAY_QUEUE` 同时提交已解析的当前曲目与内存中的导航上下文；后续歌曲结束、通知栏、锁屏、媒体按键、应用按钮和悬浮窗上一首 / 下一首都先使用服务队列，再由 `PlaybackNavigationCoordinator` 在同 Provider、同平台、同音质内定位与解析目标。
+- `PlaybackNavigationCoordinator` 保存当前歌单 / 候选位置、最近位置与来源键、实际播放历史和已定位的分页批次。顺序模式按位置前进；乱序模式排除当前与最近曲目并返回实际乱序历史；单曲循环的自动结束由 ExoPlayer 留在当前项，手动上一首 / 下一首仍正常定位；歌单目标每批最多读取 100 首，再执行已有唯一匹配规则。队列边界、没有上下文和解析失败分别报告，解析失败不会提前替换当前曲目。
+- Provider 搜索、唯一匹配、试听 URL 解析及现有的一次瞬时重试移入 `AndroidPlaybackNavigationResolver`，但不会静默更换 Provider、平台、音质或跨源重试。上下文 Bundle、Provider 签名参数、已解析直链和请求头只在同进程内存中流转，不写入 SharedPreferences、公开 MediaMetadata、普通日志或错误报告。
+- `PlayerConnection` 改为 `MusicMetaApplication` 持有的进程级实例，并由 `MusicMetaNavigation` 与 `FloatingMiniPlayerService` 复用。Compose 销毁只结束界面观察，不再释放服务连接；`playQueuedNext` / `playQueuedPrevious` 在服务命令可用时总是把标准切歌请求交给 Session，使单曲在线队列也能进入服务侧导航。快照增加真实 `playbackMode` 和独立的导航事件；导航错误不会伪装成当前音频播放失败。
+- 悬浮窗从进程级 `PlayerConnection` 直接收集标题、封面、播放状态、时间轴与模式，播放 / 暂停、模式切换、Seek、上一首和下一首直接控制同一 Session。`ACTION_UPDATE` 仅补充歌词、译文和窗口偏好；Activity 不存在时旧歌词会在媒体项切换后清空。系统媒体卡片的关闭悬浮窗动作在悬浮服务存活时直接更新全局开关并停止浮层，不再依赖 Activity 广播接收器。
+- 自动化由 `PlaybackNavigationCoordinatorTest` 覆盖顺序与边界、乱序最近排除和历史返回、100 首分页位置、解析失败不改变当前状态以及单曲循环不触发自动导航。它不调用真实 Provider；第三方服务实时状态、通知栏 / 蓝牙实体按钮、后台长播与三窗口手势仍须真机和 Preview / 正式 APK 分别验证。

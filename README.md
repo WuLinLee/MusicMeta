@@ -23,7 +23,7 @@ MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 A
 - **歌单：** 使用网易云公开只读接口读取歌单元数据、曲目 ID 和分批歌曲详情；不承诺私密歌单或必须登录授权的内容可用。
 - **音源：** 用户明确选择 GD Studio 或 flac.music.hi.cn。GD Studio 当前配置网易云、酷我、JOOX、Bilibili；hi.cn 适配器当前只实现网易云和酷我。GD Studio 的 `.xyz/.org` 主机切换仍属于同一服务，不代表跨服务自动切换。hi.cn 对网易云使用 `platform=myhkw&type=wy` 搜索，并通过响应中的 `media_id/time/sign` 解析地址和歌词；内部平台仍归一为 `netease`（hi.cn 候选保留兼容别名 `wyy`）。当前新版 `myhkw` 上游只支持 MP3，选择 FLAC 会明确报错且不会自动降级；酷我旧接口仍支持 FLAC。
 - **下载：** 先解析下载地址，再检查 HTTP 响应和音频内容，之后可选写入标签、封面和歌词，并保存到 MediaStore 或用户授权的 SAF 目录。
-- **播放器（Phase 2 已合入 main）：** `MusicMetaPlaybackService` 独占一个 Media3 ExoPlayer 和 MediaSession；`PlayerConnection` 通过 MediaController 将唯一播放状态与时间轴提供给 MiniPlayer、NowPlayingSheet 和悬浮窗。在线 / 本地 URI 使用相应 Media3 DataSource，沿用同域 Cookie、User-Agent、Referer 安全策略；队列随机候选继续由 `PlaybackQueuePolicy` 决定，ExoPlayer 内建 Shuffle 不作为策略来源。旧 `PreviewPlayer` / Android `MediaPlayer` 及 `MediaSessionCompat` 服务已从主线清理。Phase 2 的 PR #66–#70 已随 PR #90 合入 main；v1.80 正式 Release 已包含 Phase 2 主线集成。
+- **播放器（Phase 2 已合入 main）：** `MusicMetaPlaybackService` 独占一个 Media3 ExoPlayer 和 MediaSession，并持有当前在线歌单 / 候选队列、播放模式、随机历史和下一首解析；`PlayerConnection` 通过 MediaController 将唯一播放状态与时间轴提供给 MiniPlayer、NowPlayingSheet 和悬浮窗。在线 / 本地 URI 使用相应 Media3 DataSource，沿用同域 Cookie、User-Agent、Referer 安全策略；队列随机候选继续由 `PlaybackQueuePolicy` 决定，ExoPlayer 内建 Shuffle 不作为策略来源。Activity / Compose 被销毁后，歌曲结束、通知栏和悬浮窗仍由服务直接续播或切歌，不再把命令绕回界面。旧 `PreviewPlayer` / Android `MediaPlayer` 及 `MediaSessionCompat` 服务已从主线清理。Phase 2 的 PR #66–#70 已随 PR #90 合入 main；v1.80 正式 Release 已包含 Phase 2 主线集成。
 - **自动化验收：** 当前 CI 执行 JVM 单元测试、Release 构建、APK 对齐、签名和包信息检查；CI 成功不等于第三方音源和 Android 真机交互已完成端到端验收。
 
 ### GD Studio 请求策略与无线诊断
@@ -280,7 +280,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 - 如果本地歌词格式无法可靠识别原文与译文，应用保留原始歌词文本而不擅自丢弃内容；没有可用时间轴的译文无法同步时，回退显示其第一行。
 - 收起歌词栏后，歌词卡片窗口会被移除；封面仍可拖动，上下侧键仍可点击，卡片原本覆盖的透明区域会让出给后方应用。
 
-播放进度由 `MusicMetaPlaybackService` 中唯一的 ExoPlayer / MediaSession 时间轴提供，`PlayerConnection` 将同一快照交给应用内播放器和悬浮窗；悬浮服务不另行递增进度，也不持有第二个播放器。**CI 成功不代表已经完成真实设备端到端验收**，尤其应在设备上核验展开歌词栏双向拖动、透明背景和进度轨道、上一首/下一首是否保持原歌单、长按 5 秒彻底关闭以及画圈定位。
+播放进度由 `MusicMetaPlaybackService` 中唯一的 ExoPlayer / MediaSession 时间轴提供，`PlayerConnection` 将同一快照交给应用内播放器和悬浮窗；悬浮服务不另行递增进度，也不持有第二个播放器。悬浮窗的播放、模式、上一首和下一首按钮直接控制进程级 `PlayerConnection` 与播放服务，不依赖 Activity 存活；歌词、展开和翻译等展示偏好仍可由界面增量更新。**CI 成功不代表已经完成真实设备端到端验收**，尤其应在设备上核验展开歌词栏双向拖动、透明背景和进度轨道、上一首/下一首是否保持原歌单、长按 5 秒彻底关闭以及画圈定位。
 
 
 ## 技术架构与源码地图
@@ -328,9 +328,10 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 | `PlaybackQueuePolicy.kt` | 最近播放历史、随机播放候选与歌单曲目位置定位 |
 | `PlaybackRequestHeaderPolicy.kt` | Media3 在线试听的请求头、同域 Cookie 过滤与单次重试常量 |
 | `PlayerConnection.kt` | 唯一 MediaController 连接、重连、播放快照与应用侧控制 |
-| `MusicMetaPlaybackService.kt` / `Media3PlaybackDataSource.kt` / `Media3PlaybackQueue.kt` | 唯一 ExoPlayer / MediaSession、HTTP 与 SAF 数据源、PlaybackQueuePolicy 服务端适配 |
+| `PlaybackNavigationCoordinator.kt` | 服务侧在线顺序 / 乱序历史、单曲模式边界、歌单分批定位、同源搜索匹配与试听地址解析；上下文和直链只保存在内存 |
+| `MusicMetaPlaybackService.kt` / `Media3PlaybackDataSource.kt` / `Media3PlaybackQueue.kt` | 唯一 ExoPlayer / MediaSession、HTTP 与 SAF 数据源、本地队列与在线导航的 PlaybackQueuePolicy 服务端适配 |
 | `LyricsTimeline.kt` / `LrcMerger.kt` / `EmbeddedLyricsParser.kt` | 时间轴歌词、YRC / LRC 规范化、原文 / 译文合并和内嵌歌词保守拆分 |
-| `FloatingMiniPlayerService.kt` | 三个独立 ComposeView 悬浮窗口、拖动 / 画圈 / 长按手势、窗口布局和命令转发 |
+| `FloatingMiniPlayerService.kt` | 三个独立 ComposeView 悬浮窗口、拖动 / 画圈 / 长按手势、窗口布局，以及进程级播放快照和直接控制 |
 | `MusicModels.kt` / `LocalMusicSort.kt` / `PlaylistTrackSort.kt` / `MusicSourceSearchCache.kt` | 数据模型、本地文件修改时间排序、歌单加入时间 / 标题排序和短期搜索缓存 |
 | `StatusFeedbackPolicy.kt` | 统一用户提示策略：可操作错误 1 秒、简短确认 0.5 秒、普通进度静默 |
 | `app/src/test/java/com/wulinlee/musicmeta/` | JVM 单元测试：音源协议 / 配置、歌词、队列、本地排序和悬浮窗布局 |
@@ -344,7 +345,7 @@ v1.55 将系统悬浮歌词与应用内备用播放器的歌词栏黑色背景�
 
 **下载：** 页面把网站地址或所选音源候选请求交给 `DownloadViewModel`；候选先按当前选定服务解析下载 URL，再由 `DownloadCoordinator` 调用既有下载、元数据、歌词、标签、文件夹和媒体发布组件。流程仍为 URL 解析 → HTTP 响应与音频内容校验 → 临时文件下载 → 可选写标签 / 封面 / LRC → 发布到 MediaStore 或用户授权目录。网络或文件操作失败 / 取消时按原规则清理临时文件。
 
-**播放器（Phase 2 重构分支）：** 用户操作仍由原 Provider / Repository 路径搜索、匹配候选和解析试听 URL；解析成功后将 URI、逐请求 headers 和非敏感曲目元数据提交给 `MusicMetaPlaybackService`。服务独占一个 ExoPlayer / MediaSession；`PlayerConnection` 通过 MediaController 向 UI 和悬浮窗提供同一播放快照与时间轴。通知 / 锁屏 / 蓝牙 / 应用按钮都控制同一 Session；随机候选继续遵循 `PlaybackQueuePolicy`，手动 queued-next 优先级保留。悬浮窗仍是独立三窗口 UI，不拥有 Player 或独立播放时钟。
+**播放器（Phase 2 重构分支）：** 用户首次点播仍由原 Provider / Repository 路径解析试听 URL；解析成功后将 URI、逐请求 headers、非敏感曲目元数据以及内存中的歌单 / 候选导航上下文提交给 `MusicMetaPlaybackService`。服务独占一个 ExoPlayer / MediaSession，并独立解析后续顺序 / 乱序曲目；解析失败时保留当前曲目，不跨 Provider 或平台切换。`PlayerConnection` 通过 MediaController 向 UI 和悬浮窗提供同一播放快照与时间轴。通知 / 锁屏 / 蓝牙 / 应用 / 悬浮窗按钮都控制同一 Session；随机候选继续遵循 `PlaybackQueuePolicy`，手动 queued-next 优先级保留。悬浮窗仍是独立三窗口 UI，不拥有 Player 或独立播放时钟。
 
 ### 当前依赖
 
@@ -440,7 +441,7 @@ GitHub Actions 工作流会设置 JDK 17 和 Gradle 8.9，检查资源后运行 
 - 主线已包含 Media3 ExoPlayer / MediaSessionService / MediaController 播放架构、Phase 3 Provider、Phase 4 下载任务，以及后续播放器 / 悬浮窗 / 列表体验修复。真实设备回归仍需按设备和场景分别验证，包括长时间熄屏播放、蓝牙 / 锁屏、FLAC 解码、SAF、进程重建与悬浮窗手势；CI 通过不代表这些全部完成。
 - 自动化测试仍不能替代真实设备验收；第三方网络接口变化、音源匹配、真实下载与设备厂商差异需要额外验证。
 - 悬浮窗需要系统权限；系统回收进程或用户撤销权限后，不保证跨应用显示和播放持续。
-- 歌单、本地曲库、音源搜索和下载继续由既有 Repository / ViewModel / Coordinator 负责。当前 main 中，Activity / Compose 不持有 Player；Service 持有播放队列、播放状态和时间轴，UI 只通过 Controller 连接。下载与 SAF 目录授权仍保持既有业务边界。
+- 歌单、本地曲库、音源搜索和下载继续由既有 Repository / ViewModel / Coordinator 负责。当前 main 中，Activity / Compose 不持有 Player；Service 持有播放队列、在线导航上下文、播放状态和时间轴，UI 只通过 Controller 提交首次上下文并展示快照。直链、请求头和 Provider 签名参数不写入持久存储、公开 MediaMetadata、日志或错误报告。下载与 SAF 目录授权仍保持既有业务边界。
 
 ## 许可与第三方服务
 

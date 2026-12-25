@@ -73,6 +73,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
@@ -469,6 +470,13 @@ class FloatingMiniPlayerService : LifecycleService() {
         }
 
         fun sendCommand(context: Context, command: String, positionMs: Int = 0) {
+            if (command == COMMAND_TOGGLE_OVERLAY && serviceAlive) {
+                context.getSharedPreferences("music_meta_settings", Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("floating_overlay_enabled", false)
+                    .apply()
+                context.stopService(Intent(context, FloatingMiniPlayerService::class.java))
+            }
             context.sendBroadcast(
                 Intent(ACTION_CONTROL)
                     .setPackage(context.packageName)
@@ -523,6 +531,8 @@ class FloatingMiniPlayerService : LifecycleService() {
     private var dragRemainderX = 0f
     private var dragRemainderY = 0f
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val playerConnection: PlayerConnection
+        get() = (application as MusicMetaApplication).playerConnection
     private val positionFrameCallback = Choreographer.FrameCallback {
         positionUpdateScheduled = false
         updateWindowPositions()
@@ -535,7 +545,6 @@ class FloatingMiniPlayerService : LifecycleService() {
     private val progressTicker = object : Runnable {
         override fun run() {
             if (!Settings.canDrawOverlays(this@FloatingMiniPlayerService)) {
-                sendCommand(this@FloatingMiniPlayerService, COMMAND_CLOSE)
                 removeOverlayViews()
                 stopSelf()
                 return
@@ -550,6 +559,10 @@ class FloatingMiniPlayerService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         serviceAlive = true
+        playerConnection.connect()
+        lifecycleScope.launch {
+            playerConnection.snapshot.collect(::applyPlaybackSnapshot)
+        }
         overlayViewTreeOwner.start()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         updateDisplaySize()
@@ -560,7 +573,6 @@ class FloatingMiniPlayerService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACTION_STOP || !Settings.canDrawOverlays(this)) {
-            sendCommand(this, COMMAND_CLOSE_OVERLAY)
             removeOverlayViews()
             stopSelf()
             return START_NOT_STICKY
@@ -641,6 +653,27 @@ class FloatingMiniPlayerService : LifecycleService() {
         if (intent.hasExtra(EXTRA_OPEN_MODE)) openMode = intent.getStringExtra(EXTRA_OPEN_MODE).orEmpty()
         if (intent.hasExtra(EXTRA_OPEN_TRACK_ID)) openTrackId = intent.getStringExtra(EXTRA_OPEN_TRACK_ID).orEmpty()
         if (intent.hasExtra(EXTRA_OPEN_PLAYLIST_ID)) openPlaylistId = intent.getLongExtra(EXTRA_OPEN_PLAYLIST_ID, 0L)
+    }
+
+    private fun applyPlaybackSnapshot(snapshot: PlayerConnectionSnapshot) {
+        if (!snapshot.isConnected || snapshot.mediaId.isNullOrBlank()) return
+        val mediaChanged = playbackMediaId != snapshot.mediaId
+        playbackMediaId = snapshot.mediaId
+        coverUrl = snapshot.coverUrl
+        title = snapshot.title
+        artist = snapshot.artist
+        durationMs = snapshot.durationMs
+        positionMs = snapshot.positionMs
+        isPlaying = snapshot.isPlaying
+        isLoading = snapshot.isLoading
+        playbackMode = snapshot.playbackMode
+        if (mediaChanged) {
+            originalLyrics = ""
+            translatedLyrics = ""
+            openTrackId = snapshot.trackId?.toString().orEmpty()
+            openPlaylistId = snapshot.playlistId ?: 0L
+            openMode = snapshot.playlistMode ?: if (snapshot.platform == "local") "local" else "search"
+        }
     }
 
     private fun updateDisplaySize() {
@@ -819,12 +852,12 @@ class FloatingMiniPlayerService : LifecycleService() {
                     isLoading = isLoading,
                     positionMs = positionMs,
                     durationMs = durationMs,
-                    onTogglePlay = { sendCommand(this@FloatingMiniPlayerService, COMMAND_TOGGLE_PLAY) },
+                    onTogglePlay = { playerConnection.togglePlayPause() },
                     onToggleLyrics = { toggleExpanded() },
                     onToggleSideControls = { toggleSideControls() },
                     onLongHoldToClose = { closeCompletely() },
                     onLocateCurrentTrack = { openAppAndLocateSong() },
-                    onTogglePlaybackMode = { sendCommand(this@FloatingMiniPlayerService, COMMAND_TOGGLE_PLAYBACK_MODE) },
+                    onTogglePlaybackMode = { playerConnection.cyclePlaybackMode() },
                     playbackMode = playbackMode,
                     onDrag = { dx, dy -> moveBy(dx, dy) },
                     onDragEnd = {
@@ -858,8 +891,8 @@ class FloatingMiniPlayerService : LifecycleService() {
             setContent {
                 // Fixed side-key window: lyrics animations never resize/reposition this window.
                 OverlaySideTrackControls(
-                    onPrevious = { sendCommand(this@FloatingMiniPlayerService, COMMAND_PREVIOUS) },
-                    onNext = { sendCommand(this@FloatingMiniPlayerService, COMMAND_NEXT) },
+                    onPrevious = { playerConnection.playQueuedPrevious() },
+                    onNext = { playerConnection.playQueuedNext() },
                     sideControlsVisible = sideControlsVisible,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -904,7 +937,7 @@ class FloatingMiniPlayerService : LifecycleService() {
                     },
                     onSeek = { seekMs ->
                         positionMs = seekMs.coerceIn(0, durationMs.coerceAtLeast(0))
-                        sendCommand(this@FloatingMiniPlayerService, COMMAND_SEEK, positionMs)
+                        playerConnection.seekTo(positionMs)
                     },
                     onDrag = { dx, dy -> moveBy(dx, dy) },
                     onCircularDrag = { openAppAndLocateSong() },

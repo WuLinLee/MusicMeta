@@ -83,6 +83,7 @@ internal data class PlayerConnectionSnapshot(
     val playbackState: Int = Player.STATE_IDLE,
     val isPlaying: Boolean = false,
     val isLoading: Boolean = false,
+    val playbackMode: Int = PLAYBACK_MODE_SEQUENTIAL,
     val positionMs: Int = 0,
     val durationMs: Int = 0,
     val failureEventId: Long = 0L,
@@ -92,6 +93,9 @@ internal data class PlayerConnectionSnapshot(
     val retryRecommended: Boolean = false,
     val playbackError: String? = null,
     val connectionError: String? = null,
+    val navigationEventId: Long = 0L,
+    val navigationFailureKind: String? = null,
+    val navigationFailureSummary: String? = null,
 )
 
 internal fun shouldFinishLocalPlaybackLoading(
@@ -193,6 +197,21 @@ internal class PlayerConnection(context: Context) {
         }
 
         override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+            val navigationEvent = extras.getLong(
+                MusicMetaPlaybackService.EXTRA_NAVIGATION_EVENT_ID,
+                0L,
+            )
+            if (navigationEvent > _snapshot.value.navigationEventId) {
+                _snapshot.value = _snapshot.value.copy(
+                    navigationEventId = navigationEvent,
+                    navigationFailureKind = extras.getString(
+                        MusicMetaPlaybackService.EXTRA_NAVIGATION_FAILURE_KIND,
+                    ),
+                    navigationFailureSummary = extras.getString(
+                        MusicMetaPlaybackService.EXTRA_NAVIGATION_FAILURE_SUMMARY,
+                    ),
+                )
+            }
             val kind = extras.getString(MusicMetaPlaybackService.EXTRA_PLAYBACK_FAILURE_KIND)
             val current = _snapshot.value
             if (kind.isNullOrBlank()) {
@@ -284,14 +303,18 @@ internal class PlayerConnection(context: Context) {
         navigationHandler = handler
     }
 
-    fun playQueue(items: List<Media3PlaybackItem>, startIndex: Int = 0): Boolean {
+    fun playQueue(
+        items: List<Media3PlaybackItem>,
+        startIndex: Int = 0,
+        navigationContext: PlaybackNavigationContext? = null,
+    ): Boolean {
         val connected = _controller.value ?: return false
         if (items.isEmpty()) return false
         val command = SessionCommand(MusicMetaPlaybackService.CUSTOM_ACTION_PLAY_QUEUE, Bundle.EMPTY)
         if (!connected.isSessionCommandAvailable(command)) return false
         val future = connected.sendCustomCommand(
             command,
-            MusicMetaPlaybackService.playQueueArgs(items, startIndex),
+            MusicMetaPlaybackService.playQueueArgs(items, startIndex, navigationContext),
         )
         future.addListener({
             runCatching {
@@ -316,7 +339,11 @@ internal class PlayerConnection(context: Context) {
      * Success means the Service accepted the command, not that audio has decoded yet.
      * Data-source/decoder failures continue through Player.Listener and session extras.
      */
-    suspend fun playQueueAndAwait(items: List<Media3PlaybackItem>, startIndex: Int = 0) {
+    suspend fun playQueueAndAwait(
+        items: List<Media3PlaybackItem>,
+        startIndex: Int = 0,
+        navigationContext: PlaybackNavigationContext? = null,
+    ) {
         val connected = awaitController()
         if (items.isEmpty()) throw IOException("播放队列为空，无法开始播放。")
         val command = SessionCommand(MusicMetaPlaybackService.CUSTOM_ACTION_PLAY_QUEUE, Bundle.EMPTY)
@@ -326,7 +353,7 @@ internal class PlayerConnection(context: Context) {
 
         val future = connected.sendCustomCommand(
             command,
-            MusicMetaPlaybackService.playQueueArgs(items, startIndex),
+            MusicMetaPlaybackService.playQueueArgs(items, startIndex, navigationContext),
         )
         val result = withTimeoutOrNull(PLAY_QUEUE_COMMAND_TIMEOUT_MS) {
             suspendCancellableCoroutine<SessionResult> { continuation ->
@@ -394,27 +421,17 @@ internal class PlayerConnection(context: Context) {
         if (current.isPlaying) current.pause() else current.play()
     }
 
-    /** Use the service queue when a queued item exists; otherwise let app navigation resolve one. */
+    /** Let the service use its queue or service-owned online navigation in one path. */
     fun playQueuedNext(): Boolean {
         val current = _controller.value ?: return false
-        if (!shouldUseQueuedNext(
-                current.mediaItemCount,
-                current.currentMediaItemIndex,
-                current.shuffleModeEnabled,
-            ) || !current.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-        ) return false
+        if (!current.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)) return false
         current.seekToNextMediaItem()
         return true
     }
 
     fun playQueuedPrevious(): Boolean {
         val current = _controller.value ?: return false
-        if (!shouldUseQueuedPrevious(
-                current.mediaItemCount,
-                current.currentMediaItemIndex,
-                current.shuffleModeEnabled,
-            ) || !current.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-        ) return false
+        if (!current.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)) return false
         current.seekToPreviousMediaItem()
         return true
     }
@@ -436,14 +453,34 @@ internal class PlayerConnection(context: Context) {
 
     fun setPlaybackMode(mode: Int) {
         val current = _controller.value ?: return
+        val normalized = mode.coerceIn(PLAYBACK_MODE_SEQUENTIAL, PLAYBACK_MODE_REPEAT_ONE)
+        _snapshot.value = _snapshot.value.copy(playbackMode = normalized)
+        val command = SessionCommand(
+            MusicMetaPlaybackService.CUSTOM_ACTION_SET_PLAYBACK_MODE,
+            Bundle.EMPTY,
+        )
+        if (current.isSessionCommandAvailable(command)) {
+            current.sendCustomCommand(command, Bundle().apply {
+                putInt(MusicMetaPlaybackService.EXTRA_PLAYBACK_MODE, normalized)
+            })
+            return
+        }
         if (current.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE)) {
-            current.repeatMode = musicMetaRepeatMode(mode)
+            current.repeatMode = musicMetaRepeatMode(normalized)
         }
         // MusicMetaQueueAwarePlayer maps this MediaSession command to PlaybackQueuePolicy.
         // Its ExoPlayer delegate remains shuffle-disabled; only the service coordinator changes.
         if (current.isCommandAvailable(Player.COMMAND_SET_SHUFFLE_MODE)) {
-            current.shuffleModeEnabled = musicMetaShuffleModeEnabled(mode)
+            current.shuffleModeEnabled = musicMetaShuffleModeEnabled(normalized)
         }
+    }
+
+    fun cyclePlaybackMode() {
+        val mode = snapshot.value.playbackMode.coerceIn(
+            PLAYBACK_MODE_SEQUENTIAL,
+            PLAYBACK_MODE_REPEAT_ONE,
+        )
+        setPlaybackMode((mode + 1) % 3)
     }
 
     fun stop() {
@@ -492,6 +529,11 @@ internal class PlayerConnection(context: Context) {
             playbackState = player.playbackState,
             isPlaying = player.isPlaying,
             isLoading = player.playbackState == Player.STATE_BUFFERING,
+            playbackMode = when {
+                player.repeatMode == Player.REPEAT_MODE_ONE -> PLAYBACK_MODE_REPEAT_ONE
+                player.shuffleModeEnabled -> PLAYBACK_MODE_SHUFFLE
+                else -> PLAYBACK_MODE_SEQUENTIAL
+            },
             positionMs = player.currentPosition.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             durationMs = duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             connectionError = null,
