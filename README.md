@@ -3,17 +3,17 @@
 MusicMeta（音笺）是一款以歌单整理和本地音乐管理为核心的 Android 应用：读取可公开访问的网易云歌单，搜索并核对音源，下载音频，并尽可能补齐封面、歌词和音频标签。
 
 > **主线集成记录（2026-12-06）：** PR [#90](https://github.com/WuLinLee/MusicMeta/pull/90) 已以普通 Merge 合入 `main`（merge commit `d6af863df10972223db97ea58fcf3bed4ced2c71`），完整保留 PR #47–#90 的 482 个提交。Phase 1A、1B、1C、Phase 2、3、4，以及 Phase 5 / 6 和后续播放、通知、悬浮窗、列表体验修复均已进入主线；旧 PR #47–#89 已关闭并备注随 #90 集成。封面长按显隐控制区的阈值为 300ms。PR #90 精确 HEAD 的构建验证见 [Actions Run #47546874803](https://github.com/WuLinLee/MusicMeta/actions/runs/47546874803)。v1.82 已合入并正式发布；随后 PR [#95](https://github.com/WuLinLee/MusicMeta/pull/95) 的播放器五键同排、歌词语言切换修正与进度时间轴压缩已合入 main，并于 [Actions Run #1328](https://github.com/WuLinLee/MusicMeta/actions/runs/47625720179) 完成正式构建和 v1.83 发布。  
-> **当前 main 源码版本：1.84** · `versionCode = 82`
+> **当前 main 源码版本：1.85** · `versionCode = 83`
 >
-> **最新正式发布：** [v1.84 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.84) · 从当前 main 集成源码构建；不再使用 Phase 1A 独立备份分支
+> **最新正式发布：** [v1.85 Release](https://github.com/WuLinLee/MusicMeta/releases/tag/v1.85) · 从当前 main 集成源码构建；不再使用 Phase 1A 独立备份分支
 > 应用 ID：`com.wulinlee.musicmeta` · 最低 Android：10（API 29）· `compileSdk/targetSdk = 35`  
 > Phase 0 原始行为基线（重构前）：[`911fedab8d`](https://github.com/WuLinLee/MusicMeta/commit/911fedab8d4e3e858179ce618c467c0e8176ea29)
 
-- **最新正式 APK：** [MusicMeta-v1.84.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.84/MusicMeta-v1.84.apk)（以 GitHub Release 附件为准）
-- **上一正式版：** [MusicMeta-v1.83.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.83/MusicMeta-v1.83.apk)（v1.83 紧凑播放器控制版）
+- **最新正式 APK：** [MusicMeta-v1.85.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.85/MusicMeta-v1.85.apk)（以 GitHub Release 附件为准）
+- **上一正式版：** [MusicMeta-v1.84.apk](https://github.com/WuLinLee/MusicMeta/releases/download/v1.84/MusicMeta-v1.84.apk)（v1.84 音源协议、请求回退与无线诊断修复版）
 - **v1.72 APK SHA-256：** `3e589f7073845e12f51fef5a213cd7f50fc274a3028048b570b8364ff23f1f27`
 - **v1.72 对应成功构建：** [GitHub Actions run 40865645405](https://github.com/WuLinLee/MusicMeta/actions/runs/40865645405)
-- **签名提醒：** 仓库未配置持久 Release 签名 Secrets；已核实的 Preview 构建与 v1.84 正式构建都会使用临时密钥，v1.84 不能直接覆盖 v1.83。安装 v1.84 前先备份可导出数据，再卸载 v1.83；卸载可能清除应用私有数据。
+- **签名提醒：** 仓库未配置持久 Release 签名 Secrets；已核实的 Preview 构建与 v1.85 正式构建都会使用临时密钥，v1.85 不能直接覆盖 v1.84。安装 v1.85 前先备份可导出数据，再卸载 v1.84；卸载可能清除应用私有数据。
 - **所有正式版本：** [GitHub Releases](https://github.com/WuLinLee/MusicMeta/releases)
 - **本版 Debug 包隔离说明：** `applicationIdSuffix = ".debug.phase1b"`，Debug 与正式版使用独立应用数据目录，不共享偏好设置或 WebView Cookie。
 - **技术栈：** Kotlin、Jetpack Compose、Material 3、Coroutines、OkHttp、Coil、jaudiotagger。
@@ -411,9 +411,9 @@ CI 会另外执行 APK 对齐、签名、签名证书验证和包名检查。构
 
 ## 版本与签名
 
-- 当前 main 源码版本名：`1.84`
-- 当前 main 源码版本号：`versionCode = 82`
-- 当前 main 源码及正式 Release：`v1.84`，发行资产以对应 GitHub Release 为准。版本元数据以 `app/build.gradle.kts` 为准。
+- 当前 main 源码版本名：`1.85`
+- 当前 main 源码版本号：`versionCode = 83`
+- 当前 main 源码及正式 Release：`v1.85`，发行资产以对应 GitHub Release 为准。版本元数据以 `app/build.gradle.kts` 为准。
 - Gradle 版本元数据位于 `app/build.gradle.kts`；用户可见变更记录位于 `RELEASE_NOTES.md`。
 
 GitHub Actions 工作流会设置 JDK 17 和 Gradle 8.9，检查资源后运行 JVM 单元测试、构建 Release、对 APK 执行 zipalign / 签名 / 校验，再上传 APK 并创建 Release。常规 `main` push 会创建预览发布；提交信息以 `release:` 开头时走正式发布逻辑。已有同名 Release 默认不会覆盖，只有明确的 `release: refresh v...` 提交才允许刷新现有版本。
