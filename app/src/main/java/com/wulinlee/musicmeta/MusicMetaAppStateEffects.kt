@@ -74,10 +74,7 @@ internal fun MusicMetaAppStateEffects(
         if (floatingOverlayEnabled && !floatingOverlayDismissedForSession && song != null && Settings.canDrawOverlays(context)) {
             FloatingMiniPlayerService.showOrUpdate(
                 context = context,
-                mediaId = floatingPlaybackInstanceId(
-                    mediaId = song.platform + ":" + song.id,
-                    playbackGeneration = previewPlaybackGeneration,
-                ),
+                mediaId = song.platform + ":" + song.id,
                 coverUrl = previewCoverUrl.ifBlank { song.coverUrl },
                 title = song.title,
                 artist = song.artist,
@@ -116,10 +113,7 @@ internal fun MusicMetaAppStateEffects(
         if (floatingOverlayEnabled && !floatingOverlayDismissedForSession && song != null && Settings.canDrawOverlays(context)) {
             FloatingMiniPlayerService.updatePosition(
                 context = context,
-                mediaId = floatingPlaybackInstanceId(
-                    mediaId = song.platform + ":" + song.id,
-                    playbackGeneration = previewPlaybackGeneration,
-                ),
+                mediaId = song.platform + ":" + song.id,
                 positionMs = previewPositionMs,
             )
         }
@@ -182,14 +176,17 @@ internal fun MusicMetaAppStateEffects(
         }
     }
 
-    LaunchedEffect(playerConnection, playbackMode) {
-        var modeAppliedForCurrentConnection = false
+    LaunchedEffect(playerConnection) {
+        var lastNavigationEventId = playerConnection.snapshot.value.navigationEventId
         playerConnection.snapshot.collect { snapshot ->
-            if (!snapshot.isConnected) {
-                modeAppliedForCurrentConnection = false
-            } else if (!modeAppliedForCurrentConnection) {
-                playerConnection.setPlaybackMode(playbackMode)
-                modeAppliedForCurrentConnection = true
+            if (snapshot.isConnected) {
+                appState.playbackMode.value = snapshot.playbackMode
+            }
+            if (snapshot.navigationEventId > lastNavigationEventId) {
+                lastNavigationEventId = snapshot.navigationEventId
+                snapshot.navigationFailureSummary
+                    ?.takeIf(String::isNotBlank)
+                    ?.let { appState.status.value = it }
             }
         }
     }

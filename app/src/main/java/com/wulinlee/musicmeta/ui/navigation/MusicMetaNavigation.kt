@@ -100,11 +100,11 @@ internal fun MusicMetaNavigation(
         com.wulinlee.musicmeta.MusicMetaAppState(context)
     }
     val playerConnection = androidx.compose.runtime.remember(context) {
-        com.wulinlee.musicmeta.PlayerConnection(context)
+        (context.applicationContext as com.wulinlee.musicmeta.MusicMetaApplication).playerConnection
     }
     androidx.compose.runtime.DisposableEffect(playerConnection) {
         playerConnection.connect()
-        onDispose { playerConnection.release() }
+        onDispose { }
     }
     val playbackScope = androidx.compose.runtime.rememberCoroutineScope()
     val tabNavController = androidx.navigation.compose.rememberNavController()

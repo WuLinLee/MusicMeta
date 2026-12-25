@@ -36,6 +36,10 @@ import java.util.concurrent.TimeUnit
 
 /** WorkManager is initialized explicitly because its Startup initializer is removed. */
 class MusicMetaApplication : Application(), Configuration.Provider {
+    internal val playerConnection: PlayerConnection by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        PlayerConnection(this)
+    }
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setMinimumLoggingLevel(android.util.Log.INFO).build()
 

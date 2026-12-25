@@ -232,6 +232,7 @@ internal class MusicMetaQueueAwarePlayer(
     private val queueCoordinator: Media3PlaybackQueueCoordinator,
     private val onQueueNavigationRequested: (direction: Int, automaticAdvance: Boolean) -> Unit,
     private val onNavigationStateChanged: () -> Unit = {},
+    private val onPlaybackModeChanged: () -> Unit = {},
 ) : ForwardingSimpleBasePlayer(exoPlayer) {
     override fun getState(): SimpleBasePlayer.State {
         val state = super.getState()
@@ -257,6 +258,7 @@ internal class MusicMetaQueueAwarePlayer(
     override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
         queueCoordinator.setShuffleEnabled(shuffleModeEnabled)
         invalidateState()
+        onPlaybackModeChanged()
         onNavigationStateChanged()
         return Futures.immediateVoidFuture()
     }
