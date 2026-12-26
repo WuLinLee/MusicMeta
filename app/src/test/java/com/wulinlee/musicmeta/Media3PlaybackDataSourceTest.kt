@@ -210,7 +210,7 @@ class Media3PlaybackDataSourceTest {
     }
 
     @Test
-    fun mediaItemPublishesPlaylistPositionForLocateWithoutLeakingOtherState() {
+    fun playlistPositionMetadataOnlyPublishesAValidPosition() {
         val item = Media3PlaybackItem(
             mediaId = "wyy:123",
             uri = "https://audio.example.test/track.flac",
@@ -222,13 +222,8 @@ class Media3PlaybackDataSourceTest {
             playlistId = 77L,
             trackId = 250L,
             playlistPosition = 249,
-        ).toMediaItem()
-        val extras = item.mediaMetadata.extras
-
-        assertEquals("playlist", extras?.getString(EXTRA_METADATA_PLAYLIST_MODE))
-        assertEquals(77L, extras?.getLong(EXTRA_METADATA_PLAYLIST_ID))
-        assertEquals(250L, extras?.getLong(EXTRA_METADATA_TRACK_ID))
-        assertEquals(249, extras?.getInt(EXTRA_METADATA_PLAYLIST_POSITION))
+        )
+        assertEquals(249, item.playlistPositionForMetadata())
 
         val withoutPosition = Media3PlaybackItem(
             mediaId = "wyy:124",
@@ -237,8 +232,9 @@ class Media3PlaybackDataSourceTest {
             title = "Track 2",
             artist = "Artist",
             platform = "wyy",
-        ).toMediaItem()
-        assertFalse(withoutPosition.mediaMetadata.extras!!.containsKey(EXTRA_METADATA_PLAYLIST_POSITION))
+        )
+        assertEquals(null, withoutPosition.playlistPositionForMetadata())
+        assertEquals(null, item.copy(playlistPosition = -1).playlistPositionForMetadata())
     }
 
     @Test

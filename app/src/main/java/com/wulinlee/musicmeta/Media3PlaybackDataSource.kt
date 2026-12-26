@@ -50,6 +50,8 @@ internal data class Media3PlaybackItem(
     val playlistPosition: Int? = null,
     val retryCount: Int = 0,
 ) {
+    fun playlistPositionForMetadata(): Int? = playlistPosition?.takeIf { it >= 0 }
+
     fun toMediaItem(): MediaItem {
         val metadataExtras = android.os.Bundle().apply {
             putString(EXTRA_METADATA_MEDIA_ID, mediaId)
@@ -61,7 +63,7 @@ internal data class Media3PlaybackItem(
             putString(EXTRA_METADATA_PLAYLIST_MODE, playlistMode)
             playlistId?.let { putLong(EXTRA_METADATA_PLAYLIST_ID, it) }
             trackId?.let { putLong(EXTRA_METADATA_TRACK_ID, it) }
-            playlistPosition?.takeIf { it >= 0 }?.let { putInt(EXTRA_METADATA_PLAYLIST_POSITION, it) }
+            playlistPositionForMetadata()?.let { putInt(EXTRA_METADATA_PLAYLIST_POSITION, it) }
         }
         val playbackUri = normalizePlaybackUri(uri) ?: uri
         val artworkUri = coverUrl.takeIf(String::isNotBlank)

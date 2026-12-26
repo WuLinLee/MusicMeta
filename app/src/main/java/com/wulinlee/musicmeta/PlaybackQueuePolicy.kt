@@ -169,7 +169,11 @@ internal fun resolveLoadedPlaylistTrack(
             ?.let { "liked" to it },
     )
     for ((mode, playlist) in candidates) {
-        continuousPlaylistTracks(mode, playlist, pageCache)
+        playlist.tracks.firstOrNull { it.id == trackId }?.let { return it }
+        val prefix = "$mode:${playlist.id}:"
+        pageCache.entries.asSequence()
+            .filter { it.key.startsWith(prefix) }
+            .flatMap { it.value.asSequence() }
             .firstOrNull { it.id == trackId }
             ?.let { return it }
     }
