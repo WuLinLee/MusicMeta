@@ -473,6 +473,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     var playlistTrackSortMode by remember {
         mutableStateOf(PlaylistTrackSortMode.fromPreference(folderPreferences.getString("playlist_track_sort_mode", null)))
     }
+    var wholeSortAttemptKey by remember { mutableStateOf<String?>(null) }
     var isRestoringCaches by remember { mutableStateOf(true) }
     var didCheckLocalArtworkMigration by remember { mutableStateOf(false) }
     var highlightedPlaylistMode by remember { mutableStateOf("") }
@@ -558,8 +559,23 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
 
     LaunchedEffect(playlistViewModel) {
         playlistViewModel.events.collect { event ->
+            fun currentPlaylistTab(): Pair<String, PublicPlaylist?> {
+                val tabMode = if (inputMode == "local") {
+                    appState.lastPlaylistInputMode.value
+                        .takeIf { it in setOf("playlist", "liked", "search") } ?: "playlist"
+                } else {
+                    inputMode
+                }
+                val tabPlaylist = when (tabMode) {
+                    "liked" -> playlistUiState.likedPlaylist
+                    "search" -> null
+                    else -> playlistUiState.publicPlaylist
+                }
+                return tabMode to tabPlaylist
+            }
             when (event) {
                 is PlaylistEvent.SyncCompleted -> {
+                    wholeSortAttemptKey = null
                     selectedTrack = null
                     selectedPlaylistTrackIds = emptySet()
                     selectedSourceKeys = emptySet()
@@ -599,6 +615,34 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                 is PlaylistEvent.CachePersistenceFailed -> {
                     status = "保存歌单缓存失败：" + (event.error.message ?: "请稍后重试")
                     captureError("保存歌单缓存", event.error)
+                }
+                is PlaylistEvent.SortLoadProgress -> {
+                    val (tabMode, tabPlaylist) = currentPlaylistTab()
+                    if (tabMode == event.mode && tabPlaylist?.id == event.playlistId) {
+                        status = "正在读取完整歌单用于排序：已检查 " + event.checkedCount +
+                            " / " + event.totalCount + " 首……"
+                    }
+                }
+                is PlaylistEvent.SortLoadCompleted -> {
+                    val (tabMode, tabPlaylist) = currentPlaylistTab()
+                    if (tabMode == event.mode && tabPlaylist?.id == event.playlistId) {
+                        val loaded = continuousPlaylistTracks(event.mode, tabPlaylist, playlistUiState.pageCache)
+                        val missingAddedTime = playlistTrackSortMode != PlaylistTrackSortMode.TITLE_A_TO_Z &&
+                            loaded.any { it.playlistAddedAtMs <= 0L }
+                        status = if (missingAddedTime) {
+                            "整份歌单已加载，但部分歌曲缺少加入时间，已排在末尾。"
+                        } else {
+                            "整份歌单已加载，已按“" + playlistTrackSortMode.description + "”排序。"
+                        }
+                    }
+                }
+                is PlaylistEvent.SortLoadFailed -> {
+                    val (tabMode, tabPlaylist) = currentPlaylistTab()
+                    if (tabMode == event.mode && tabPlaylist?.id == event.playlistId) {
+                        val detail = event.error.message?.takeIf { it.isNotBlank() } ?: "网络或接口暂不可用"
+                        status = "读取完整歌单用于排序未完成：" + detail + "。当前仅对已加载歌曲排序。"
+                        captureError("读取完整歌单用于排序", event.error)
+                    }
                 }
             }
         }
@@ -1035,6 +1079,11 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         } else {
             val requestedMode = inputMode
             val requestedPlaylistId = playlist?.id.takeIf { requestedMode == "playlist" || requestedMode == "liked" }
+            val requestedPlaylistPosition = playlist?.let { current ->
+                if (requestedPlaylistId == current.id) {
+                    findPlaylistTrackPosition(track.id, current, pageCache, requestedMode)
+                } else null
+            }
             scope.launch {
                 try {
                     val cookie = readFlacSiteCookieHeader()
@@ -1114,6 +1163,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                                 playlistMode = requestedMode,
                                 playlistId = requestedPlaylistId,
                                 trackId = track.id,
+                                playlistPosition = requestedPlaylistPosition,
                                 retryCount = if (previewUrlRetryAttemptedSongKey == nextSongKey) {
                                     MAX_AUTOMATIC_PREVIEW_URL_RETRIES
                                 } else 0,
@@ -1323,7 +1373,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         val currentPlaylistTrack = previewCurrentTrack?.takeIf {
             previewSong?.let(sourceSongKey) == songKey && previewCurrentPlaylistId != null
         }
-        val recentPlaylistTrack = historyRestore?.playlistTrack ?: currentPlaylistTrack ?: selectedTrack
+        val selectedPlaylistTrack = playlistTrackForPlayback(selectedTrack, song)
+        val recentPlaylistTrack = if (song.platform == "local") {
+            null
+        } else {
+            historyRestore?.playlistTrack ?: currentPlaylistTrack ?: selectedPlaylistTrack
+        }
         val visiblePlaylistId = when (inputMode) {
             "liked" -> likedPlaylist?.id
             "playlist" -> publicPlaylist?.id ?: playlist?.id
@@ -1338,7 +1393,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             historyPlaylistId = historyRestore?.playlistId,
             currentTrackId = previewCurrentTrack?.id,
             currentPlaylistId = previewCurrentPlaylistId,
-            selectedTrackId = selectedTrack?.id,
+            selectedTrackId = selectedPlaylistTrack?.id,
             visiblePlaylistId = visiblePlaylistId,
         )
         val recentPlaylist = when (recentPlaylistId) {
@@ -1499,9 +1554,12 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         durationMs = song.durationMs.coerceAtLeast(0L),
                         platform = song.platform,
                         requestHeaders = requestHeaders,
-                        playlistMode = recentPlaylistMode.takeIf { recentPlaylist != null && recentPlaylistTrack != null },
+                        playlistMode = recentPlaylistMode.takeIf {
+                            recentPlaylistTrack != null && (recentPlaylist != null || recentPlaylistId != null)
+                        },
                         playlistId = recentPlaylist?.id ?: recentPlaylistId,
                         trackId = recentPlaylistTrack?.id,
+                        playlistPosition = playbackNavigationContext?.playlist?.currentPosition,
                         retryCount = if (
                             previewUrlRetryAttemptedSongKey == songKey ||
                             previewResolveRetryAttemptedSongKey == songKey
@@ -1794,6 +1852,39 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
     }
     val playlistTabKnownTracks = remember(playlistTabPlaylist, pageCache, playlistTabInputMode) {
         continuousPlaylistTracks(playlistTabInputMode, playlistTabPlaylist, pageCache)
+    }
+    val wholePlaylistLoadForTab = playlistUiState.wholePlaylistLoad?.takeIf {
+        it.mode == playlistTabInputMode && it.playlistId == playlistTabPlaylist?.id
+    }
+    val isSortingWholePlaylist = wholePlaylistLoadForTab != null
+    val anyWholePlaylistLoadRunning = playlistUiState.wholePlaylistLoad != null
+    val playlistTabSortingProgressLabel = wholePlaylistLoadForTab?.let {
+        "正在读取整份歌单以排序 · 已检查 ${it.checkedCount} / ${it.totalCount} 首"
+    }
+    LaunchedEffect(
+        playlistTabInputMode,
+        playlistTabPlaylist?.id,
+        playlistTabPlaylist?.totalTrackCount,
+        playlistTabKnownTracks.size,
+        isSortingWholePlaylist,
+        anyWholePlaylistLoadRunning,
+        isFilteringTracks,
+        isSyncing,
+        isRestoringCaches,
+        playlistTabFilterText,
+        playlistTrackSortMode,
+    ) {
+        val current = playlistTabPlaylist ?: return@LaunchedEffect
+        if (playlistTabInputMode !in setOf("playlist", "liked")) return@LaunchedEffect
+        if (isSyncing || isRestoringCaches || anyWholePlaylistLoadRunning || isFilteringTracks) {
+            return@LaunchedEffect
+        }
+        if (playlistTabFilterText.isNotBlank()) return@LaunchedEffect
+        if (playlistTabKnownTracks.size >= current.totalTrackCount) return@LaunchedEffect
+        val attemptKey = "${playlistTabInputMode}:${current.id}:${current.totalTrackCount}"
+        if (wholeSortAttemptKey == attemptKey) return@LaunchedEffect
+        wholeSortAttemptKey = attemptKey
+        playlistViewModel.loadWholePlaylistForSort(playlistTabInputMode, current)
     }
     val normalizedPlaylistTabFilter = remember(playlistTabFilterText) { playlistTabFilterText.trim() }
     val filteredPlaylistTabTracks = remember(playlistTabKnownTracks, normalizedPlaylistTabFilter) {
@@ -2226,7 +2317,16 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                     )
                     previewSong = restoredSong
                     previewCoverUrl = snapshot.coverUrl
-                    previewCurrentTrack = snapshot.trackId?.let { id -> knownTracks.firstOrNull { it.id == id } }
+                    previewCurrentTrack = snapshot.trackId?.let { id ->
+                        knownTracks.firstOrNull { it.id == id } ?: resolveLoadedPlaylistTrack(
+                            trackId = id,
+                            playlistMode = snapshot.playlistMode,
+                            playlistId = snapshot.playlistId,
+                            publicPlaylist = publicPlaylist,
+                            likedPlaylist = likedPlaylist,
+                            pageCache = pageCache,
+                        )
+                    }
                     previewCurrentPlaylistId = snapshot.playlistId
                     previewLyrics = ""
                     previewTranslatedLyrics = ""
@@ -2530,6 +2630,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         playlistTabKnownTracks,
         filteredPlaylistTabTracks,
         playlistTrackSortMode,
+        isSortingWholePlaylist,
     ) {
         val current = playlistTabPlaylist ?: return@remember emptyList()
         val baseTracks = if (playlistTabFilterText.isNotBlank()) {
@@ -2537,7 +2638,8 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         } else {
             playlistTabKnownTracks.take(current.totalTrackCount)
         }
-        sortPlaylistTracks(baseTracks, playlistTrackSortMode)
+        // Re-sort only after the whole playlist is present so rows do not jump between batches.
+        if (isSortingWholePlaylist) baseTracks else sortPlaylistTracks(baseTracks, playlistTrackSortMode)
     }
     // Selection now covers the rows actually present in the continuous lists.
     val visiblePlaylistSelectionTracks = filteredKnownTracks
@@ -3086,10 +3188,11 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         isLoadingPage,
         busy,
         autoLoadFailedPage,
+        isSortingWholePlaylist,
     ) {
         val activePlaylist = playlistTabPlaylist
         if (inputMode == "local" || activePlaylist == null ||
-            playlistTabFilterText.isNotBlank() || autoLoadFailedPage != null
+            playlistTabFilterText.isNotBlank() || autoLoadFailedPage != null || isSortingWholePlaylist
         ) {
             return@LaunchedEffect
         }
@@ -3127,6 +3230,10 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         isScanningLocalMusic,
         isSyncing,
         busy,
+        playlistTabVisibleTracks,
+        playlistTabFilterText,
+        isSortingWholePlaylist,
+        autoLoadFailedPage,
     ) {
         val request = pendingOpenRequest ?: return@LaunchedEffect
         if (isRestoringCaches) return@LaunchedEffect
@@ -3197,50 +3304,67 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         }
 
         val trackId = request.trackId.toLongOrNull()
-        val baseIndex = trackId?.let { id -> activePlaylist.tracks.indexOfFirst { it.id == id } } ?: -1
-        val cachedIndex = if (baseIndex >= 0 || trackId == null) null else {
-            pageCache.entries.asSequence()
-                .filter { it.key.startsWith("$targetMode:${activePlaylist.id}:") }
-                .mapNotNull { entry ->
-                    val parts = entry.key.split(":")
-                    val cacheSize = parts.getOrNull(2)?.toIntOrNull() ?: return@mapNotNull null
-                    val cachePage = parts.getOrNull(3)?.toIntOrNull() ?: return@mapNotNull null
-                    val localIndex = entry.value.indexOfFirst { it.id == trackId }
-                    if (localIndex < 0) null else (cachePage - 1) * cacheSize + localIndex
-                }
-                .minOrNull()
+        val loadedRawTracks = continuousPlaylistTracks(targetMode, activePlaylist, pageCache)
+        val loadedRawIndex = trackId?.let { id -> loadedRawTracks.indexOfFirst { it.id == id } } ?: -1
+        val requestedPosition = request.playlistPosition?.takeIf {
+            it in 0 until activePlaylist.totalTrackCount
         }
-        val targetIndex = if (baseIndex >= 0) baseIndex else cachedIndex
-        if (targetIndex != null && trackId != null) {
-            highlightedPlaylistMode = targetMode
-            highlightedPlaylistTrackId = trackId
+        val rawIndex = when {
+            loadedRawIndex >= 0 -> loadedRawIndex
+            requestedPosition != null -> requestedPosition
+            else -> -1
         }
-        if (targetIndex == null) {
+        if (trackId == null || rawIndex < 0) {
             status = "已打开应用，但当前已加载的歌单页中未找到《${request.title}》。"
             activity.clearOverlayOpenRequest(request.requestId)
             return@LaunchedEffect
         }
-        if (targetMode == "liked") likedFilterText = "" else publicFilterText = ""
-        manualSourceSearchActive = false
-        val targetPage = targetIndex / pageSize + 1
-        val targetPageLoaded = targetIndex < playlistTabKnownTracks.size
-        if (!targetPageLoaded) {
-            requestPage(targetPage, true)
+        val targetPage = rawIndex / pageSize + 1
+        if (loadedRawIndex < 0 || rawIndex >= playlistTabKnownTracks.size) {
+            if (requestedPosition != null && requestedPosition < loadedRawTracks.size) {
+                status = "歌单内容已经变化，无法在该位置找到《${request.title}》；请重新同步歌单后再试。"
+                activity.clearOverlayOpenRequest(request.requestId)
+                return@LaunchedEffect
+            }
+            if (playlistUiState.wholePlaylistLoad != null || busy || isLoadingPage) {
+                return@LaunchedEffect
+            }
+            val firstMissingPage = loadedRawTracks.size / pageSize + 1
+            val pageToLoad = minOf(targetPage, firstMissingPage)
+            if (autoLoadFailedPage == pageToLoad) {
+                status = "定位所需的歌单页加载失败，请稍后重试。"
+                activity.clearOverlayOpenRequest(request.requestId)
+                return@LaunchedEffect
+            }
+            requestPage(pageToLoad, true)
             return@LaunchedEffect
         }
+        if (playlistTabFilterText.isNotBlank()) {
+            if (targetMode == "liked") likedFilterText = "" else publicFilterText = ""
+            return@LaunchedEffect
+        }
+        val visibleIndex = playlistVisibleTrackIndex(playlistTabVisibleTracks, trackId)
+        if (visibleIndex < 0) {
+            status = "已打开应用，但当前歌单列表中暂时没有找到《${request.title}》。"
+            activity.clearOverlayOpenRequest(request.requestId)
+            return@LaunchedEffect
+        }
+        highlightedPlaylistMode = targetMode
+        highlightedPlaylistTrackId = trackId
+        manualSourceSearchActive = false
         setCurrentPage(targetPage)
         jumpPageInput = targetPage.toString()
         selectedTrack = null
         musicSearchViewModel.clearResults()
         withFrameNanos { }
-        runCatching { listState.animateScrollToItem(5 + targetIndex) }
+        runCatching { listState.animateScrollToItem(5 + visibleIndex) }
         status = "已定位到歌单歌曲：" + request.title
         activity.clearOverlayOpenRequest(request.requestId)
     }
 
     LaunchedEffect(pageSize, inputMode, playlist?.id) {
         val current = playlist
-        if (current != null && filterText.isBlank() && !busy) {
+        if (current != null && filterText.isBlank() && !busy && playlistUiState.wholePlaylistLoad == null) {
             requestPage(currentPage, true)
         }
     }
@@ -3250,6 +3374,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
         if (current == null || filterText.isBlank() || inputMode !in setOf("playlist", "liked")) {
             playlistViewModel.cancelWholePlaylistFilter()
         } else {
+            wholeSortAttemptKey = null
             playlistViewModel.filterWholePlaylist(inputMode, current, filterText)
         }
     }
@@ -3455,6 +3580,7 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                         playlist = currentPlaylist,
                         filterText = playlistTabFilterText,
                         isFilteringTracks = isFilteringTracks,
+                        sortingProgressLabel = playlistTabSortingProgressLabel,
                         filteredCount = filteredPlaylistTabTracks.size,
                         visibleTracks = playlistTabVisibleTracks,
                         loadedTrackCount = playlistTabKnownTracks.size,
@@ -3463,12 +3589,9 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
                             val nextMode = playlistTrackSortMode.next()
                             playlistTrackSortMode = nextMode
                             folderPreferences.edit().putString("playlist_track_sort_mode", nextMode.name).apply()
-                            status = if (
-                                nextMode != PlaylistTrackSortMode.TITLE_A_TO_Z &&
-                                playlistTabKnownTracks.isNotEmpty() &&
-                                playlistTabKnownTracks.any { it.playlistAddedAtMs <= 0L }
-                            ) {
-                                "无法完整按加入时间排序：部分缓存歌曲缺少加入时间，请重新同步歌单。"
+                            wholeSortAttemptKey = null
+                            status = if (playlistTabKnownTracks.size < currentPlaylist.totalTrackCount) {
+                                "正在读取整份歌单以按“" + nextMode.description + "”排序……"
                             } else {
                                 "歌单歌曲排序：" + nextMode.description
                             }
@@ -3707,21 +3830,33 @@ internal fun MainScreenDestination(localMusicViewModel: LocalMusicViewModel, pla
             onCyclePlaybackMode = cyclePlaybackMode,
             onToggleTranslation = { showTranslatedPreviewLyric = !showTranslatedPreviewLyric },
             onLocateTrack = {
+                val playbackSnapshot = playerConnection.snapshot.value
+                val snapshotForSong = playbackSnapshot.mediaId == sourceSongKey(activeSong)
+                val snapshotPlaylistId = playbackSnapshot.playlistId.takeIf { snapshotForSong }
+                val snapshotMode = playbackSnapshot.playlistMode
+                    ?.takeIf { snapshotForSong && it in setOf("playlist", "liked") }
+                val effectivePlaylistId = if (snapshotForSong) snapshotPlaylistId else previewCurrentPlaylistId
                 val mode = when {
                     activeSong.platform == "local" -> "local"
-                    previewCurrentPlaylistId != null && likedPlaylist?.id == previewCurrentPlaylistId -> "liked"
-                    previewCurrentPlaylistId != null -> "playlist"
+                    snapshotMode != null -> snapshotMode
+                    effectivePlaylistId != null && likedPlaylist?.id == effectivePlaylistId -> "liked"
+                    effectivePlaylistId != null -> "playlist"
                     else -> "search"
                 }
                 val trackId = if (activeSong.platform == "local") {
                     activeSong.id
+                } else if (snapshotForSong) {
+                    playbackSnapshot.trackId?.toString().orEmpty()
                 } else {
                     previewCurrentTrack?.id?.toString().orEmpty()
                 }
                 activity.requestTrackLocation(
                     mode = mode,
                     trackId = trackId,
-                    playlistId = previewCurrentPlaylistId ?: 0L,
+                    playlistId = effectivePlaylistId ?: 0L,
+                    playlistPosition = playbackSnapshot.playlistPosition.takeIf {
+                        snapshotForSong && mode in setOf("playlist", "liked")
+                    },
                     title = activeSong.title,
                     artist = activeSong.artist,
                 )

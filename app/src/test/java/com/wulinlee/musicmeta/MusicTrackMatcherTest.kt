@@ -130,4 +130,18 @@ class MusicTrackMatcherTest {
         val alias = candidate("201", title = "Original Name (Song)")
         assertSame(alias, bestFlacTrackMatch(target, listOf(alias))?.song)
     }
+
+    @Test
+    fun playlistIdentityIsOnlyInheritedByAVerifiedSourceMatch() {
+        val selected = sourceTrack()
+
+        assertSame(selected, playlistTrackForPlayback(selected, candidate("100")))
+        assertNull(playlistTrackForPlayback(selected, candidate("201", title = "另一首歌")))
+        assertNull(
+            playlistTrackForPlayback(
+                selected,
+                candidate("local-file", platform = "local"),
+            ),
+        )
+    }
 }

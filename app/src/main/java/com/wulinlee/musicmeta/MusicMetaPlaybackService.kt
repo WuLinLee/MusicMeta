@@ -76,6 +76,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
         private const val EXTRA_PLAYLIST_MODE = "playlist_mode"
         private const val EXTRA_PLAYLIST_ID = "playlist_id"
         private const val EXTRA_TRACK_ID = "track_id"
+        private const val EXTRA_PLAYLIST_POSITION = "playlist_position"
         private const val EXTRA_RETRY_COUNT = "retry_count"
         private const val EXTRA_NAVIGATION_CONTEXT = "musicmeta_navigation_context"
         const val EXTRA_PLAYBACK_FAILURE_KIND = "musicmeta_playback_failure_kind"
@@ -103,6 +104,7 @@ class MusicMetaPlaybackService : MediaSessionService() {
             putString(EXTRA_PLAYLIST_MODE, item.playlistMode)
             item.playlistId?.let { putLong(EXTRA_PLAYLIST_ID, it) }
             item.trackId?.let { putLong(EXTRA_TRACK_ID, it) }
+            item.playlistPosition?.takeIf { it >= 0 }?.let { putInt(EXTRA_PLAYLIST_POSITION, it) }
             putInt(EXTRA_RETRY_COUNT, item.retryCount.coerceAtLeast(0))
         }
 
@@ -456,6 +458,8 @@ class MusicMetaPlaybackService : MediaSessionService() {
                 playlistMode = item.getString(EXTRA_PLAYLIST_MODE),
                 playlistId = item.getLong(EXTRA_PLAYLIST_ID).takeIf { item.containsKey(EXTRA_PLAYLIST_ID) },
                 trackId = item.getLong(EXTRA_TRACK_ID).takeIf { item.containsKey(EXTRA_TRACK_ID) },
+                playlistPosition = item.getInt(EXTRA_PLAYLIST_POSITION, -1)
+                    .takeIf { item.containsKey(EXTRA_PLAYLIST_POSITION) && it >= 0 },
                 retryCount = item.getInt(EXTRA_RETRY_COUNT, 0).coerceAtLeast(0),
             )
         }

@@ -41,6 +41,7 @@ internal fun MusicMetaAppStateEffects(
     val previewPositionMs by appState.previewPositionMs
     val previewDurationMs by appState.previewDurationMs
     val previewPlaybackGeneration by appState.previewPlaybackGeneration
+    val playbackSnapshot by playerConnection.snapshot.collectAsState()
 
     val mediaNotificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -56,6 +57,11 @@ internal fun MusicMetaAppStateEffects(
         previewSong?.platform,
         previewSong?.id,
         previewPlaybackGeneration,
+        playbackSnapshot.mediaId,
+        playbackSnapshot.trackId,
+        playbackSnapshot.playlistId,
+        playbackSnapshot.playlistMode,
+        playbackSnapshot.playlistPosition,
         previewCoverUrl,
         previewLyrics,
         previewTranslatedLyrics,
@@ -72,6 +78,25 @@ internal fun MusicMetaAppStateEffects(
     ) {
         val song = previewSong
         if (floatingOverlayEnabled && !floatingOverlayDismissedForSession && song != null && Settings.canDrawOverlays(context)) {
+            val snapshotActive = playbackSnapshot.mediaId == song.platform + ":" + song.id
+            val snapshotPlaylistId = playbackSnapshot.playlistId.takeIf { snapshotActive }
+            val snapshotMode = playbackSnapshot.playlistMode
+                .takeIf { snapshotActive && it in setOf("playlist", "liked") }
+            val effectivePlaylistId = if (snapshotActive) snapshotPlaylistId else previewCurrentPlaylistId
+            val openMode = when {
+                song.platform == "local" -> "local"
+                snapshotMode != null -> snapshotMode
+                effectivePlaylistId != null && likedPlaylistId == effectivePlaylistId -> "liked"
+                effectivePlaylistId != null -> "playlist"
+                else -> "search"
+            }
+            val openTrackId = if (song.platform == "local") {
+                song.id
+            } else if (snapshotActive) {
+                playbackSnapshot.trackId?.toString().orEmpty()
+            } else {
+                previewCurrentTrack?.id?.toString().orEmpty()
+            }
             FloatingMiniPlayerService.showOrUpdate(
                 context = context,
                 mediaId = song.platform + ":" + song.id,
@@ -88,14 +113,10 @@ internal fun MusicMetaAppStateEffects(
                 showTranslation = showTranslatedPreviewLyric,
                 lyricsFontSizeSp = floatingLyricsFontSizeSp,
                 playbackMode = playbackMode,
-                openMode = when {
-                    song.platform == "local" -> "local"
-                    previewCurrentPlaylistId != null && likedPlaylistId == previewCurrentPlaylistId -> "liked"
-                    previewCurrentPlaylistId != null -> "playlist"
-                    else -> "search"
-                },
-                openTrackId = if (song.platform == "local") song.id else previewCurrentTrack?.id?.toString().orEmpty(),
-                openPlaylistId = previewCurrentPlaylistId ?: 0L,
+                openMode = openMode,
+                openTrackId = openTrackId,
+                openPlaylistId = effectivePlaylistId ?: 0L,
+                openPlaylistPosition = playbackSnapshot.playlistPosition.takeIf { snapshotActive } ?: -1,
             )
         } else {
             FloatingMiniPlayerService.stop(context)

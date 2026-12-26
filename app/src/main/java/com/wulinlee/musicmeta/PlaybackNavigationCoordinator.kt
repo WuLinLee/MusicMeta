@@ -186,6 +186,7 @@ internal interface PlaybackNavigationResolver {
         context: PlaybackNavigationContext,
         track: MusicTrack,
         automaticAdvance: Boolean,
+        playlistPosition: Int,
     ): Media3PlaybackItem
 
     suspend fun resolveSourceCandidate(
@@ -236,6 +237,7 @@ internal class AndroidPlaybackNavigationResolver(
         context: PlaybackNavigationContext,
         track: MusicTrack,
         automaticAdvance: Boolean,
+        playlistPosition: Int,
     ): Media3PlaybackItem {
         val candidates = try {
             searchRepository.search(
@@ -267,18 +269,19 @@ internal class AndroidPlaybackNavigationResolver(
             }
             throw PlaybackNavigationFailure(kind, message)
         }
-        return resolveSelectedSong(context, match.song, track)
+        return resolveSelectedSong(context, match.song, track, playlistPosition)
     }
 
     override suspend fun resolveSourceCandidate(
         context: PlaybackNavigationContext,
         song: FlacSiteSong,
-    ): Media3PlaybackItem = resolveSelectedSong(context, song, targetTrack = null)
+    ): Media3PlaybackItem = resolveSelectedSong(context, song, targetTrack = null, playlistPosition = null)
 
     private suspend fun resolveSelectedSong(
         context: PlaybackNavigationContext,
         song: FlacSiteSong,
         targetTrack: MusicTrack?,
+        playlistPosition: Int?,
     ): Media3PlaybackItem {
         val cookie = readPlaybackCookie()
         var resolution: Pair<String, Boolean>? = null
@@ -343,6 +346,7 @@ internal class AndroidPlaybackNavigationResolver(
             playlistMode = playlist?.mode,
             playlistId = playlist?.playlistId,
             trackId = targetTrack?.id,
+            playlistPosition = playlistPosition,
             retryCount = retryAttempt,
         )
     }
@@ -468,7 +472,7 @@ internal class PlaybackNavigationCoordinator(
                         "歌单没有返回目标位置的曲目，当前播放保持不变。",
                     )
                 targetKey = playlistTrackKey(playlist, track.id)
-                item = resolver.resolvePlaylistTrack(activeContext, track, automaticAdvance)
+                item = resolver.resolvePlaylistTrack(activeContext, track, automaticAdvance, targetPosition)
             } else {
                 val song = activeContext.sourceCandidates.getOrNull(targetPosition)
                     ?: return PlaybackNavigationOutcome.Failed(

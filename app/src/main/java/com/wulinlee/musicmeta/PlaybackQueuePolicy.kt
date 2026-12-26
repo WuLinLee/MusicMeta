@@ -145,3 +145,38 @@ internal fun rememberPlayedQueuePosition(
 /** Pops, rather than merely peeks, the most recently played position for shuffle-previous. */
 internal fun popPlayedQueuePosition(history: List<Int>): Pair<Int?, List<Int>> =
     if (history.isEmpty()) null to history else history.last() to history.dropLast(1)
+
+/**
+ * Finds a snapshot track in whichever playlist snapshot/page cache currently owns it. Playback can
+ * outlive a tab switch, so the visible tab's list must not be the only lookup source.
+ */
+internal fun resolveLoadedPlaylistTrack(
+    trackId: Long?,
+    playlistMode: String?,
+    playlistId: Long?,
+    publicPlaylist: PublicPlaylist?,
+    likedPlaylist: PublicPlaylist?,
+    pageCache: Map<String, List<MusicTrack>>,
+): MusicTrack? {
+    if (trackId == null) return null
+    val requestedMode = playlistMode?.takeIf { it == "playlist" || it == "liked" }
+    val candidates = listOfNotNull(
+        publicPlaylist?.takeIf { playlistId == null || it.id == playlistId }
+            ?.takeIf { requestedMode == null || requestedMode == "playlist" }
+            ?.let { "playlist" to it },
+        likedPlaylist?.takeIf { playlistId == null || it.id == playlistId }
+            ?.takeIf { requestedMode == null || requestedMode == "liked" }
+            ?.let { "liked" to it },
+    )
+    for ((mode, playlist) in candidates) {
+        continuousPlaylistTracks(mode, playlist, pageCache)
+            .firstOrNull { it.id == trackId }
+            ?.let { return it }
+    }
+    return null
+}
+
+internal fun playlistVisibleTrackIndex(
+    visibleTracks: List<MusicTrack>,
+    trackId: Long?,
+): Int = if (trackId == null) -1 else visibleTracks.indexOfFirst { it.id == trackId }

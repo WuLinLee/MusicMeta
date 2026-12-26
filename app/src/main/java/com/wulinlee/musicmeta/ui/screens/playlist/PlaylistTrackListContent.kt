@@ -47,6 +47,7 @@ internal fun LazyListScope.playlistTrackListContent(
     playlist: PublicPlaylist,
     filterText: String,
     isFilteringTracks: Boolean,
+    sortingProgressLabel: String? = null,
     filteredCount: Int,
     visibleTracks: List<MusicTrack>,
     loadedTrackCount: Int = visibleTracks.size,
@@ -106,12 +107,26 @@ internal fun LazyListScope.playlistTrackListContent(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text("歌曲列表", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Text(
-                    if (isFilteringTracks) "正在搜索整份歌单 · 当前匹配 ${filteredCount} 首"
-                    else "核对版本后下载，自动写入标签",
-                    fontSize = 12.sp,
-                    color = SubInk,
-                )
+                if (sortingProgressLabel != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(12.dp),
+                            color = Accent,
+                            strokeWidth = 1.6.dp,
+                        )
+                        Text(sortingProgressLabel, fontSize = 12.sp, color = SubInk)
+                    }
+                } else {
+                    Text(
+                        if (isFilteringTracks) "正在搜索整份歌单 · 当前匹配 ${filteredCount} 首"
+                        else "核对版本后下载，自动写入标签",
+                        fontSize = 12.sp,
+                        color = SubInk,
+                    )
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Surface(color = SoftAccent, shape = CircleShape) {

@@ -172,3 +172,15 @@ private fun normalizedTrackText(value: String): String =
     Normalizer.normalize(value.trim(), Normalizer.Form.NFKC)
         .lowercase(Locale.ROOT)
         .filter { it.isLetterOrDigit() }
+
+/**
+ * A playlist row may only be inherited when the started audio source is a verified match for
+ * that row. Local files and global search results never inherit a previously selected playlist row.
+ */
+internal fun playlistTrackForPlayback(
+    selectedTrack: MusicTrack?,
+    song: FlacSiteSong,
+): MusicTrack? {
+    if (selectedTrack == null || song.platform == "local") return null
+    return selectedTrack.takeIf { bestFlacTrackMatch(it, listOf(song)) != null }
+}

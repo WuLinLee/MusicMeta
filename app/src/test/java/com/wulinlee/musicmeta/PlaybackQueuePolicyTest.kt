@@ -202,4 +202,39 @@ class PlaybackQueuePolicyTest {
         assertEquals(listOf(67, 68, 69, 70), history)
     }
 
+    @Test
+    fun snapshotTrackLookupUsesTheOwningPlaylistPageCache() {
+        fun track(id: Long) = MusicTrack(id, "歌曲$id", "歌手", "专辑", "", 123_000L, 456_000L)
+        fun playlist(id: Long) = PublicPlaylist(
+            id = id,
+            name = "歌单$id",
+            creator = "用户",
+            coverUrl = "",
+            tracks = listOf(track(1L)),
+            totalTrackCount = 300,
+        )
+
+        val found = resolveLoadedPlaylistTrack(
+            trackId = 250L,
+            playlistMode = "playlist",
+            playlistId = 77L,
+            publicPlaylist = playlist(77L),
+            likedPlaylist = playlist(88L),
+            pageCache = mapOf("playlist:77:100:3" to listOf(track(250L))),
+        )
+
+        assertEquals(250L, found?.id)
+    }
+
+    @Test
+    fun locateVisibleIndexUsesDisplayedOrderInsteadOfPlaylistOrder() {
+        val visible = listOf(3L, 1L, 2L).map { id ->
+            MusicTrack(id, "歌曲$id", "歌手", "专辑", "", 123_000L, 456_000L)
+        }
+
+        assertEquals(2, playlistVisibleTrackIndex(visible, 2L))
+        assertEquals(-1, playlistVisibleTrackIndex(visible, 99L))
+        assertEquals(-1, playlistVisibleTrackIndex(visible, null))
+    }
+
 }

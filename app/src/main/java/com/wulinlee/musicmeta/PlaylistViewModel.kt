@@ -19,6 +19,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import java.io.IOException
+
+internal data class WholePlaylistLoadProgress(
+    val mode: String,
+    val playlistId: Long,
+    val checkedCount: Int,
+    val totalCount: Int,
+)
 
 internal data class PlaylistUiState(
     val publicPlaylist: PublicPlaylist? = null,
@@ -27,6 +35,7 @@ internal data class PlaylistUiState(
     val isSyncing: Boolean = false,
     val isLoadingPage: Boolean = false,
     val isFilteringTracks: Boolean = false,
+    val wholePlaylistLoad: WholePlaylistLoadProgress? = null,
 )
 
 internal sealed interface PlaylistEvent {
@@ -49,6 +58,22 @@ internal sealed interface PlaylistEvent {
         val mode: String,
         val playlistId: Long,
         val query: String,
+        val error: Exception,
+    ) : PlaylistEvent
+    data class SortLoadProgress(
+        val mode: String,
+        val playlistId: Long,
+        val checkedCount: Int,
+        val totalCount: Int,
+    ) : PlaylistEvent
+    data class SortLoadCompleted(
+        val mode: String,
+        val playlistId: Long,
+        val totalCount: Int,
+    ) : PlaylistEvent
+    data class SortLoadFailed(
+        val mode: String,
+        val playlistId: Long,
         val error: Exception,
     ) : PlaylistEvent
     data class CachePersistenceFailed(val error: Exception) : PlaylistEvent
@@ -96,6 +121,8 @@ internal class PlaylistViewModel(
     private var hasRestoredCache = false
     private var filterGeneration = 0L
     private var filterJob: Job? = null
+    private var sortLoadGeneration = 0L
+    private var sortLoadJob: Job? = null
     private var pageCachePersistenceJob: Job? = null
     private val pageLoadMutex = Mutex()
 
@@ -117,6 +144,7 @@ internal class PlaylistViewModel(
 
     fun syncPlaylist(mode: String, input: String) {
         if (mode !in setOf("playlist", "liked") || _state.value.isSyncing) return
+        cancelWholePlaylistSortLoad()
         _state.update { it.copy(isSyncing = true) }
 
         viewModelScope.launch {
@@ -199,6 +227,7 @@ internal class PlaylistViewModel(
     }
 
     fun filterWholePlaylist(mode: String, playlist: PublicPlaylist?, rawQuery: String) {
+        cancelWholePlaylistSortLoad()
         cancelWholePlaylistFilter()
         val query = rawQuery.trim()
         if (mode !in setOf("playlist", "liked") || playlist == null || query.isBlank()) return
@@ -279,6 +308,94 @@ internal class PlaylistViewModel(
         _state.update { it.copy(isFilteringTracks = false) }
     }
 
+    /**
+     * Reads the remaining 100-track batches before sorting the displayed playlist. The playlist's
+     * own order stays authoritative for playback; this only completes the data used for display.
+     */
+    fun loadWholePlaylistForSort(mode: String, playlist: PublicPlaylist) {
+        if (mode !in setOf("playlist", "liked")) return
+        cancelWholePlaylistSortLoad()
+        val total = playlist.totalTrackCount
+        if (total <= 0) return
+        val generation = sortLoadGeneration
+        var checked = continuousPlaylistTracks(mode, playlist, _state.value.pageCache).size
+            .coerceAtMost(total)
+        if (checked >= total) return
+        _state.update {
+            it.copy(
+                wholePlaylistLoad = WholePlaylistLoadProgress(mode, playlist.id, checked, total),
+            )
+        }
+        sortLoadJob = viewModelScope.launch {
+            try {
+                val batchCount = (total + 99) / 100
+                for (batch in 1..batchCount) {
+                    val offset = (batch - 1) * 100
+                    val expectedCount = minOf(100, total - offset)
+                    val key = playlistBatchCacheKey(mode, playlist.id.toString(), 100, batch)
+                    val currentCache = _state.value.pageCache
+                    val hasWholeFirstBatch = batch == 1 && playlist.tracks.size >= expectedCount
+                    if (currentCache[key].orEmpty().size >= expectedCount || hasWholeFirstBatch) {
+                        checked = minOf(total, maxOf(checked, offset + expectedCount))
+                        continue
+                    }
+
+                    val loaded = repository.load(
+                        input = playlist.id.toString(),
+                        likedByUserId = false,
+                        offset = offset,
+                        limit = 100,
+                    )
+                    if (generation != sortLoadGeneration || activePlaylist(mode)?.id != playlist.id) {
+                        return@launch
+                    }
+                    if (loaded.totalTrackCount != total) {
+                        throw IOException(
+                            "歌单数量已从 $total 变为 ${loaded.totalTrackCount}，请重新同步歌单后再排序。",
+                        )
+                    }
+                    if (loaded.tracks.size != expectedCount) {
+                        throw IOException(
+                            "网易云歌单第 $batch 批应有 $expectedCount 首，实际只返回 ${loaded.tracks.size} 首，无法完成整份排序。",
+                        )
+                    }
+                    storePageBatch(mode, playlist.id, offset, loaded.tracks)
+                    checked = minOf(total, maxOf(checked, offset + loaded.tracks.size))
+                    _state.update {
+                        it.copy(
+                            wholePlaylistLoad = WholePlaylistLoadProgress(mode, playlist.id, checked, total),
+                        )
+                    }
+                    eventsChannel.trySend(
+                        PlaylistEvent.SortLoadProgress(mode, playlist.id, checked, total),
+                    )
+                }
+
+                if (generation == sortLoadGeneration && activePlaylist(mode)?.id == playlist.id) {
+                    eventsChannel.trySend(PlaylistEvent.SortLoadCompleted(mode, playlist.id, total))
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (generation == sortLoadGeneration && activePlaylist(mode)?.id == playlist.id) {
+                    eventsChannel.trySend(PlaylistEvent.SortLoadFailed(mode, playlist.id, error))
+                }
+            } finally {
+                if (generation == sortLoadGeneration) {
+                    sortLoadJob = null
+                    _state.update { it.copy(wholePlaylistLoad = null) }
+                }
+            }
+        }
+    }
+
+    fun cancelWholePlaylistSortLoad() {
+        sortLoadGeneration += 1L
+        sortLoadJob?.cancel()
+        sortLoadJob = null
+        _state.update { it.copy(wholePlaylistLoad = null) }
+    }
+
     private fun activePlaylist(mode: String): PublicPlaylist? =
         if (mode == "liked") _state.value.likedPlaylist else _state.value.publicPlaylist
 
@@ -298,6 +415,7 @@ internal class PlaylistViewModel(
 
     override fun onCleared() {
         filterJob?.cancel()
+        sortLoadJob?.cancel()
         pageCachePersistenceJob?.cancel()
         eventsChannel.close()
         super.onCleared()

@@ -79,6 +79,8 @@ class PlaybackNavigationCoordinatorTest {
         assertTrue(outcome is PlaybackNavigationOutcome.Playing)
         assertEquals(listOf(101), resolver.loadedPositions)
         assertEquals(101L, resolver.resolvedTracks.single().id)
+        assertEquals(listOf(101), resolver.resolvedPlaylistPositions)
+        assertEquals(101, (outcome as PlaybackNavigationOutcome.Playing).item.playlistPosition)
     }
 
     @Test
@@ -123,6 +125,7 @@ class PlaybackNavigationCoordinatorTest {
         val contexts = mutableListOf<PlaybackNavigationContext>()
         val loadedPositions = mutableListOf<Int>()
         val resolvedTracks = mutableListOf<MusicTrack>()
+        val resolvedPlaylistPositions = mutableListOf<Int>()
         val requestedSourceKeys = mutableListOf<String>()
 
         override suspend fun loadPlaylistTrack(
@@ -144,10 +147,12 @@ class PlaybackNavigationCoordinatorTest {
             context: PlaybackNavigationContext,
             track: MusicTrack,
             automaticAdvance: Boolean,
+            playlistPosition: Int,
         ): Media3PlaybackItem {
             context.also(contexts::add)
             resolvedTracks += track
-            return itemFor("netease:${track.id}")
+            resolvedPlaylistPositions += playlistPosition
+            return itemFor("netease:${track.id}", playlistPosition)
         }
 
         override suspend fun resolveSourceCandidate(
@@ -163,13 +168,17 @@ class PlaybackNavigationCoordinatorTest {
             return itemFor(key)
         }
 
-        private fun itemFor(key: String): Media3PlaybackItem = Media3PlaybackItem(
+        private fun itemFor(
+            key: String,
+            playlistPosition: Int? = null,
+        ): Media3PlaybackItem = Media3PlaybackItem(
             mediaId = key,
             uri = "https://example.invalid/audio",
             sourceKey = key,
             title = key,
             artist = "Artist",
             platform = "netease",
+            playlistPosition = playlistPosition,
         )
     }
 }

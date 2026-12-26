@@ -85,6 +85,7 @@ internal data class OverlayOpenRequest(
     val mode: String,
     val trackId: String,
     val playlistId: Long,
+    val playlistPosition: Int?,
     val title: String,
     val artist: String,
 )
@@ -103,6 +104,8 @@ class MainActivity : ComponentActivity() {
             mode = intent.getStringExtra(FloatingMiniPlayerService.EXTRA_OPEN_MODE).orEmpty(),
             trackId = intent.getStringExtra(FloatingMiniPlayerService.EXTRA_OPEN_TRACK_ID).orEmpty(),
             playlistId = intent.getLongExtra(FloatingMiniPlayerService.EXTRA_OPEN_PLAYLIST_ID, 0L),
+            playlistPosition = intent.getIntExtra(FloatingMiniPlayerService.EXTRA_OPEN_PLAYLIST_POSITION, -1)
+                .takeIf { it >= 0 },
             title = intent.getStringExtra(FloatingMiniPlayerService.EXTRA_TITLE).orEmpty(),
             artist = intent.getStringExtra(FloatingMiniPlayerService.EXTRA_ARTIST).orEmpty(),
         )
@@ -118,12 +121,14 @@ class MainActivity : ComponentActivity() {
         playlistId: Long,
         title: String,
         artist: String,
+        playlistPosition: Int? = null,
     ) {
         pendingOverlayOpenRequest = OverlayOpenRequest(
             requestId = ++overlayOpenRequestSequence,
             mode = mode,
             trackId = trackId,
             playlistId = playlistId,
+            playlistPosition = playlistPosition,
             title = title,
             artist = artist,
         )

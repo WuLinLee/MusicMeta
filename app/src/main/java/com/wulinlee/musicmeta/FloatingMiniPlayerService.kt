@@ -390,6 +390,7 @@ class FloatingMiniPlayerService : LifecycleService() {
         const val EXTRA_OPEN_MODE = "open_mode"
         const val EXTRA_OPEN_TRACK_ID = "open_track_id"
         const val EXTRA_OPEN_PLAYLIST_ID = "open_playlist_id"
+        const val EXTRA_OPEN_PLAYLIST_POSITION = "open_playlist_position"
         const val EXTRA_COMMAND = "command"
 
         const val COMMAND_TOGGLE_PLAY = "toggle_play"
@@ -427,6 +428,7 @@ class FloatingMiniPlayerService : LifecycleService() {
             openMode: String,
             openTrackId: String,
             openPlaylistId: Long,
+            openPlaylistPosition: Int = -1,
             lyricsFontSizeSp: Float = DEFAULT_FLOATING_LYRICS_FONT_SIZE_SP,
         ) {
             if (!Settings.canDrawOverlays(context)) return
@@ -452,6 +454,7 @@ class FloatingMiniPlayerService : LifecycleService() {
                 .putExtra(EXTRA_OPEN_MODE, openMode)
                 .putExtra(EXTRA_OPEN_TRACK_ID, openTrackId)
                 .putExtra(EXTRA_OPEN_PLAYLIST_ID, openPlaylistId)
+                .putExtra(EXTRA_OPEN_PLAYLIST_POSITION, openPlaylistPosition)
             context.startService(intent)
         }
 
@@ -520,6 +523,7 @@ class FloatingMiniPlayerService : LifecycleService() {
     private var openMode by mutableStateOf("search")
     private var openTrackId by mutableStateOf("")
     private var openPlaylistId by mutableStateOf(0L)
+    private var openPlaylistPosition by mutableStateOf(-1)
 
     private var coverX = 0
     private var coverY = 0
@@ -653,6 +657,9 @@ class FloatingMiniPlayerService : LifecycleService() {
         if (intent.hasExtra(EXTRA_OPEN_MODE)) openMode = intent.getStringExtra(EXTRA_OPEN_MODE).orEmpty()
         if (intent.hasExtra(EXTRA_OPEN_TRACK_ID)) openTrackId = intent.getStringExtra(EXTRA_OPEN_TRACK_ID).orEmpty()
         if (intent.hasExtra(EXTRA_OPEN_PLAYLIST_ID)) openPlaylistId = intent.getLongExtra(EXTRA_OPEN_PLAYLIST_ID, 0L)
+        if (intent.hasExtra(EXTRA_OPEN_PLAYLIST_POSITION)) {
+            openPlaylistPosition = intent.getIntExtra(EXTRA_OPEN_PLAYLIST_POSITION, -1)
+        }
     }
 
     private fun applyPlaybackSnapshot(snapshot: PlayerConnectionSnapshot) {
@@ -667,12 +674,20 @@ class FloatingMiniPlayerService : LifecycleService() {
         isPlaying = snapshot.isPlaying
         isLoading = snapshot.isLoading
         playbackMode = snapshot.playbackMode
+        val snapshotMode = snapshot.playlistMode ?: if (snapshot.platform == "local") "local" else "search"
+        val identityChanged = openTrackId != snapshot.trackId?.toString().orEmpty() ||
+            openPlaylistId != (snapshot.playlistId ?: 0L) ||
+            openMode != snapshotMode ||
+            openPlaylistPosition != (snapshot.playlistPosition ?: -1)
         if (mediaChanged) {
             originalLyrics = ""
             translatedLyrics = ""
+        }
+        if (mediaChanged || identityChanged) {
             openTrackId = snapshot.trackId?.toString().orEmpty()
             openPlaylistId = snapshot.playlistId ?: 0L
-            openMode = snapshot.playlistMode ?: if (snapshot.platform == "local") "local" else "search"
+            openMode = snapshotMode
+            openPlaylistPosition = snapshot.playlistPosition ?: -1
         }
     }
 
@@ -1048,6 +1063,7 @@ class FloatingMiniPlayerService : LifecycleService() {
             putExtra(EXTRA_OPEN_MODE, openMode)
             putExtra(EXTRA_OPEN_TRACK_ID, openTrackId)
             putExtra(EXTRA_OPEN_PLAYLIST_ID, openPlaylistId)
+            putExtra(EXTRA_OPEN_PLAYLIST_POSITION, openPlaylistPosition)
             putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_ARTIST, artist)
         }

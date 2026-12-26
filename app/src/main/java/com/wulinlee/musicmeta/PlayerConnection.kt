@@ -80,6 +80,7 @@ internal data class PlayerConnectionSnapshot(
     val playlistMode: String? = null,
     val playlistId: Long? = null,
     val trackId: Long? = null,
+    val playlistPosition: Int? = null,
     val playbackState: Int = Player.STATE_IDLE,
     val isPlaying: Boolean = false,
     val isLoading: Boolean = false,
@@ -526,6 +527,8 @@ internal class PlayerConnection(context: Context) {
             playlistMode = extras.getString(EXTRA_METADATA_PLAYLIST_MODE),
             playlistId = extras.getLong(EXTRA_METADATA_PLAYLIST_ID).takeIf { extras.containsKey(EXTRA_METADATA_PLAYLIST_ID) },
             trackId = extras.getLong(EXTRA_METADATA_TRACK_ID).takeIf { extras.containsKey(EXTRA_METADATA_TRACK_ID) },
+            playlistPosition = extras.getInt(EXTRA_METADATA_PLAYLIST_POSITION, -1)
+                .takeIf { extras.containsKey(EXTRA_METADATA_PLAYLIST_POSITION) && it >= 0 },
             playbackState = player.playbackState,
             isPlaying = player.isPlaying,
             isLoading = player.playbackState == Player.STATE_BUFFERING,

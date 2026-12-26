@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -173,6 +174,85 @@ class PlaylistViewModelTest {
 
             assertTrue(firstRequestCancelled)
             assertFalse(viewModel.state.value.isFilteringTracks)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun sortingLoadFetchesOnlyMissingBatchesAndReportsProgress() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val playlist = samplePlaylist(totalCount = 250)
+            val firstBatch = (1..100).map { sampleTrack(it.toLong(), "曲目$it") }
+            val offsets = mutableListOf<Int>()
+            val dataSource = FakePlaylistDataSource { _, _, offset, _ ->
+                offsets += offset
+                val end = minOf(offset + 100, 250)
+                playlist.copy(
+                    tracks = (offset until end).map { index ->
+                        sampleTrack(index.toLong() + 1L, "曲目$index")
+                    },
+                )
+            }
+            val viewModel = PlaylistViewModel(
+                PlaylistRepository(dataSource),
+                FakePlaylistCacheDataSource(),
+            )
+            val loadedPlaylist = playlist.copy(tracks = firstBatch)
+            viewModel.restoreCachedData(loadedPlaylist, null, emptyMap())
+            val events = mutableListOf<PlaylistEvent>()
+            val collector = async(start = CoroutineStart.UNDISPATCHED) {
+                viewModel.events.collect { events += it }
+            }
+
+            viewModel.loadWholePlaylistForSort("playlist", loadedPlaylist)
+            advanceUntilIdle()
+            collector.cancel()
+
+            assertEquals(listOf(100, 200), offsets)
+            assertTrue(events.any { it is PlaylistEvent.SortLoadProgress })
+            assertTrue(events.any { it is PlaylistEvent.SortLoadCompleted })
+            assertTrue(viewModel.state.value.pageCache.containsKey("playlist:123:100:3"))
+            assertNull(viewModel.state.value.wholePlaylistLoad)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun sortingLoadDoesNotReportSuccessWhenAPageIsIncomplete() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val playlist = samplePlaylist(totalCount = 250)
+            val firstBatch = (1..100).map { sampleTrack(it.toLong(), "曲目$it") }
+            val dataSource = FakePlaylistDataSource { _, _, offset, _ ->
+                val end = if (offset == 100) 140 else minOf(offset + 100, 250)
+                playlist.copy(
+                    tracks = (offset until end).map { index ->
+                        sampleTrack(index.toLong() + 1L, "曲目$index")
+                    },
+                )
+            }
+            val viewModel = PlaylistViewModel(
+                PlaylistRepository(dataSource),
+                FakePlaylistCacheDataSource(),
+            )
+            val loadedPlaylist = playlist.copy(tracks = firstBatch)
+            viewModel.restoreCachedData(loadedPlaylist, null, emptyMap())
+            val events = mutableListOf<PlaylistEvent>()
+            val collector = async(start = CoroutineStart.UNDISPATCHED) {
+                viewModel.events.collect { events += it }
+            }
+
+            viewModel.loadWholePlaylistForSort("playlist", loadedPlaylist)
+            advanceUntilIdle()
+            collector.cancel()
+
+            assertTrue(events.any { it is PlaylistEvent.SortLoadFailed })
+            assertFalse(events.any { it is PlaylistEvent.SortLoadCompleted })
+            assertFalse(viewModel.state.value.pageCache.containsKey("playlist:123:100:2"))
+            assertNull(viewModel.state.value.wholePlaylistLoad)
         } finally {
             Dispatchers.resetMain()
         }
