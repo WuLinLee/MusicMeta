@@ -2,9 +2,9 @@ package com.wulinlee.musicmeta
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -174,17 +174,22 @@ internal fun LyricsTimeline(
     }
 
     if (rows.isEmpty()) {
-        Text(
-            "暂未找到歌词",
-            modifier = modifier.fillMaxWidth().padding(vertical = 28.dp),
-            color = SubInk,
-            textAlign = TextAlign.Center,
-            fontSize = 13.sp,
-        )
+        Box(
+            modifier = modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "暂未找到歌词",
+                modifier = Modifier.padding(vertical = 28.dp),
+                color = SubInk,
+                textAlign = TextAlign.Center,
+                fontSize = 13.sp,
+            )
+        }
     } else {
         LazyColumn(
             state = listState,
-            modifier = modifier.fillMaxWidth().heightIn(max = 330.dp),
+            modifier = modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             itemsIndexed(rows, key = { index, row -> "$index-${row.timeMs}-${row.text}" }) { index, row ->

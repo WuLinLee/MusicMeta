@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Card
@@ -203,7 +201,6 @@ internal fun NowPlayingSheet(
         Column(
             modifier = Modifier.fillMaxWidth()
                 .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -375,12 +372,16 @@ internal fun NowPlayingSheet(
                 }
             }
             if (isLyricsLoading && originalLyrics.isBlank() && translatedLyrics.isBlank()) {
-                Text(
-                    "正在查找歌词…",
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
-                    color = SubInk,
-                    fontSize = 12.sp,
-                )
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "正在查找歌词…",
+                        color = SubInk,
+                        fontSize = 12.sp,
+                    )
+                }
             } else {
                 LyricsTimeline(
                     originalLyrics = originalLyrics,
@@ -388,6 +389,7 @@ internal fun NowPlayingSheet(
                     positionMs = positionMs,
                     showTranslation = showTranslation,
                     onSeek = onSeek,
+                    modifier = Modifier.weight(1f),
                 )
             }
             Spacer(Modifier.height(14.dp))
